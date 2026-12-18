@@ -118,15 +118,22 @@ set(FLUIDO_DEP_HARFBUZZ \"$<TARGET_FILE_NAME:harfbuzz>\")
             DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Fluido)
 endif()
 if(FLUIDO_WITH_GPU)
-    # The Dawn stack is built and pinned here; the renderer links it when its
-    # sources land (milestone D), the same way the text stack does.
-    target_sources(fluido PRIVATE src/rendering/renderer.cpp)
+    # The Dawn stack is built and pinned here; the renderer and the
+    # headless host link it.
+    target_sources(fluido PRIVATE src/rendering/renderer.cpp src/platform/headless.cpp)
     target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:webgpu::webgpu>)
     target_compile_definitions(fluido PRIVATE FLUIDO_WITH_GPU=1)
 endif()
 if(FLUIDO_WITH_HOST)
-    # SDL3 and the accessibility adapters are built here; the host layer
-    # links them when its sources land (milestone G).
+    # SDL3 carries the window, input and clipboard; AT-SPI is the Linux
+    # screen reader bridge. DWM colors the Windows title bar.
+    target_sources(fluido PRIVATE src/platform/host.cpp)
+    target_link_libraries(
+        fluido PRIVATE $<BUILD_INTERFACE:SDL3::SDL3>
+                       $<BUILD_INTERFACE:PkgConfig::FLUIDO_ATSPI>)
+    if(WIN32)
+        target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:dwmapi>)
+    endif()
     target_compile_definitions(fluido PRIVATE FLUIDO_WITH_HOST=1)
 endif()
 

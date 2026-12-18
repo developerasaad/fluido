@@ -55,7 +55,16 @@ reference-comparison jobs, which build the pinned upstream themselves.
       (nonzero fill + round strokes), and the Painter command stream with
       static WGSL layout assertions. 31 tests pass locally; CI verifying.
 - [ ] D — GPU renderer on Dawn: full pass planner, damage tracking, all five
-      WGSL shaders byte-identical.
+      WGSL shaders byte-identical. Status: the CPU planner (passes, captures,
+      damage, auto quality) and all 13 upstream gpu unit tests are ported
+      and pass; the Dawn renderer (pipelines, per-pass blur chains,
+      half-resolution insides, probes, timestamps, readbacks) is implemented
+      against the pinned webgpu.h and compiles against the exact pinned
+      Dawn header. First CI compile against real Dawn in flight. Known
+      constraint: Dawn's C API does not expose the native timestamp period;
+      the renderer uses the common 1 ns period, which matches Vulkan and
+      lavapipe (the CI platform), and flags D3D12/Metal timing accuracy as
+      an open item for the owner.
 - [x] E (context/ui) — Context ported in full: frame loop with the input
       handoff, layer stack with z-raise on click, hit testing with scroll
       arbitration, focus and Tab navigation, state memory with retention,
@@ -80,7 +89,15 @@ reference-comparison jobs, which build the pinned upstream themselves.
       drag rigidity, scroll (3), text_edit (4). 46 tests pass locally
       (19 foundation without the text stack); CI verifying.
 - [ ] G — App host on SDL3, native integration, accessibility adapters.
-- [ ] H — Headless host and the complete showcase (main, art, capture, bench).
+      Status: the SDL3 host core (window, surface over the native handle,
+      event mapping, wheel, keys, text and IME, clipboard, file drops,
+      cursor, wake-up, deadline pacing, trace file, DWM title bar colors,
+      fit-on-screen) and the headless host are implemented and compile
+      against the pinned SDL3; pending: the AT-SPI/UIA/NSAccessibility
+      adapters and native desktop validation.
+- [ ] H — Headless and the complete showcase (main, art, capture, bench).
+      Status: Headless is ported (fixed steps, settle, readbacks with row
+      padding, partial detection); the showcase port is pending.
 - [ ] I — Packaging, differential parity, performance comparison, final audit.
 
 ## Module coverage inventory (library source)
@@ -101,18 +118,33 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 | text.rs | 575 | ported |
 | icon.rs | 134 | ported |
 | paint.rs | 638 | ported |
-| gpu/mod.rs | 2303 | pending |
-| gpu/*.wgsl (5 files) | 744 | pending (byte-identical copies staged) |
+| gpu/mod.rs | 2303 | planner ported with its 13 tests; Dawn renderer implemented, CI compile in flight |
+| gpu/*.wgsl (5 files) | 744 | byte-identical, embedded by the build |
 | context.rs | 1430 | ported |
 | ui.rs | 650 | ported |
-| accessibility.rs | 380 | pending |
-| app.rs | 764 | pending |
-| headless.rs | 178 | pending |
+| accessibility.rs | 380 | tree collection ported (context); native adapters pending |
+| app.rs | 764 | SDL3 host core ported; accessibility adapters pending |
+| headless.rs | 178 | ported |
 | widgets/* (22 modules + mod.rs) | 4392 | all 22 ported |
 | tests/interaction.rs | 802 | pending |
 
 ## Checkpoint log (latest first)
 
+- The app host core and Headless are in: `run` on SDL3 (event loop with
+  deadline waits, one window surface per run over the platform handle,
+  pointer/keys/text/IME/wheel/drop events, clipboard, cursor shapes, theme
+  following title bar through DWM on Windows, `FLUIDO_TRACE`/`FLUIDO_FULL_REDRAW`/`FLUIDO_NO_HALF`
+  for the reference's environment variables) and the windowless `Headless`
+  host (fixed steps, settle, blocking pixel readback with 256-byte row
+  alignment, partial-frame detection). The GPU renderer from the previous
+  checkpoint consumes them. Accessibility adapters and the showcase are
+  the next milestones.
+- The GPU renderer is in: the pass planner, capture merging, tile damage
+  tracking and the automatic quality step carry the 13 upstream unit
+  tests; the Dawn renderer builds the persistent RGB10A2 scene, per-pass
+  mip chains, half-resolution insides, luminance probes and timestamp
+  timing on the pinned webgpu.h. The context now reports whether the
+  quality adapts on its own.
 - Milestone F complete: window, list (nav list, sections, table, settings
   rows), tab bar (thumb blob, masks, warp lens), dialog (alert, modal,
   sheet), color picker, menus (items, menu button, combo box, context

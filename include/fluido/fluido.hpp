@@ -3,17 +3,16 @@
 //
 // This umbrella header pulls in the whole public API. Granular headers under
 // include/fluido/ carry the same names and can be included on their own.
-//
-// The application host (app.hpp) and the headless renderer (headless.hpp)
-// land with their milestones; see TASKS.md.
 
 #pragma once
 
 #include <fluido/accessibility.hpp>
 #include <fluido/animation.hpp>
+#include <fluido/app.hpp>
 #include <fluido/color.hpp>
 #include <fluido/context.hpp>
 #include <fluido/geometry.hpp>
+#include <fluido/headless.hpp>
 #include <fluido/icon.hpp>
 #include <fluido/id.hpp>
 #include <fluido/input.hpp>
