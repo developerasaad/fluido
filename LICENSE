@@ -1,0 +1,226 @@
+FLUIDO SOFTWARE LICENSE 1.0
+
+Copyright (c) 2026 Asaad Khan ("the Licensor"). Fluido and its
+licensing documentation are provided under this license. This is a
+project-specific source-available license. It is not an open source
+license under the OSI Open Source Definition, and it is not a
+modified MIT, Apache or BSD license. If you need rights beyond those
+granted here, contact the Licensor for a separate written agreement.
+
+The licensor recommends that distributors with specific compliance
+needs obtain qualified legal review of this text before relying on it.
+
+1. DEFINITIONS
+
+   "Fluido" means the Fluido native UI framework and GPU rendering
+   engine, including its first-party source code, build configuration,
+   WGSL shaders, scripts, specifications and research notes, as
+   published by the Licensor in the official Fluido repository, at
+   any released or pinned revision.
+
+   "Licensed Material" means any part of Fluido that the Licensor has
+   the right to license under this license. It excludes third-party
+   material that carries its own license, which is identified in the
+   NOTICE file, and any historical code that was previously
+   distributed under other terms; that material remains governed by
+   the terms under which it was received.
+
+   "Source Form" means the readable source code and accompanying files
+   of the Licensed Material.
+
+   "Unmodified Build" means a binary or package produced by compiling
+   the Licensed Material as published by the Licensor, using the
+   supported build configuration, with no changes to the Licensed
+   Material, including its embedded shaders and required notices.
+   Relinking, packaging, deployment configuration and ordinary
+   integration with third-party libraries do not by themselves make
+   a build modified.
+
+   "Public SDK" means the public headers, the public CMake package
+   interface, the documented application programming interfaces and
+   other artifacts that Fluido explicitly designates as intended for
+   consumer integration.
+
+   "Your Application" means software that you write or lawfully
+   obtain that uses Fluido through the Public SDK, including your own
+   views, controls and systems created through public interfaces.
+   Your Applications are yours; this license does not restrict them.
+
+   "Modified Fluido" means Fluido with changes to its Licensed
+   Material, or a derivative work of it, or a work that incorporates
+   a substantial part of its implementation into another library or
+   rendering engine.
+
+2. GRANTED RIGHTS
+
+   Subject to the conditions in sections 4 and 5, the Licensor grants
+   you a worldwide, royalty-free, non-exclusive, non-transferable
+   copyright license, for the term of section 8, to:
+
+   a. view and study the publicly available Source Form, obtaining it
+      as allowed by the repository hosting service and its terms;
+
+   b. copy the Source Form, in whole or in part, outside the official
+      repository for your internal purposes, including building,
+      continuous integration, testing, backups and study, provided
+      you do not publish or redistribute the Source Form itself
+      except as allowed by section 4(c);
+
+   c. compile the unmodified Source Form with a supported build
+      configuration and run the resulting Unmodified Build, alone or
+      together with Your Applications;
+
+   d. use, execute and deploy Unmodified Builds and the Public SDK for
+      any purpose, including personal, internal, commercial,
+      production and distribution purposes, free of charge;
+
+   e. redistribute Unmodified Builds, standalone or integrated with
+      Your Applications or your system, in source-compiled or binary
+      package form, for free or as part of a larger commercial
+      offering, subject to section 4; and
+
+   f. redistribute the Public SDK headers and package interface
+      artifacts verbatim as part of your development packages and
+      distributions, with the notices required by section 4.
+
+   The Licensor does not grant, and you may not infer, any patent
+   license, patent covenant or trademark license. No patent rights of
+   the Licensor are licensed, waived or implied by this license, and
+   nothing in it grants permission to use any trade name, trademark,
+   logo or branding of the Licensor.
+
+3. RIGHTS OF YOUR APPLICATIONS
+
+   This license does not restrict Your Applications. You may create,
+   modify, distribute and license your own software that links,
+   embeds, presents or consumes Fluido through the Public SDK, and
+   you may extend Fluido through its documented public interfaces
+   with your own views, controls, materials and host code. Creating a
+   Modified Fluido and distributing it is a different act, restricted
+   by section 3 of the restrictions below. Use does not become
+   modification: compiling, linking, embedding in memory, calling
+   through public interfaces and ordinary runtime integration with
+   an Unmodified Build are within your granted rights.
+
+4. REDISTRIBUTION CONDITIONS
+
+   Each redistribution under section 2(e) or 2(f) must:
+
+   a. include this license text unaltered, or a clear reference to it
+      together with the exact text on request;
+   b. include or make available the applicable NOTICE information
+      with the copyright attribution and third-party notice map of
+      the redistributed material;
+   c. redistribute the Licensed Material only as part of an Unmodified
+      Build or the Public SDK; publication of the Source Form or any
+      Modified Fluido is not granted by section 2(e);
+   d. preserve all copyright, legal and attribution notices contained
+      in the redistributed material, including third-party notices,
+      and not remove, obscure or misrepresent them; and
+   e. respect the license terms of every third-party component in the
+      distribution, as identified in the NOTICE file. Nothing in this
+      license diminishes rights granted to recipients by those terms.
+
+5. RESTRICTIONS
+
+   Except as expressly licensed above or separately agreed in writing
+   with the Licensor, or as mandatory law or the licenses of
+   third-party components require otherwise, you may not:
+
+   a. create, distribute or make available Modified Fluido, in source
+      or binary form;
+   b. incorporate the Licensed Material, in whole or in substantial
+      part, into another library, framework, rendering engine or
+      product so that Fluido's implementation becomes part of a
+      different work;
+   c. remove, minimize, block or bypass the required notices, license
+      information or attribution of Fluido, including in binaries,
+      packages, headers or documentation;
+   d. use, copy, modify or redistribute any part of Fluido in a way
+      that conflicts with the rights of third parties in their own
+      material;
+   e. sublicense, relicense or impose further restrictions on Fluido
+      itself, or represent Fluido as being available under any license
+      other than this one; or
+   f. present the Licensed Material as your own work or under your
+      own authorship.
+
+   Technical protection measures of the Licensor, where present, do
+   not revoke the rights this license grants for ordinary licensed
+   integration, relinking, accessibility, debugging or lawful
+   operation, and you may circumvent them only to the extent needed
+   to exercise rights that this license or applicable law grants you.
+
+6. THIRD-PARTY AND HISTORICAL MATERIAL
+
+   Fluido builds on, links or includes third-party components, and
+   contains historical code previously distributed under MIT and
+   Apache-2.0 terms, including material derived from the rust-glass
+   project. Those parts remain under their own licenses, which this
+   license does not alter, and the rights those licenses grant you,
+   including their redistribution and modification rights for that
+   material, continue to apply and prevail where they are more
+   permissive. The NOTICE file identifies the applicable partition.
+   This section does not extend those terms to any Licensed Material.
+
+7. NO WARRANTY AND LIMITATION OF LIABILITY
+
+   FLUIDO IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+   OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY AND
+   NON-INFRINGEMENT. THE LICENSOR DOES NOT WARRANT THAT FLUIDO IS
+   ERROR-FREE, UNINTERRUPTED, SECURE OR SUITABLE FOR ANY PARTICULAR
+   PURPOSE, AND IT REMAINS YOUR RESPONSIBILITY TO VERIFY FITNESS FOR
+   YOUR USE.
+
+   TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSOR
+   AND CONTRIBUTORS SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT,
+   INCIDENTAL, SPECIAL, EXEMPLARY OR CONSEQUENTIAL DAMAGES, OR LOSS
+   OF DATA, PROFITS OR GOODWILL, ARISING FROM OR RELATED TO THE USE
+   OR INABILITY TO USE FLUIDO, HOWEVER CAUSED AND UNDER ANY THEORY OF
+   LIABILITY, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES. YOU
+   ASSUME FULL RESPONSIBILITY FOR YOUR SELECTION, USE AND
+   DISTRIBUTION OF FLUIDO.
+
+8. TERM, TERMINATION AND COMPLIANCE
+
+   The license is effective for as long as you comply with it. Your
+   rights under section 2 terminate automatically if you fail to
+   comply with sections 4 or 5. If you cease the violating conduct,
+   rights granted for material received before the violation are
+   reinstated prospectively at the Licensor's sole discretion.
+   Sections 6, 7, and the surviving attribution obligations on
+   material already distributed survive termination. Nothing in this
+   license limits rights granted by third-party licenses or by
+   mandatory law, including lawful interoperability and statutory
+   exceptions.
+
+9. GENERAL
+
+   This license does not constitute a partnership or agency. You are
+   responsible for compliance by your downstream recipients, in
+   particular by passing on the required notices. If any provision
+   is held unenforceable, it is modified to the minimum extent
+   necessary and the remainder stays in force. No waiver of any term
+   is implied by failure to enforce it. The license text is the
+   controlling document; repository documentation does not modify it.
+   No choice of governing law or venue is declared; the rights and
+   obligations are intended to be enforceable under the ordinary
+   applicable law of each jurisdiction, which governs.
+
+   Fluido is developed with no external contribution policy at
+   publication time. Material received from others is accepted only
+   under terms the Licensor approves in writing; unapproved
+   contributions may be removed. Contact the Licensor before
+   contributing.
+
+   The Licensor may publish revised license versions for new
+   material. Each revision of Fluido states the license under which
+   it is distributed; material received under this version keeps
+   this version's terms.
+
+10. CONTACT
+
+    Licensing questions and requests for additional rights:
+    the Fluido repository owner, Asaad Khan, through the official
+    Fluido repository at https://github.com/developerasaad/fluido.

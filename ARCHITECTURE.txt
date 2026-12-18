@@ -540,9 +540,11 @@ fluido/
 +- CMakeLists.txt
 +- CMakePresets.json
 +- README.md
-+- LICENSE-MIT
-+- LICENSE-APACHE
++- LICENSE                       # Fluido Software License 1.0 (Phase 0 approved amendment)
++- LICENSES/                    # unaltered third-party license texts
 +- NOTICE
++- LICENSE-MIT                  # retained for historical MIT-licensed material while old-port files exist
++- LICENSE-APACHE               # retained for historical Apache-licensed material while old-port files exist
 +- ARCHITECTURE.txt
 +- DESIGN.txt
 +- IMPLEMENTATION.txt

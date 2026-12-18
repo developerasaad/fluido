@@ -1,0 +1,125 @@
+FLUIDO NOTICE
+
+Ownership, licensing partition and third-party notice map.
+Required with every redistribution of Fluido under the Fluido
+Software License 1.0. This file is a notice, not a license; the
+controlling texts are LICENSE for first-party material and the
+individual third-party licenses named below.
+
+--------------------------------------------------------------------------------
+1. First-party material (Fluido Software License 1.0)
+--------------------------------------------------------------------------------
+
+Copyright (c) 2026 Asaad Khan.
+
+New framework material on the development branch (next), including:
+    ARCHITECTURE.txt, DESIGN.txt, IMPLEMENTATION.txt, RULES.md,
+    TASKS.txt, LICENSE, NOTICE and everything under LICENSES/,
+    research/, probes/ and the new-generation scripts and CI
+    configuration.
+
+This material is licensed under the Fluido Software License 1.0
+(see LICENSE). It is proprietary, source-available material. Its
+notices and this file accompany every redistribution.
+
+--------------------------------------------------------------------------------
+2. Historical immediate-mode port (dual MIT / Apache-2.0, retained)
+--------------------------------------------------------------------------------
+
+Copyright (c) 2026 Asaad Khan.
+
+The pre-existing C++ immediate-mode port on the historical main branch
+is distributed under the terms of the MIT License or the Apache
+License 2.0 at the recipient's option. Its full license texts remain
+in the repository as LICENSE-MIT and LICENSE-APACHE. Copies of that
+material, wherever obtained, stay under those terms; the Fluido
+Software License 1.0 does not apply to it and does not revoke those
+grants. Audit revision 7f943ad201422d5dbe260bfeb7bc05cf88c55979;
+main tip at Phase 0 intake 95d2c9152677ebb8f6506b7eeadd11e979d20afd.
+
+--------------------------------------------------------------------------------
+3. Upstream reference material inside the historical port
+--------------------------------------------------------------------------------
+
+rust-glass (https://github.com/MasterKPG/rust-glass), pinned revision
+92ca11a5902f4804cac4dda4d287b0f44c18914d, Copyright (c) 2026 Mohammad
+Amara, dual MIT / Apache-2.0. The historical port incorporates
+translated and copied material from this project:
+
+    shaders/blur.wgsl, common.wgsl, glass.wgsl, shape.wgsl,
+    stats.wgsl   - byte-identical copies of the rust-glass shaders
+                   at the pinned revision.
+    src/animation.cpp - C++ translation of the rust-glass closed-form
+                   damped-spring solver (animation.rs), including its
+                   envelope stop criterion.
+
+That material remains under rust-glass's MIT / Apache-2.0 terms with
+this attribution. The MIT and Apache texts in the repository serve as
+its license texts. The new framework continues to reuse the spring
+solver family under those terms, with provenance recorded in
+research/motion.txt.
+
+The full rust-glass reference checkout is deliberately kept OUTSIDE
+this repository (read-only study reference) and is not redistributed
+by this project.
+
+--------------------------------------------------------------------------------
+4. Vendored third-party code in the repository
+--------------------------------------------------------------------------------
+
+third_party/stb: stb single-file public-domain image libraries
+(stb_image.h v2.34, stb_image_write.h, stb_image_resize2.h v2.18),
+Copyright (c) 2017 Sean Barrett and contributors. Public domain, or
+MIT at the recipient's option; see third_party/stb/LICENSE for the
+applicable text. Used by the historical port for fixture image
+encoding and decoding.
+
+--------------------------------------------------------------------------------
+5. Build-time dependencies (not vendored in the repository)
+--------------------------------------------------------------------------------
+
+Dawn Native, pinned revision 94b908eb8ace645d6589704360824206c007b98c
+(https://dawn.googlesource.com/dawn/), Copyright (c) The Dawn & Tint
+Authors. BSD 3-Clause (Apache-2.0 alternative). Fetched at build time
+by the Phase 0 probe configuration; see LICENSES/Dawn-BSL-3-Clause.txt
+for the license text that applies to fetched Dawn files. Dawn fetches
+its own public dependencies under their own licenses at configure
+time; no private Google submodule is used.
+
+FreeType VER-2-15-0, HarfBuzz 15.2.0, ICU, Fontconfig, GLib/GIO,
+libwayland and libxkbcommon: used from Debian system packages or
+pinned sources during dependency validation. They are dynamically
+linked substrate libraries; their licenses and notices ship with the
+operating system packages that provide them, and their terms govern
+those components, including any modification, relinking and debugging
+rights their licenses require. In particular, GLib/GIO is under the
+LGPL-2.1-or-later; nothing in the Fluido Software License restricts
+rights that license grants to its recipients.
+
+--------------------------------------------------------------------------------
+6. Design study material (not redistributed)
+--------------------------------------------------------------------------------
+
+"Apple macOS 27 UI Kit" (supplied .sketch archive, revision 27.0.3
+era): proprietary Apple design resource, studied read-only outside the
+repository as a static reference only. No file, font, image, vector or
+other asset from it is committed, copied into the repository or
+redistributed. Public Apple documentation studied during research is
+cited by URL in research/sources.txt under the access rules stated
+there.
+
+--------------------------------------------------------------------------------
+7. License file map
+--------------------------------------------------------------------------------
+
+    LICENSE                       Fluido Software License 1.0 (first-party)
+    LICENSE-MIT                  MIT text (historical port + rust-glass material)
+    LICENSE-APACHE               Apache-2.0 text (historical port)
+    third_party/stb/LICENSE      stb public-domain / MIT text
+    LICENSES/                    further third-party license texts as needed
+    LICENSES/Dawn-BSL-3-Clause.txt  Dawn BSD 3-Clause text (build-time dependency)
+
+Redistributors: preserve this notice map with the redistributed
+material, and include the applicable texts for any dependency
+binaries you actually ship. The upstream license of each third-party
+component is the sole authority for that component.
