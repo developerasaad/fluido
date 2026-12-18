@@ -56,7 +56,17 @@ reference-comparison jobs, which build the pinned upstream themselves.
       static WGSL layout assertions. 31 tests pass locally; CI verifying.
 - [ ] D — GPU renderer on Dawn: full pass planner, damage tracking, all five
       WGSL shaders byte-identical.
-- [ ] E — Context and Ui: state, hit testing, focus, layers, layout.
+- [x] E (context/ui) — Context ported in full: frame loop with the input
+      handoff, layer stack with z-raise on click, hit testing with scroll
+      arbitration, focus and Tab navigation, state memory with retention,
+      animate/animate_bool/animate_vec2, backdrop adaptation with
+      hysteresis, morphing, drag and drop payloads, popups, toasts,
+      accessibility collection, host commands. Ui ported in full: vertical
+      and row layouts with remembered sizes, grid, padding, scopes,
+      in-rect, cards, glass panels, text roles, separator, focus ring.
+      The upstream context unit tests (topmost layer, tab/space focus,
+      glass hysteresis, morph travel) pass. The internal widgets/toast.rs
+      port rides along. 32 tests pass locally.
 - [ ] F — All 22 widget modules.
 - [ ] G — App host on SDL3, native integration, accessibility adapters.
 - [ ] H — Headless host and the complete showcase (main, art, capture, bench).
@@ -82,12 +92,12 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 | paint.rs | 638 | ported |
 | gpu/mod.rs | 2303 | pending |
 | gpu/*.wgsl (5 files) | 744 | pending (byte-identical copies staged) |
-| context.rs | 1430 | pending |
-| ui.rs | 650 | pending |
+| context.rs | 1430 | ported |
+| ui.rs | 650 | ported |
 | accessibility.rs | 380 | pending |
 | app.rs | 764 | pending |
 | headless.rs | 178 | pending |
-| widgets/* (22 modules + mod.rs) | 4392 | pending |
+| widgets/* (22 modules + mod.rs) | 4392 | toast ported; 21 pending |
 | tests/interaction.rs | 802 | pending |
 
 ## Checkpoint log (latest first)

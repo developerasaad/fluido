@@ -53,7 +53,9 @@ set(FLUIDO_SOURCES
     src/animation.cpp
     src/material.cpp
     src/input.cpp
-    src/paint.cpp)
+    src/paint.cpp
+    src/context.cpp
+    src/ui.cpp)
 
 target_sources(fluido PRIVATE ${FLUIDO_SOURCES})
 target_include_directories(fluido PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -63,7 +65,8 @@ if(FLUIDO_WITH_TEXT)
         fluido
         PRIVATE src/text_engine.cpp
                 src/text/font_system.cpp
-                src/text/shape.cpp)
+                src/text/shape.cpp
+                src/widgets/toast.cpp)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(fluido PRIVATE src/text/font_system_linux.cpp)
     elseif(WIN32)
