@@ -37,12 +37,9 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Toolchain (Linux)
-              if: runner.os == 'Linux'
-              run: sudo apt-get update && sudo apt-get install -y ninja-build
-            - name: Toolchain (macOS)
-              if: runner.os == 'macOS'
-              run: brew install ninja
+            - name: Toolchain
+              shell: bash
+              run: ./scripts/dependencies.sh --install
             - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
               if: runner.os == 'Windows'
               with:
@@ -73,20 +70,14 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Cache dependency builds
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            - name: Restore dependency builds
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .dep-cache
                   key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/dependencies.cmake', 'CMakeLists.txt') }}
             - name: Provision
               shell: bash
-              run: |
-                  if [[ "${RUNNER_OS}" == "Linux" ]]; then
-                      sudo apt-get update
-                      sudo apt-get install -y ninja-build libicu-dev libfontconfig1-dev libvulkan1 libx11-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers libatspi2.0-dev
-                  elif [[ "${RUNNER_OS}" == "macOS" ]]; then
-                      brew install ninja icu4c
-                  fi
+              run: ./scripts/dependencies.sh --install
             - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
               if: runner.os == 'Windows'
               with:
@@ -101,6 +92,14 @@ jobs:
               run: |
                   [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
                   ./scripts/test.sh --release
+            # Save only from a successful job so a failed configure never
+            # poisons the cache with a half-built dependency stack.
+            - name: Save dependency builds
+              if: success()
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .dep-cache
+                  key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/dependencies.cmake', 'CMakeLists.txt') }}
 
     # The pinned rust-glass baseline (build, test, captures) lives in
     # reference.yml; it runs on request and never cancels these jobs.

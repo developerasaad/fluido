@@ -5,7 +5,8 @@ add_executable(fluido_tests
     animation_tests.cpp
     input_tests.cpp
     api_tests.cpp
-    gpu_tests.cpp)
+    gpu_tests.cpp
+    icon_tests.cpp)
 
 if(FLUIDO_WITH_TEXT)
     target_sources(
@@ -17,7 +18,8 @@ if(FLUIDO_WITH_TEXT)
                 slider_tests.cpp
                 window_tests.cpp
                 scroll_tests.cpp
-                text_edit_tests.cpp)
+                text_edit_tests.cpp
+                button_tests.cpp)
 endif()
 
 target_link_libraries(fluido_tests PRIVATE fluido::fluido)

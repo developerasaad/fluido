@@ -200,25 +200,25 @@ Material button_tinted(Material m, Color c) {
 // --- ButtonGroup ------------------------------------------------------------------
 
 ButtonGroup::ButtonGroup(const std::vector<std::pair<Icon, std::string_view>>& items)
-    : items_(&items) {}
+    : items_(items) {}
 
 std::optional<std::size_t> ButtonGroup::show(Ui& ui) const {
     const float h = ui.ctx->theme.control_height + 4.0f;
     const float cell = h + 4.0f;
-    const float n = static_cast<float>(items_->size());
+    const float n = static_cast<float>(items_.size());
     const Rect rect = ui.allocate(vec2(cell * n, h));
     const Id id = ui.next_id();
     std::optional<std::size_t> clicked;
     std::vector<std::pair<PressEffect, Rect>> gels;
-    gels.reserve(items_->size());
+    gels.reserve(items_.size());
     Rect bar = rect;
     float press = 0.0f;
-    for (std::size_t i = 0; i < items_->size(); ++i) {
+    for (std::size_t i = 0; i < items_.size(); ++i) {
         const Rect r = Rect::from_min_size(
             vec2(rect.min.x + cell * static_cast<float>(i), rect.min.y), vec2(cell, h));
         const Response res = ui.interact(id.with(i), r, Sense::Click);
         if (Node* node = ui.access(res.id, Role::Button, r)) {
-            node->set_label(std::string((*items_)[i].second));
+            node->set_label(std::string(items_[i].second));
         }
         ui.ctx->focusable(res.id);
         if (res.clicked) {
@@ -231,7 +231,7 @@ std::optional<std::size_t> ButtonGroup::show(Ui& ui) const {
             bar = bar.union_with(g.rect.shrink2(vec2(0.0f, 1.0f)));
         }
         if (res.hovered) {
-            tooltip(*ui.ctx, res.id, r, (*items_)[i].second);
+            tooltip(*ui.ctx, res.id, r, items_[i].second);
         }
         gels.emplace_back(g, r);
     }
@@ -255,7 +255,7 @@ std::optional<std::size_t> ButtonGroup::show(Ui& ui) const {
     for (std::size_t i = 0; i < gels.size(); ++i) {
         const auto& [g, r] = gels[i];
         p.fill(r.shrink(4.0f), Corner::capsule(), hl.fade(g.hover * 0.8f));
-        p.icon(g.rect.center(), 18.0f * g.scale, (*items_)[i].first, color);
+        p.icon(g.rect.center(), 18.0f * g.scale, items_[i].first, color);
     }
     return clicked;
 }
@@ -263,12 +263,12 @@ std::optional<std::size_t> ButtonGroup::show(Ui& ui) const {
 // --- SplitButton ---------------------------------------------------------------------
 
 SplitButton::SplitButton(Icon icon, const std::vector<std::pair<Icon, Color>>& items)
-    : icon_(icon), items_(&items) {}
+    : icon_(icon), items_(items) {}
 
 std::optional<std::size_t> SplitButton::show(Ui& ui) const {
     const float d = 52.0f;
     const float gap = 12.0f;
-    const float n = static_cast<float>(items_->size());
+    const float n = static_cast<float>(items_.size());
     const Rect rect = ui.allocate(vec2(d + (d + gap) * n, d));
     const Id id = ui.next_id();
     bool open = ui.ctx->get<bool>(id);
@@ -293,7 +293,7 @@ std::optional<std::size_t> SplitButton::show(Ui& ui) const {
     std::vector<Face> faces;
     float lead = 0.0f;
     float tail = 1.0f;
-    for (std::size_t i = 0; i < items_->size(); ++i) {
+    for (std::size_t i = 0; i < items_.size(); ++i) {
         // Each drop leaves a little later than the one before.
         const float t = ui.ctx->animate(
             id.with("drop", static_cast<std::uint64_t>(i)),
@@ -311,7 +311,7 @@ std::optional<std::size_t> SplitButton::show(Ui& ui) const {
                         open ? Sense::Click : Sense::Hover);
         if (open) {
             if (Node* node = ui.access(res.id, Role::Button, r)) {
-                node->set_label(std::string(icon_name((*items_)[i].first)));
+                node->set_label(std::string(icon_name(items_[i].first)));
             }
         }
         Response shaped = res;
@@ -324,8 +324,8 @@ std::optional<std::size_t> SplitButton::show(Ui& ui) const {
         }
         shapes.push_back(
             GlassShape::make(g.rect, Corner::capsule())
-                .tinted((*items_)[i].second.alpha(0.62f * std::clamp(t, 0.0f, 1.0f))));
-        faces.push_back(Face{g, (*items_)[i].first, t});
+                .tinted(items_[i].second.alpha(0.62f * std::clamp(t, 0.0f, 1.0f))));
+        faces.push_back(Face{g, items_[i].first, t});
     }
     // The pull between drops exists only while they are in motion: none
     // while they sit inside the main one, none once they have parted.

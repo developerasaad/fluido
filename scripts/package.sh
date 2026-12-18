@@ -3,7 +3,7 @@
 # can build and link against the package, and assembles the distributable
 # archive with checksums. No publication happens here.
 #
---debug] [--stage DIR]|--debug] [--stage DIR]
+# Usage: ./scripts/package.sh [--release|--debug|--foundation] [--stage DIR]
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -51,10 +51,9 @@ find_package(Fluido CONFIG REQUIRED)
 add_executable(consumer main.cpp)
 target_link_libraries(consumer PRIVATE fluido::fluido)
 EOF
-# Consumer check: compile and link a real program against the installed
-# package through its public headers only. With the text stack the program
-# lays out widgets and shapes text, so the whole linked dependency chain is
-# exercised; the foundation configuration checks the core API.
+# With the text stack the program lays out widgets and shapes text, so the
+# whole linked dependency chain is exercised; the foundation configuration
+# checks the core API.
 if [[ -f "$STAGE/usr/lib/cmake/Fluido/fluido-deps.cmake" ]]; then
     cat > "$CHECKDIR/main.cpp" <<'EOF'
 #include <fluido/fluido.hpp>

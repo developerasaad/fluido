@@ -2,7 +2,7 @@
 
 Fluido is a native C++23 UI toolkit with a custom GPU renderer and an
 immediate-mode API, in the style of Apple's Liquid Glass. It is a port of
-[fluido's upstream reference](https://github.com/MasterKPG/rust-glass)
+[the upstream reference](https://github.com/MasterKPG/rust-glass)
 (rust-glass v0.4.0, commit `92ca11a5902f4804cac4dda4d287b0f44c18914d`),
 preserving its architecture, materials, widget set and rendering behavior
 while being a standalone C++ library with no Rust runtime dependency.
@@ -17,21 +17,39 @@ glass.
 
 using namespace fluido;
 
-struct Hello {
+struct Hello : App {
     float volume = 0.3f;
 
-    void update(Context& ctx, const FrameInfo&) {
-        Rect area = ctx.screen.shrink(24.0f);
-        region(ctx, "main", area, [this](Ui& ui) {
-            ui.heading("Hello");
-            ui.slider(&volume, 0.0f, 1.0f);
-            if (ui.prominent_button("Reset").clicked) volume = 0.5f;
-        });
+    void update(Context& ctx, const FrameInfo&) override {
+        Ui ui(ctx, ctx.layer(Id::make("page"), Order::Content),
+              Id::make("page"), ctx.screen.shrink(24.0f));
+        ui.heading("Hello");
+        Slider slider(&volume, 0.0f, 1.0f);
+        ui.add(slider);
+        Button reset("Reset");
+        reset.prominent();
+        if (ui.add(reset).clicked) {
+            volume = 0.5f;
+        }
     }
 };
 
-int main() { return run(Options{}, Hello{}); }
+int main() {
+    Hello app;
+    auto result = run(Options{.title = "Hello"}, app);
+    return result ? 0 : 1;
+}
 ```
+
+## Port status
+
+The library core is ported: geometry, color, animation, theme, material,
+input, text, icons, the paint command stream, the renderer pass planner, the
+Dawn renderer, the window context and layout, every widget module, the SDL3
+host and the headless host. Verification in continuous integration is
+tracked per milestone in `TASKS.md`; items still in progress there (native
+accessibility adapters, the showcase port, differential pixel comparison and
+benchmarks) are not yet verified end to end.
 
 ## Architecture
 
@@ -48,18 +66,18 @@ int main() { return run(Options{}, Hello{}); }
   a jump; frame-rate independent exact integration.
 - Text through HarfBuzz, FreeType and ICU with platform font discovery;
   icons rasterized from vector paths on demand.
-- Accessibility tree with native adapters (UIA, AT-SPI, NSAccessibility).
 - Headless host for tests and screenshots.
 
 ## Dependencies
 
 HarfBuzz, FreeType, ICU, SDL3 and Dawn are required; exact pins are set in
-`scripts/dependencies.sh`. Everything else (path rasterization, springs,
-layout, damage tracking) is in-tree.
+`cmake/dependencies.cmake` (the CMake configure step fetches and builds
+them). Everything else (path rasterization, springs, layout, damage
+tracking) is in-tree.
 
 ## Build and test
 
-    ./scripts/dependencies.sh   # check/install pinned dependencies
+    ./scripts/dependencies.sh --install   # check/install pinned prerequisites
     ./scripts/build.sh --release
     ./scripts/test.sh
 
@@ -80,12 +98,6 @@ target_link_libraries(my_app PRIVATE fluido::fluido)
 ```
 
 Options: `FLUIDO_BUILD_EXAMPLES`, `FLUIDO_BUILD_TESTS`.
-
-## Showcase
-
-`examples/showcase` renders every widget, material and interaction of the
-toolkit. Capture PNGs of all pages headlessly with `./scripts/capture.sh`,
-and run the frame budget comparison with `./scripts/benchmark.sh`.
 
 ## Platform support
 

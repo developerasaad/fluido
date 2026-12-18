@@ -27,6 +27,59 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 echo "== Fluido dependencies ($CONFIG) =="
 
+# --- System packages --------------------------------------------------------
+# Provisioning runs first so --install can provide ninja and the toolchain
+# prerequisites before the checks below verify them.
+OS=$(uname -s)
+case "$OS" in
+    Linux)
+        # libicu: text segmentation and bidi. libvulkan1 +
+        # mesa-vulkan-drivers: the loader and lavapipe for headless
+        # rendering. X11/Wayland/xkbcommon: the windowed host (SDL3 needs
+        # xkbcommon for key maps). libfontconfig: font discovery.
+        # libatspi2.0-dev: the Linux screen reader bridge.
+        PACKAGES=(libicu-dev libfontconfig1-dev libvulkan1 libx11-dev
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev
+            mesa-vulkan-drivers libatspi2.0-dev)
+        have ninja || PACKAGES=(ninja-build "${PACKAGES[@]}")
+        if [[ "$INSTALL" == 1 ]] && have apt-get; then
+            sudo apt-get update
+            sudo apt-get install -y "${PACKAGES[@]}"
+        else
+            MISSING=()
+            for p in "${PACKAGES[@]}"; do
+                dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p")
+            done
+            if ((${#MISSING[@]})); then
+                echo "missing system packages: ${MISSING[*]}"
+                echo "install them with: sudo apt-get install -y ${MISSING[*]}"
+                [[ "$INSTALL" == 1 ]] || fail "run with --install to install them"
+            fi
+        fi
+        ;;
+    Darwin)
+        have brew || fail "Homebrew is required on macOS (https://brew.sh)"
+        BREW=(icu4c)
+        have ninja || BREW=(ninja "${BREW[@]}")
+        if [[ "$INSTALL" == 1 ]]; then
+            brew install "${BREW[@]}"
+        else
+            for f in "${BREW[@]}"; do
+                brew list "$f" >/dev/null 2>&1 \
+                    || echo "note: brew install $f (run with --install)"
+            done
+        fi
+        ;;
+    MINGW*|MSYS*|CYGWIN*)
+        # MSVC, CMake, Ninja and the Windows SDK are provided by the
+        # environment (see scripts/msvc-env.sh); ICU ships with the
+        # Windows 10 SDK (19041+).
+        ;;
+    *)
+        echo "note: unrecognized system $OS; assuming prerequisites are present"
+        ;;
+esac
+
 # --- Build toolchain --------------------------------------------------------
 have cmake || fail "CMake >= 3.25 is required (https://cmake.org/download/)"
 have ninja || fail "Ninja is required (https://ninja-build.org)"
@@ -57,47 +110,6 @@ export FLUIDO_DEP_CACHE="${FLUIDO_DEP_CACHE:-$HOME/.cache/fluido}"
 mkdir -p "$FLUIDO_DEP_CACHE/downloads"
 export FETCHCONTENT_BASE_DIR="$FLUIDO_DEP_CACHE/fetch"
 echo "dependency cache: $FLUIDO_DEP_CACHE"
-
-# --- System packages --------------------------------------------------------
-OS=$(uname -s)
-case "$OS" in
-    Linux)
-        PACKAGES=(libicu-dev)
-        # A Vulkan loader and the software driver for headless CI; X11/Wayland
-        # for the windowed host.
-        PACKAGES+=(libvulkan1 libx11-dev libwayland-dev)
-        if [[ "$INSTALL" == 1 ]] && have apt-get; then
-            sudo apt-get update
-            sudo apt-get install -y "${PACKAGES[@]}" mesa-vulkan-drivers
-        else
-            MISSING=()
-            for p in "${PACKAGES[@]}"; do
-                dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p")
-            done
-            if ((${#MISSING[@]})); then
-                echo "missing system packages: ${MISSING[*]}"
-                echo "install them with: sudo apt-get install -y ${MISSING[*]}"
-                [[ "$INSTALL" == 1 ]] || fail "run with --install to install them"
-            fi
-        fi
-        ;;
-    Darwin)
-        have brew || fail "Homebrew is required on macOS (https://brew.sh)"
-        if [[ "$INSTALL" == 1 ]]; then
-            brew list icu4c >/dev/null 2>&1 || brew install icu4c
-        else
-            brew list icu4c >/dev/null 2>&1 || echo "note: brew install icu4c (run with --install)"
-        fi
-        ;;
-    MINGW*|MSYS*|CYGWIN*)
-        # MSVC and the Windows SDK are provided by the environment (see the
-        # CI workflow); ICU ships with the Windows 10 SDK (19041+).
-        echo "Windows toolchain: make sure MSVC and the Windows SDK are active."
-        ;;
-    *)
-        echo "note: unrecognized system $OS; assuming prerequisites are present"
-        ;;
-esac
 
 # --- Reference checkout for comparison jobs ----------------------------------
 # The pinned rust-glass revision, cloned read-only when missing.

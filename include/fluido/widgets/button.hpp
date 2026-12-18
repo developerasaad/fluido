@@ -108,7 +108,7 @@ class ButtonGroup {
     std::optional<std::size_t> show(Ui& ui) const;
 
   private:
-    const std::vector<std::pair<Icon, std::string_view>>* items_;
+    std::vector<std::pair<Icon, std::string_view>> items_;
 };
 
 /// A floating action button that splits into several when pressed. The
@@ -124,7 +124,7 @@ class SplitButton {
 
   private:
     Icon icon_;
-    const std::vector<std::pair<Icon, Color>>* items_;
+    std::vector<std::pair<Icon, Color>> items_;
 };
 
 }  // namespace fluido

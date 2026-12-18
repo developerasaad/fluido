@@ -143,6 +143,11 @@ if(FLUIDO_WITH_GPU)
     set(DAWN_ENABLE_OPENGLES OFF CACHE INTERNAL "")
     set(DAWN_BUILD_SAMPLES OFF CACHE INTERNAL "")
     set(DAWN_BUILD_TESTS OFF CACHE INTERNAL "")
+    # Dawn's GLFW windowing utilities are not used: the SDL3 host supplies
+    # the native window handle to the surface. Building Dawn's bundled GLFW
+    # would otherwise require the RandR development headers on Linux for a
+    # library Fluido never links.
+    set(DAWN_USE_GLFW OFF CACHE INTERNAL "")
     set(TINT_BUILD_TESTS OFF CACHE INTERNAL "")
     set(TINT_BUILD_CMD_TOOLS OFF CACHE INTERNAL "")
     set(TINT_BUILD_IR_BINARY OFF CACHE INTERNAL "")

@@ -130,6 +130,29 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 
 ## Checkpoint log (latest first)
 
+- Session resume (workspace was recycled, repository recovered from
+  `developerasaad/fluido` at `100e435`): fixed the Linux dependency
+  configure failure (Dawn builds its bundled GLFW unless `DAWN_USE_GLFW` is
+  off; GLFW is Dawn's own windowing utility, unused because the SDL3 host
+  supplies the native handle, and it was the only thing requiring the RandR
+  headers) and the Windows configure failure (the AT-SPI link was not gated
+  to Linux, so `PkgConfig::FLUIDO_ATSPI` was missing on other platforms).
+  Runner provisioning moved from inline workflow steps into
+  `scripts/dependencies.sh --install` (the workflows only orchestrate now);
+  dependency caches are saved only from successful jobs
+  (restore/save split) so a failed configure can no longer poison the
+  cache; `package.sh` had a mangled header line, fixed. Test reconciliation:
+  the 45 upstream unit tests are now all separate cases (the four context
+  tests were bundled into one; `thumb::turning_around_stretches_and_squeezes`,
+  `thumb::blob_stretches_and_settles_without_a_wobble`,
+  `button::drops_part_completely` and `icon::every_icon_draws_something`
+  were missing) — 67 tests run locally, 0 failures. `ButtonGroup` and
+  `SplitButton` now hold their item lists by value instead of borrowing a
+  caller vector. The README example now matches the real API (`App`
+  subclass, `Ui` construction, widget objects, `run` with a lvalue `App&`,
+  `std::expected` result) and the premature showcase/accessibility claims
+  were replaced by the port-status section. The upstream 30 interaction
+  tests, the accessibility adapters and the showcase remain, in that order.
 - The app host core and Headless are in: `run` on SDL3 (event loop with
   deadline waits, one window surface per run over the platform handle,
   pointer/keys/text/IME/wheel/drop events, clipboard, cursor shapes, theme

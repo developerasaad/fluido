@@ -125,12 +125,14 @@ if(FLUIDO_WITH_GPU)
     target_compile_definitions(fluido PRIVATE FLUIDO_WITH_GPU=1)
 endif()
 if(FLUIDO_WITH_HOST)
-    # SDL3 carries the window, input and clipboard; AT-SPI is the Linux
-    # screen reader bridge. DWM colors the Windows title bar.
+    # SDL3 carries the window, input and clipboard; DWM colors the Windows
+    # title bar. The AT-SPI screen reader bridge is Linux only; its
+    # pkg-config target does not exist on the other platforms.
     target_sources(fluido PRIVATE src/platform/host.cpp)
-    target_link_libraries(
-        fluido PRIVATE $<BUILD_INTERFACE:SDL3::SDL3>
-                       $<BUILD_INTERFACE:PkgConfig::FLUIDO_ATSPI>)
+    target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:SDL3::SDL3>)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:PkgConfig::FLUIDO_ATSPI>)
+    endif()
     if(WIN32)
         target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:dwmapi>)
     endif()
