@@ -230,8 +230,10 @@ void Context::end_frame() {
     d.light = {std::sin(a), -std::cos(a)};
     d.time = static_cast<float>(time);
     d.ppp = pixels_per_point;
-    d.quality = static_cast<std::uint8_t>(
-        quality == Quality::Auto ? 0 : (quality == Quality::Full ? 0 : (quality == Quality::Reduced ? 1 : 2)));
+    d.quality = quality == Quality::Auto
+                    ? QUALITY_AUTO
+                    : static_cast<std::uint8_t>(
+                          quality == Quality::Reduced ? 1 : (quality == Quality::Low ? 2 : 0));
     if (input.pending() || text.needs_rebuild()) {
         repaint_ = true;
     }

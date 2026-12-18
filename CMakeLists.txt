@@ -56,7 +56,9 @@ set(FLUIDO_SOURCES
     src/icon.cpp
     src/paint.cpp
     src/context.cpp
-    src/ui.cpp)
+    src/ui.cpp
+    # Pass planning, captures and damage tracking: pure CPU, no Dawn.
+    src/rendering/gpu_planner.cpp)
 
 target_sources(fluido PRIVATE ${FLUIDO_SOURCES})
 target_include_directories(fluido PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -116,8 +118,10 @@ set(FLUIDO_DEP_HARFBUZZ \"$<TARGET_FILE_NAME:harfbuzz>\")
             DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Fluido)
 endif()
 if(FLUIDO_WITH_GPU)
-    # The Dawn stack is built and pinned here; the renderer links it when
-    # its sources land (milestone D), the same way the text stack does.
+    # The Dawn stack is built and pinned here; the renderer links it when its
+    # sources land (milestone D), the same way the text stack does.
+    target_sources(fluido PRIVATE src/rendering/renderer.cpp)
+    target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:webgpu::webgpu>)
     target_compile_definitions(fluido PRIVATE FLUIDO_WITH_GPU=1)
 endif()
 if(FLUIDO_WITH_HOST)

@@ -188,8 +188,13 @@ struct DrawData {
     std::array<float, 2> light{};
     float time = 0.0f;
     float ppp = 1.0f;
-    std::uint8_t quality = 0;  // 0 full, 1 reduced, 2 low
+    /// 0 full, 1 reduced, 2 low, or `QUALITY_AUTO` when the renderer
+    /// adapts the step on its own.
+    std::uint8_t quality = 0;
 };
+
+/// The renderer picks the quality step itself.
+inline constexpr std::uint8_t QUALITY_AUTO = 255;
 
 /// Global material adjustments, from the theme.
 struct Paint {

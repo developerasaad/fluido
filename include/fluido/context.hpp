@@ -200,6 +200,9 @@ struct ImageUpload {
     std::vector<std::uint8_t> rgba;
 };
 
+/// GPU time per frame above which `Quality::Auto` steps down.
+inline constexpr float AUTO_BUDGET_MS = 14.0f;
+
 /// How far the renderer may simplify glass to keep up with the display.
 /// Set it with `Context::quality`. The step in effect is in
 /// `FrameStats::quality`.
