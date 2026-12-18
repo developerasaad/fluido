@@ -67,7 +67,12 @@ reference-comparison jobs, which build the pinned upstream themselves.
       The upstream context unit tests (topmost layer, tab/space focus,
       glass hysteresis, morph travel) pass. The internal widgets/toast.rs
       port rides along. 32 tests pass locally.
-- [ ] F — All 22 widget modules.
+- [ ] F — All 22 widget modules. Ported so far: button, checkbox, radio,
+      image, toggle, panel, progress, gauge, spinner, collapsing, slider,
+      drag value, stepper, segmented, press, thumb, popup, toast (18 of 22
+      counting the grouped controls; 13 source files). Remaining: window,
+      list, tab_bar, dialog, color_picker, menu, drag_drop, scroll,
+      text_edit.
 - [ ] G — App host on SDL3, native integration, accessibility adapters.
 - [ ] H — Headless host and the complete showcase (main, art, capture, bench).
 - [ ] I — Packaging, differential parity, performance comparison, final audit.
@@ -97,11 +102,26 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 | accessibility.rs | 380 | pending |
 | app.rs | 764 | pending |
 | headless.rs | 178 | pending |
-| widgets/* (22 modules + mod.rs) | 4392 | toast ported; 21 pending |
+| widgets/* (22 modules + mod.rs) | 4392 | 13 modules ported; 9 pending (window, list, tab_bar, dialog, color_picker, menu, drag_drop, scroll, text_edit) |
 | tests/interaction.rs | 802 | pending |
 
 ## Checkpoint log (latest first)
 
+- Build wiring fixed: the widget sources (press, thumb, popup, button,
+  controls, panel_and_progress, slider) and the icon rasterizer were never
+  compiled by CMake — only through a local g++ one-liner — and the text
+  configuration could not configure (install(EXPORT) referenced the
+  unexported text dependency interface) nor link (fontconfig missing on
+  Linux). Now: widgets and icons are library sources, slider tests run in
+  CI, the text stack links through $<BUILD_INTERFACE> with the dependency
+  archives installed into the package and the link line reconstructed by
+  the package config. 19 foundation and 38 text tests pass locally; the
+  with-text package installs and a public-header consumer compiles, links
+  and runs. The dependencies CI job is the first to exercise all of this.
+- Slider, drag value, stepper and segmented controls ported with their
+  interaction tests; checkbox, radio, image, toggle, panel, progress,
+  gauge, spinner and collapsing widgets ported; press, thumb, popup and
+  button widgets ported (see commits e353b12, 1fab03f, ffd7eae).
 - Foundation commit: `.gitignore`, licenses, README, TASKS.md, CMake skeleton,
   `scripts/` pipeline, `.github/workflows/build.yml`, milestone B sources
   (geometry, color, animation, theme, material, input) with ported unit tests.
@@ -135,11 +155,12 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 - The platform's original starter commit is preserved on the local branch
   `z-starter` (never pushed).
 - Local fast verification without CMake:
-  `g++ -std=c++23 -Iinclude -Isrc -Itests -I/usr/include/harfbuzz -I/usr/include/freetype2 src/*.cpp src/text/*.cpp src/text/font_system_linux.cpp tests/*.cpp -lfreetype -lharfbuzz -licuuc -lfontconfig`
+  `g++ -std=c++23 -Iinclude -Isrc -Itests -I/usr/include/freetype2 -I/usr/include/harfbuzz src/*.cpp src/text/font_system.cpp src/text/shape.cpp src/text/font_system_linux.cpp src/widgets/*.cpp tests/*.cpp -lfreetype -lharfbuzz -licuuc -lfontconfig`
   (add `-DFLUIDO_WITH_TEXT=0` to check the foundation configuration). All
-  31 tests pass with the text stack; the foundation subset passes without it.
-- Next: milestone D (the Dawn renderer over `src/rendering/draw_data.hpp`),
-  then E (context/ui), F (widgets), G (app host + accessibility adapters),
+  38 tests pass with the text stack; the foundation subset passes without it.
+- Next: finish milestone F (window, list, tab_bar, dialog, color_picker,
+  menu, drag_drop, scroll, text_edit), then D (the Dawn renderer over
+  `src/rendering/draw_data.hpp`), G (app host + accessibility adapters),
   H (headless + showcase), I (packaging and parity). The gpu module port
   needs the Dawn C API surface (instance/adapter/device, storage buffers,
   texture copies, timestamp queries, readbacks) mapped to the wgpu calls of

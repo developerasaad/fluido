@@ -102,12 +102,26 @@ if(FLUIDO_WITH_TEXT)
     endif()
     message(STATUS "Fluido ICU: ${FLUIDO_ICU_LIBRARY} (${FLUIDO_ICU_INCLUDE_DIR})")
 
-    add_library(fluido_text_deps INTERFACE)
-    target_link_libraries(
-        fluido_text_deps
-        INTERFACE freetype harfbuzz ${FLUIDO_ICU_LIBRARY}
-                  $<BUILD_INTERFACE:${FLUIDO_ICU_INCLUDE_DIR}>)
-    target_include_directories(fluido_text_deps SYSTEM INTERFACE ${FLUIDO_ICU_INCLUDE_DIR})
+    # Platform font discovery: fontconfig on Linux, CoreText on macOS,
+    # DirectWrite on Windows. System libraries, resolved again by the
+    # package config on the consumer side.
+    set(FLUIDO_FONT_LIBS "")
+    set(FLUIDO_FONT_LIBS_INSTALL "")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(FLUIDO_FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
+        list(APPEND FLUIDO_FONT_LIBS $<BUILD_INTERFACE:PkgConfig::FLUIDO_FONTCONFIG>)
+        list(APPEND FLUIDO_FONT_LIBS_INSTALL fontconfig)
+    elseif(APPLE)
+        find_library(FLUIDO_CORETEXT_LIBRARY CoreText REQUIRED)
+        find_library(FLUIDO_COREFOUNDATION_LIBRARY CoreFoundation REQUIRED)
+        list(APPEND FLUIDO_FONT_LIBS $<BUILD_INTERFACE:${FLUIDO_CORETEXT_LIBRARY}>)
+        list(APPEND FLUIDO_FONT_LIBS $<BUILD_INTERFACE:${FLUIDO_COREFOUNDATION_LIBRARY}>)
+        list(APPEND FLUIDO_FONT_LIBS_INSTALL "-framework CoreText" "-framework CoreFoundation")
+    elseif(WIN32)
+        list(APPEND FLUIDO_FONT_LIBS $<BUILD_INTERFACE:dwrite>)
+        list(APPEND FLUIDO_FONT_LIBS_INSTALL dwrite)
+    endif()
 endif()
 
 # --- GPU: Dawn ---------------------------------------------------------------
@@ -139,9 +153,6 @@ if(FLUIDO_WITH_GPU)
         GIT_TAG ${FLUIDO_DAWN_TAG}
         GIT_SHALLOW FALSE)
     FetchContent_MakeAvailable(dawn)
-
-    add_library(fluido_gpu_deps INTERFACE)
-    target_link_libraries(fluido_gpu_deps INTERFACE webgpu::webgpu)
 endif()
 
 # --- Host: SDL3 ---------------------------------------------------------------
@@ -156,19 +167,9 @@ if(FLUIDO_WITH_HOST)
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     FetchContent_MakeAvailable(sdl3)
 
-    add_library(fluido_host_deps INTERFACE)
-    target_link_libraries(fluido_host_deps INTERFACE SDL3::SDL3)
-    if(WIN32)
-        # Windows title bar coloring through DWM; linked by the host layer.
-        target_link_libraries(fluido_host_deps INTERFACE dwmapi)
-    endif()
-    if(APPLE)
-        target_link_libraries(fluido_host_deps INTERFACE objc "-framework Cocoa")
-    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        # AT-SPI accessibility adapter on Linux.
+        # AT-SPI accessibility adapter on Linux, used by the host layer.
         find_package(PkgConfig REQUIRED)
         pkg_check_modules(FLUIDO_ATSPI REQUIRED IMPORTED_TARGET atspi)
-        target_link_libraries(fluido_host_deps INTERFACE PkgConfig::FLUIDO_ATSPI)
     endif()
 endif()

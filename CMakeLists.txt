@@ -53,6 +53,7 @@ set(FLUIDO_SOURCES
     src/animation.cpp
     src/material.cpp
     src/input.cpp
+    src/icon.cpp
     src/paint.cpp
     src/context.cpp
     src/ui.cpp)
@@ -66,7 +67,16 @@ if(FLUIDO_WITH_TEXT)
         PRIVATE src/text_engine.cpp
                 src/text/font_system.cpp
                 src/text/shape.cpp
-                src/widgets/toast.cpp)
+                src/widgets/toast.cpp
+                # Widgets lay out and draw text, so they are part of the text
+                # stack.
+                src/widgets/press.cpp
+                src/widgets/thumb.cpp
+                src/widgets/popup.cpp
+                src/widgets/button.cpp
+                src/widgets/controls.cpp
+                src/widgets/panel_and_progress.cpp
+                src/widgets/slider.cpp)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(fluido PRIVATE src/text/font_system_linux.cpp)
     elseif(WIN32)
@@ -75,15 +85,39 @@ if(FLUIDO_WITH_TEXT)
         enable_language(OBJCXX)
         target_sources(fluido PRIVATE src/text/font_system_macos.mm)
     endif()
-    target_link_libraries(fluido PRIVATE fluido_text_deps)
+    # $<BUILD_INTERFACE:...> links the fetched targets while building, but
+    # keeps their names out of the installed export: the package config
+    # reconstructs the link line from the dependency archives it installs.
+    target_link_libraries(
+        fluido
+        PRIVATE $<BUILD_INTERFACE:freetype>
+                $<BUILD_INTERFACE:harfbuzz>
+                $<BUILD_INTERFACE:${FLUIDO_ICU_LIBRARY}>
+                ${FLUIDO_FONT_LIBS}
+                "$<INSTALL_INTERFACE:>")
+    target_include_directories(fluido SYSTEM PRIVATE ${FLUIDO_ICU_INCLUDE_DIR})
     target_compile_definitions(fluido PRIVATE FLUIDO_WITH_TEXT=1)
+    # Ship the dependency archives so an installed consumer can link the
+    # static library without building the stack itself.
+    install(
+        FILES $<TARGET_FILE:freetype> $<TARGET_FILE:harfbuzz>
+        DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    file(
+        GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/fluido-deps.cmake"
+        CONTENT "set(FLUIDO_DEP_FREETYPE \"$<TARGET_FILE_NAME:freetype>\")
+set(FLUIDO_DEP_HARFBUZZ \"$<TARGET_FILE_NAME:harfbuzz>\")
+")
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/fluido-deps.cmake"
+            DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Fluido)
 endif()
 if(FLUIDO_WITH_GPU)
-    target_link_libraries(fluido PRIVATE fluido_gpu_deps)
+    # The Dawn stack is built and pinned here; the renderer links it when
+    # its sources land (milestone D), the same way the text stack does.
     target_compile_definitions(fluido PRIVATE FLUIDO_WITH_GPU=1)
 endif()
 if(FLUIDO_WITH_HOST)
-    target_link_libraries(fluido PRIVATE fluido_host_deps)
+    # SDL3 and the accessibility adapters are built here; the host layer
+    # links them when its sources land (milestone G).
     target_compile_definitions(fluido PRIVATE FLUIDO_WITH_HOST=1)
 endif()
 
@@ -148,6 +182,13 @@ write_basic_package_version_file(
     ${CMAKE_CURRENT_BINARY_DIR}/fluido-config-version.cmake
     VERSION ${PROJECT_VERSION}
     COMPATIBILITY SameMajorVersion)
+
+# The system libraries the text stack needs on this platform, for the
+# installed package config (empty without the text stack).
+set(FLUIDO_TEXT_SYSTEM_LIBS "")
+if(FLUIDO_WITH_TEXT)
+    set(FLUIDO_TEXT_SYSTEM_LIBS "${FLUIDO_FONT_LIBS_INSTALL}")
+endif()
 
 configure_package_config_file(
     ${CMAKE_CURRENT_SOURCE_DIR}/cmake/FluidoConfig.cmake.in

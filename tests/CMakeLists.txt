@@ -9,7 +9,11 @@ add_executable(fluido_tests
 if(FLUIDO_WITH_TEXT)
     target_sources(
         fluido_tests
-        PRIVATE text_tests.cpp paint_tests.cpp context_tests.cpp thumb_tests.cpp)
+        PRIVATE text_tests.cpp
+                paint_tests.cpp
+                context_tests.cpp
+                thumb_tests.cpp
+                slider_tests.cpp)
 endif()
 
 target_link_libraries(fluido_tests PRIVATE fluido::fluido)
