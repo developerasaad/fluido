@@ -9,7 +9,7 @@ set -Eeuo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
 PRESET="release"
-STAGE="$ROOT/build/$PRESET/package"
+STAGE=""
 while (($#)); do
     case "$1" in
         --release) PRESET="release" ;;
@@ -22,6 +22,7 @@ while (($#)); do
     esac
     shift
 done
+STAGE="${STAGE:-$ROOT/build/$PRESET/package}"
 
 BUILD="$ROOT/build/$PRESET"
 mkdir -p "$STAGE"
