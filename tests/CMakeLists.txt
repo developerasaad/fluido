@@ -12,7 +12,9 @@ if(FLUIDO_WITH_TEXT)
 endif()
 
 target_link_libraries(fluido_tests PRIVATE fluido::fluido)
-target_include_directories(fluido_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(
+    fluido_tests
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 if(MSVC)
     target_compile_options(fluido_tests PRIVATE /W3)
 else()
