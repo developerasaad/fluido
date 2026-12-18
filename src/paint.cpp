@@ -241,6 +241,14 @@ void Painter::text_scaled(
     if (hidden_ || color.a * opacity <= 0.002f) {
         return;
     }
+#ifndef FLUIDO_WITH_TEXT
+    // The text stack is not part of this build.
+    (void)position;
+    (void)layout;
+    (void)scale;
+    (void)origin;
+    return;
+#else
     const float ppp = paint_->ppp;
     const bool moving = std::abs(scale - 1.0f) > 1e-3f;
     const float want = layout->font_size * ppp * scale;
@@ -281,7 +289,9 @@ void Painter::text_scaled(
         s.kind = entry.color ? SHAPE_SPRITE : SHAPE_GLYPH;
         push_shape(s, ANY_IMAGE);
     }
+#endif
 }
+
 
 void Painter::text_centered(
     const Rect& rect,
@@ -296,6 +306,11 @@ void Painter::icon(const Vec2& center, float size, Icon icon, Color color) {
     if (hidden_ || !Rect::from_center_size(center, Vec2::splat(size)).intersects(clip)) {
         return;
     }
+#ifndef FLUIDO_WITH_TEXT
+    (void)icon;
+    (void)color;
+    return;
+#else
     const float want = size * paint_->ppp;
     // Even pixel sizes; small residual scale while animating.
     const float px = std::max(std::round(want / 2.0f) * 2.0f, 4.0f);
@@ -311,6 +326,7 @@ void Painter::icon(const Vec2& center, float size, Icon icon, Color color) {
     s.uv = {entry->uv[0], entry->uv[1], entry->uv[2], entry->uv[3]};
     s.kind = SHAPE_GLYPH;
     push_shape(s, ANY_IMAGE);
+#endif
 }
 
 void Painter::blur(const Rect& rect, const Corner& corner, float radius) {

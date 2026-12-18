@@ -4,11 +4,10 @@ add_executable(fluido_tests
     color_tests.cpp
     animation_tests.cpp
     input_tests.cpp
-    api_tests.cpp
-    paint_tests.cpp)
+    api_tests.cpp)
 
 if(FLUIDO_WITH_TEXT)
-    target_sources(fluido_tests PRIVATE text_tests.cpp)
+    target_sources(fluido_tests PRIVATE text_tests.cpp paint_tests.cpp)
 endif()
 
 target_link_libraries(fluido_tests PRIVATE fluido::fluido)
