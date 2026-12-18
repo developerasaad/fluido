@@ -61,14 +61,11 @@ if(FLUIDO_WITH_TEXT)
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     FetchContent_MakeAvailable(harfbuzz)
 
-    # ICU: system package on Linux, brew on macOS, the one in the Windows SDK.
-    # The library uses only the stable C API (ubrk, ubidi).
-    find_path(FLUIDO_ICU_INCLUDE_DIR NAMES unicode/utypes.h)
-    if(NOT FLUIDO_ICU_INCLUDE_DIR)
-        # Windows SDK layout: icu.h next to the import library.
-        find_path(FLUIDO_ICU_INCLUDE_DIR NAMES icu.h)
-    endif()
-    if(NOT FLUIDO_ICU_INCLUDE_DIR AND APPLE)
+    # ICU: system package on Linux, brew on macOS, the one in the Windows
+    # SDK. The library uses only the stable C API (ubrk, ubidi). Homebrew's
+    # icu4c is keg-only, so its prefix is searched explicitly.
+    set(FLUIDO_ICU_HINTS "")
+    if(APPLE)
         execute_process(
             COMMAND brew --prefix icu4c
             OUTPUT_VARIABLE FLUIDO_ICU_BREW
@@ -76,20 +73,34 @@ if(FLUIDO_WITH_TEXT)
             ERROR_QUIET
             RESULT_VARIABLE FLUIDO_ICU_BREW_OK)
         if(FLUIDO_ICU_BREW_OK EQUAL 0)
-            set(FLUIDO_ICU_INCLUDE_DIR ${FLUIDO_ICU_BREW}/include)
-            set(FLUIDO_ICU_LIBRARY ${FLUIDO_ICU_BREW}/lib/libicuuc.dylib)
+            list(APPEND FLUIDO_ICU_HINTS ${FLUIDO_ICU_BREW})
         endif()
+        list(APPEND FLUIDO_ICU_HINTS /opt/homebrew/opt/icu4c /usr/local/opt/icu4c)
     endif()
-    if(NOT FLUIDO_ICU_LIBRARY)
-        find_library(FLUIDO_ICU_LIBRARY NAMES icuuc libicuuc)
+    find_path(
+        FLUIDO_ICU_INCLUDE_DIR
+        NAMES unicode/utypes.h
+        HINTS ${FLUIDO_ICU_HINTS}
+        PATH_SUFFIXES include)
+    if(NOT FLUIDO_ICU_INCLUDE_DIR)
+        # Windows SDK layout: icu.h next to the import library.
+        find_path(FLUIDO_ICU_INCLUDE_DIR NAMES icu.h HINTS ${FLUIDO_ICU_HINTS})
     endif()
+    find_library(
+        FLUIDO_ICU_LIBRARY
+        NAMES icuuc libicuuc
+        HINTS ${FLUIDO_ICU_HINTS}
+        PATH_SUFFIXES lib lib/x64)
     if(NOT FLUIDO_ICU_LIBRARY AND WIN32)
         find_library(FLUIDO_ICU_LIBRARY NAMES icu PATH_SUFFIXES lib/x64 lib)
     endif()
     if(NOT FLUIDO_ICU_INCLUDE_DIR OR NOT FLUIDO_ICU_LIBRARY)
-        message(FATAL_ERROR "ICU (libicu-dev / brew icu4c / Windows SDK) is required")
+        message(
+            FATAL_ERROR
+                "ICU (libicu-dev / brew icu4c / Windows SDK) is required; looked under '${FLUIDO_ICU_HINTS}'"
+        )
     endif()
-    message(STATUS "Fluido ICU: ${FLUIDO_ICU_LIBRARY}")
+    message(STATUS "Fluido ICU: ${FLUIDO_ICU_LIBRARY} (${FLUIDO_ICU_INCLUDE_DIR})")
 
     add_library(fluido_text_deps INTERFACE)
     target_link_libraries(
