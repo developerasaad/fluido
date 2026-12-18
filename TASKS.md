@@ -46,8 +46,14 @@ reference-comparison jobs, which build the pinned upstream themselves.
 - [x] B — Foundation ported and tested in CI: geometry, color, material,
       theme, input, animation (all types, constants, formulas; upstream unit
       tests ported). Status: ported; CI verification ongoing.
-- [ ] C — Text, icon, paint: HarfBuzz/FreeType/ICU text engine, icon
-      rasterizer, painter and command stream.
+- [x] C — Text, icon, paint ported: cosmic-text-equivalent pipeline (ICU
+      bidi with the L1 reset, UAX #14 word splitting with the ligature
+      probe, HarfBuzz shaping at em scale with the full fallback chain,
+      word/glyph wrapping with blank handling, L2 reordering, alignment),
+      FreeType rasterization with cosmic-text SubpixelBin keys, the atlas
+      shelf/grow/reset logic, all 51 icons with a coverage rasterizer
+      (nonzero fill + round strokes), and the Painter command stream with
+      static WGSL layout assertions. 31 tests pass locally; CI verifying.
 - [ ] D — GPU renderer on Dawn: full pass planner, damage tracking, all five
       WGSL shaders byte-identical.
 - [ ] E — Context and Ui: state, hit testing, focus, layers, layout.
@@ -71,9 +77,9 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 | theme.rs | 164 | ported |
 | material.rs | 484 | ported |
 | input.rs | 241 | ported |
-| text.rs | 575 | pending |
-| icon.rs | 134 | pending |
-| paint.rs | 638 | pending |
+| text.rs | 575 | ported |
+| icon.rs | 134 | ported |
+| paint.rs | 638 | ported |
 | gpu/mod.rs | 2303 | pending |
 | gpu/*.wgsl (5 files) | 744 | pending (byte-identical copies staged) |
 | context.rs | 1430 | pending |
@@ -89,5 +95,17 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 - Foundation commit: `.gitignore`, licenses, README, TASKS.md, CMake skeleton,
   `scripts/` pipeline, `.github/workflows/build.yml`, milestone B sources
   (geometry, color, animation, theme, material, input) with ported unit tests.
-  Pushed to `developerasaad/fluido` branch `main`; CI run monitored from the
-  first push.
+  Pushed to `developerasaad/fluido` branch `main`.
+- Foundation CI green on ubuntu-24.04, windows-2025 and macos-15 (build +
+  tests through the `foundation` preset). Windows needed the VsDevCmd
+  environment through a batch file; action pins inlined (expressions are not
+  allowed in `uses:`).
+- Icon module committed with all 51 upstream icons and the rasterizer; the
+  upstream `every_icon_draws_something` test passes.
+- Text engine committed: discovery (fontconfig/DirectWrite/CoreText),
+  FreeType+HarfBuzz+ICU pipeline, TextEngine with layout caching and the
+  atlas. The upstream text unit tests pass locally (caret/hit agreement,
+  multi-line offsets, final-newline parity, caching).
+- Paint layer committed: instance layouts asserted against the WGSL structs,
+  Painter ported in full (the with_mask parameter shadowing bug was caught
+  by the new paint tests and fixed).

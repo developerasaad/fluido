@@ -4,7 +4,8 @@ add_executable(fluido_tests
     color_tests.cpp
     animation_tests.cpp
     input_tests.cpp
-    api_tests.cpp)
+    api_tests.cpp
+    paint_tests.cpp)
 
 if(FLUIDO_WITH_TEXT)
     target_sources(fluido_tests PRIVATE text_tests.cpp)

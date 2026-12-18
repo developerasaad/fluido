@@ -52,7 +52,8 @@ set(FLUIDO_SOURCES
     src/color.cpp
     src/animation.cpp
     src/material.cpp
-    src/input.cpp)
+    src/input.cpp
+    src/paint.cpp)
 
 target_sources(fluido PRIVATE ${FLUIDO_SOURCES})
 target_include_directories(fluido PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
