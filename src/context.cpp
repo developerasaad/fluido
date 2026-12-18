@@ -1,4 +1,5 @@
 #include "widgets/toast.hpp"
+#include <fluido/widgets/popup.hpp>
 
 #include <fluido/context.hpp>
 
@@ -929,6 +930,12 @@ bool Context::pressed_outside(const Rect& rect) const {
 
 Vec2 Context::pointer_or(const Vec2& fallback) const {
     return input.pointer ? *input.pointer : fallback;
+}
+
+void Response::on_hover_text(Ui& ui, std::string_view text) const {
+    if (hovered) {
+        tooltip(*ui.ctx, id, rect, text);
+    }
 }
 
 }  // namespace fluido

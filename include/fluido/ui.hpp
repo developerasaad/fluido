@@ -443,6 +443,10 @@ class Ui {
     Response hyperlink(std::string_view label, std::string_view url);
     /// Adds a checkbox for `on`.
     Response checkbox(bool* on, std::string_view label);
+    /// Adds a radio button that sets `value` to `this_value` when clicked.
+    /// Defined in <fluido/widgets/controls.hpp>, next to `Radio`.
+    template <typename T>
+    Response radio(T* value, const T& this_value, std::string_view label);
     /// Adds a switch with a label.
     Response toggle(bool* on, std::string_view label);
     /// Adds a slider for `value` within `[lo, hi]`.

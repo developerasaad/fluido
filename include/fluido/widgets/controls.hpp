@@ -41,6 +41,19 @@ class Radio : public Widget {
     std::string_view label_;
 };
 
+/// Adds a radio button that sets `value` to `this_value` when clicked. Port
+/// of the `radio` method of upstream's `Ui` impl in widgets/checkbox.rs.
+template <typename T>
+Response Ui::radio(T* value, const T& this_value, std::string_view label) {
+    Radio radio(*value == this_value, label);
+    Response r = this->add(radio);
+    if (r.clicked) {
+        r.changed = !(*value == this_value);
+        *value = this_value;
+    }
+    return r;
+}
+
 /// An image added with `Context::add_image`.
 class ImageWidget : public Widget {
   public:

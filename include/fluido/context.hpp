@@ -91,6 +91,8 @@ enum class Cursor {
     NotAllowed,
 };
 
+class Ui;
+
 /// What happened to a widget this frame.
 struct Response {
     /// The widget's id.
@@ -130,6 +132,10 @@ struct Response {
     bool changed_() const { return changed; }
     /// Returns `hovered`.
     bool hovered_() const { return hovered; }
+
+    /// Show a tooltip while hovered.
+    void on_hover_text(Ui& ui, std::string_view text) const;
+
 };
 
 /// How a glass element should look over what is behind it. Returned by
