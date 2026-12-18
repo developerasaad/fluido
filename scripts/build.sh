@@ -1,33 +1,44 @@
 #!/usr/bin/env bash
-# Configures and builds Fluido through the CMake presets.
+# Copyright (c) 2026 Asaad Khan.
+# Licensed under the Fluido Software License 1.0.
+# See LICENSE for details.
+
+# Configures and builds the Phase 0 probes through the CMake presets
+# of probes/. The shared dependency cache FLUIDO_DEP_CACHE moves the
+# fetched Dawn source and its build under one directory so CI can cache
+# it by pin.
 #
-# Usage: ./scripts/build.sh [--release|--debug|--foundation] [targets...]
+# Usage: scripts/build.sh [--preset NAME] [targets...]
+#   --preset NAME   configure preset (ci-release, ci-lean); default ci-release
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
-PRESET="release"
+PRESET="ci-release"
 TARGETS=()
-for arg in "$@"; do
-    case "$arg" in
-        --release) PRESET="release" ;;
-        --debug) PRESET="debug" ;;
-        --foundation) PRESET="foundation" ;;
-        --*) echo "unknown argument: $arg" >&2; exit 2 ;;
-        *) TARGETS+=("$arg") ;;
+while (($#)); do
+    case "$1" in
+        --preset) shift; PRESET="${1:?--preset requires a value}" ;;
+        --*) echo "build.sh: unknown argument: $1" >&2; exit 2 ;;
+        *) TARGETS+=("$1") ;;
     esac
+    shift
 done
 
-# Shared dependency cache, also primed by dependencies.sh.
+case "$PRESET" in
+    ci-release|ci-lean) ;;
+    *) echo "build.sh: unknown preset: $PRESET" >&2; exit 2 ;;
+esac
+
 export FLUIDO_DEP_CACHE="${FLUIDO_DEP_CACHE:-$HOME/.cache/fluido}"
 mkdir -p "$FLUIDO_DEP_CACHE"
 
-# MSYS/Git Bash: pass the environment through to native tools.
-if [[ -n "${MSYSTEM:-}" ]]; then
-    export CMAKE_GENERATOR="Ninja"
+if [[ ! -f "$ROOT/probes/CMakePresets.json" ]]; then
+    echo "build.sh: probes/CMakePresets.json not found" >&2
+    exit 1
 fi
 
-cmake --preset "$PRESET" -S "$ROOT"
+cmake --preset "$PRESET" -S "$ROOT/probes"
 if ((${#TARGETS[@]})); then
     cmake --build --preset "$PRESET" --target "${TARGETS[@]}"
 else

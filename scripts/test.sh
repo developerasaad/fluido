@@ -1,32 +1,122 @@
 #!/usr/bin/env bash
-# Runs the Fluido test suite against the selected build. Fails when the test
-# binary is missing instead of reporting success.
+# Copyright (c) 2026 Asaad Khan.
+# Licensed under the Fluido Software License 1.0.
+# See LICENSE for details.
+
+# Runs the Phase 0 proof suites against the configured probe build.
 #
-# Usage: ./scripts/test.sh [--release|--debug|--foundation] [--filter PATTERN]
+# Usage: scripts/test.sh --suite native|wayland [--preset NAME]
+#   native    dawn_vulkan_probe, same_device_embed, text_stack_probe and
+#             dmabuf_interop (exit 3 of dmabuf_interop records the
+#             hardware-only interop gate BLOCKED, not a failure).
+#   wayland   headless compositor harness: labwc under the wlroots
+#             headless backend, the wayland_present probe, and
+#             programmatic verification of the composited captures.
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
-PRESET="release"
-FILTER=""
+SUITE=""
+PRESET="ci-release"
+have() { command -v "$1" >/dev/null 2>&1; }
 while (($#)); do
     case "$1" in
-        --release) PRESET="release" ;;
-        --debug) PRESET="debug" ;;
-        --foundation) PRESET="foundation" ;;
-        --filter) shift; FILTER="${1:-}" ;;
-        *) echo "unknown argument: $1" >&2; exit 2 ;;
+        --suite) shift; SUITE="${1:?--suite requires a value}" ;;
+        --preset) shift; PRESET="${1:?--preset requires a value}" ;;
+        *) echo "test.sh: unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
 done
 
-BIN="$ROOT/build/$PRESET/tests/fluido_tests"
-if [[ ! -x "$BIN" && ! -f "$BIN.exe" ]]; then
-    if [[ -f "$BIN.exe" ]]; then BIN="$BIN.exe"; else
-        echo "test.sh: $BIN not found; build it first with scripts/build.sh --$PRESET" >&2
-        exit 1
-    fi
-fi
-[[ -f "$BIN.exe" ]] && BIN="$BIN.exe"
+case "$SUITE" in
+    native|wayland) ;;
+    *) echo "test.sh: --suite native or --suite wayland is required" >&2; exit 2 ;;
+esac
 
-ctest --preset "$PRESET" --output-on-failure
+BIN="$ROOT/probes/build/$PRESET"
+ART="$ROOT/build/test-artifacts/$SUITE"
+mkdir -p "$ART"
+
+run_probe() {
+    local name="$1"
+    shift
+    local log="$ART/$name.log"
+    echo "== $name =="
+    set +e
+    "$BIN/$name" "$@" 2>&1 | tee "$log"
+    local rc=${PIPESTATUS[0]}
+    set -e
+    echo "== $name exit: $rc"
+    return "$rc"
+}
+
+if [[ "$SUITE" == "native" ]]; then
+    for name in dawn_vulkan_probe same_device_embed text_stack_probe; do
+        [[ -x "$BIN/$name" ]] || { echo "test.sh: $BIN/$name not found" >&2; exit 1; }
+        run_probe "$name"
+    done
+
+    # Hardware-only gate: exit 3 records the interop capability absent in
+    # this environment (software Vulkan), with the fixture provided for
+    # the owner to run on capable hardware. Exit 0 proves the interop
+    # where the environment supports it; anything else is a failure.
+    [[ -x "$BIN/dmabuf_interop" ]] || { echo "test.sh: $BIN/dmabuf_interop not found" >&2; exit 1; }
+    if run_probe "dmabuf_interop"; then
+        echo "GATE  dmabuf interop: proven in this environment"
+    else
+        rc=$?
+        if [[ "$rc" == 3 ]]; then
+            echo "GATE  dmabuf interop: BLOCKED (capability absent in this environment; hardware-only gate recorded)"
+        else
+            echo "GATE  dmabuf interop: FAILED unexpectedly (exit $rc)" >&2
+            exit 1
+        fi
+    fi
+    echo "== native suite complete =="
+    exit 0
+fi
+
+# --- wayland suite ------------------------------------------------------------
+[[ -x "$BIN/wayland_present" ]] || { echo "test.sh: $BIN/wayland_present not found" >&2; exit 1; }
+have labwc grim || { echo "test.sh: labwc and grim are required" >&2; exit 1; }
+
+RUNTIME=$(mktemp -d)
+CAPTURE_DIR="$ART"
+chmod 700 "$RUNTIME"
+DISPLAY_NAME=fluido-phase0
+
+cat > "$RUNTIME/rc.xml" << 'XML'
+<?xml version="1.0"?>
+<labwc_config>
+  <core>
+    <decoration>client</decoration>
+  </core>
+</labwc_config>
+XML
+
+cleanup() {
+    [[ -n "${LABWC_PID:-}" ]] && kill "$LABWC_PID" 2>/dev/null || true
+    rm -rf "$RUNTIME"
+}
+trap cleanup EXIT
+
+echo "== starting labwc (headless) =="
+XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$DISPLAY_NAME" \
+WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
+labwc -c "$RUNTIME/rc.xml" >"$ART/labwc.log" 2>&1 &
+LABWC_PID=$!
+
+for _ in $(seq 1 100); do
+    [[ -S "$RUNTIME/$DISPLAY_NAME" ]] && break
+    sleep 0.2
+done
+[[ -S "$RUNTIME/$DISPLAY_NAME" ]] || { echo "test.sh: compositor socket did not appear" >&2; cat "$ART/labwc.log" >&2 || true; exit 1; }
+
+echo "== running wayland_present =="
+XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$DISPLAY_NAME" \
+    run_probe wayland_present "$CAPTURE_DIR"
+
+echo "== verifying captures =="
+python3 "$SCRIPT_DIR/verify_captures.py" "$CAPTURE_DIR/capture-1.png" "$CAPTURE_DIR/capture-2.png" "$CAPTURE_DIR/capture-3.png" | tee "$ART/verify_captures.log"
+
+echo "== wayland suite complete =="

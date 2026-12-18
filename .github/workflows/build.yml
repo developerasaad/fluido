@@ -1,181 +1,106 @@
-name: Build
+# Copyright (c) 2026 Asaad Khan.
+# Licensed under the Fluido Software License 1.0.
+# See LICENSE for details.
 
-# Orchestrates the shell pipeline in scripts/. The scripts build, test and
-# package; this file only checks out, provisions runners, caches dependency
-# builds and invokes them.
+# Development CI of the Phase 0 dependency and native-feasibility proof.
+# The scripts in scripts/ own all setup/build/test logic; this file only
+# provisions runners (Debian 13 trixie containers), manages the Dawn
+# dependency cache keyed on the pin and uploads proof artifacts.
+
+name: Phase 0 dependency and feasibility proof
+
 on:
     push:
-        branches: [main, dev]
-    pull_request:
-        branches: [main, dev]
+        branches: [next]
     workflow_dispatch:
 
 concurrency:
-    group: build-${{ github.ref }}
+    group: phase0-${{ github.ref }}
     cancel-in-progress: true
 
 permissions:
     contents: read
 
 jobs:
-    # Milestone status (kept honest, updated as the port lands):
-    #   foundation: geometry, color, animation, theme, material, input and
-    #     their tests. No external dependencies yet; fast, on every push.
-    #   dependencies: pins and builds the full dependency stack (SDL3,
-    #     FreeType, HarfBuzz, ICU, Dawn) and runs the tests against it; its
-    #     build is cached by pin.
-    #   reference: builds the pinned rust-glass revision and stores its
-    #     captures as the parity baseline.
-    foundation:
-        name: Foundation (${{ matrix.os }})
-        strategy:
-            fail-fast: false
-            matrix:
-                os: [ubuntu-24.04, windows-2025, macos-15]
-        runs-on: ${{ matrix.os }}
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-            - name: Toolchain
-              shell: bash
-              run: ./scripts/dependencies.sh --install
-            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-              if: runner.os == 'Windows'
-              with:
-                  python-version: '3.13'
-            - name: Build
-              shell: bash
-              run: |
-                  [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
-                  ./scripts/build.sh --foundation
-            - name: Test
-              shell: bash
-              run: |
-                  [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
-                  ./scripts/test.sh --foundation
-
-    # The full dependency stack (Dawn, SDL3, FreeType, HarfBuzz, ICU),
-    # cached by pin; the library builds against it as the port lands.
-    dependencies:
-        name: Dependencies (${{ matrix.os }})
-        strategy:
-            fail-fast: false
-            matrix:
-                os: [ubuntu-24.04, windows-2025, macos-15]
-        runs-on: ${{ matrix.os }}
+    native-feasibility:
+        name: Native dependency proof (Debian trixie)
+        runs-on: ubuntu-latest
+        container: debian:trixie
+        timeout-minutes: 120
         env:
             FLUIDO_DEP_CACHE: ${{ github.workspace }}/.dep-cache
         steps:
+            - name: Provision container tools
+              shell: bash
+              run: |
+                  apt-get update
+                  apt-get install -y --no-install-recommends git ca-certificates
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Restore dependency builds
+            - name: Restore Dawn dependency cache
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .dep-cache
-                  # The pins and fetch options of the dependency stack live in
-                  # cmake/dependencies.cmake; changes to the library build
-                  # itself do not rebuild Dawn.
-                  key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/dependencies.cmake') }}
-            - name: Provision
+                  # The Dawn pin and the FetchContent option set live in
+                  # probes/pins.cmake and probes/CMakeLists.txt; changes to
+                  # library code alone do not rebuild Dawn.
+                  key: phase0-deps-trixie-x86_64-${{ hashFiles('probes/pins.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
+            - name: Install toolchain and system dependencies
               shell: bash
               run: ./scripts/dependencies.sh --install
-            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-              if: runner.os == 'Windows'
-              with:
-                  python-version: '3.13'
-            - name: Build the dependency stack and the library
+            - name: Record the Vulkan environment
               shell: bash
-              run: |
-                  [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
-                  ./scripts/build.sh --release fluido fluido_tests capture_compare
-            # Save once the dependency stack is configured and built, so a
-            # later failure of application code does not build Dawn again.
-            # A failed configure never reaches this step.
-            - name: Save dependency builds
+              run: vulkaninfo --summary 2>&1 | tee build-vulkaninfo.log
+            - name: Build probes and the pinned Dawn
+              shell: bash
+              run: ./scripts/build.sh --preset ci-release
+            - name: Save Dawn dependency cache
+              if: success()
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .dep-cache
-                  key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/dependencies.cmake') }}
-            - name: Build the showcase
+                  key: phase0-deps-trixie-x86_64-${{ hashFiles('probes/pins.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
+            - name: Run the native proof suite
               shell: bash
-              run: |
-                  [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
-                  ./scripts/build.sh --release
-            - name: Test
-              shell: bash
-              run: |
-                  [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
-                  ./scripts/test.sh --release
-
-    # The showcase, rendered headless on Mesa's software Vulkan, with the
-    # pages and interactions of `capture.sh` as artifacts.
-    showcase:
-        name: Showcase captures (${{ matrix.os }})
-        strategy:
-            fail-fast: false
-            matrix:
-                os: [ubuntu-24.04]
-        runs-on: ${{ matrix.os }}
-        env:
-            FLUIDO_DEP_CACHE: ${{ github.workspace }}/.dep-cache
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-            - name: Restore dependency builds
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: .dep-cache
-                  key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/dependencies.cmake') }}
-            - name: Provision
-              shell: bash
-              run: ./scripts/dependencies.sh --install
-            - name: Build and capture
-              shell: bash
-              run: |
-                  ./scripts/build.sh --release
-                  ./scripts/capture.sh
-            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              with:
-                  name: showcase-captures
-                  path: captures
-                  retention-days: 30
-
-    # The frame budget: the parent commit and this one are benched on the
-    # same machine and compared with the original 15 percent rule. The
-    # renderer line records that these are software Vulkan measurements.
-    benchmark:
-        name: Frame budget (ubuntu-24.04)
-        runs-on: ubuntu-24.04
-        env:
-            FLUIDO_DEP_CACHE: ${{ github.workspace }}/.dep-cache
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  # The parent commit is benched as the baseline.
-                  fetch-depth: 2
-            - name: Restore dependency builds
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: .dep-cache
-                  key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/dependencies.cmake') }}
-            - name: Provision
-              shell: bash
-              run: ./scripts/dependencies.sh --install
-            - name: Bench against the parent commit
-              shell: bash
-              run: |
-                  ./scripts/build.sh --release
-                  ./scripts/benchmark.sh --against "$(git rev-parse HEAD~1)"
-            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              run: ./scripts/test.sh --suite native --preset ci-release
+            - name: Upload proof artifacts
               if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: frame-budget
-                  path: bench
-                  retention-days: 30
+                  name: phase0-native-proof
+                  path: |
+                      build/test-artifacts/native/
+                      build-vulkaninfo.log
+                  if-no-files-found: warn
 
-    # The pinned rust-glass baseline (build, test, captures) lives in
-    # reference.yml; it runs on request and never cancels these jobs.
+    wayland-presentation:
+        name: Wayland presentation proof (labwc headless)
+        runs-on: ubuntu-latest
+        container: debian:trixie
+        timeout-minutes: 30
+        steps:
+            - name: Provision container tools
+              shell: bash
+              run: |
+                  apt-get update
+                  apt-get install -y --no-install-recommends git ca-certificates
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Install compositor and system dependencies
+              shell: bash
+              run: ./scripts/dependencies.sh --install
+            - name: Build Dawn-independent probes
+              shell: bash
+              run: ./scripts/build.sh --preset ci-lean
+            - name: Run the Wayland presentation suite
+              shell: bash
+              run: ./scripts/test.sh --suite wayland --preset ci-lean
+            - name: Upload presentation artifacts
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: phase0-wayland-proof
+                  path: build/test-artifacts/wayland/
+                  if-no-files-found: warn

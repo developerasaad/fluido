@@ -1,122 +1,76 @@
 #!/usr/bin/env bash
-# Checks and installs the pinned prerequisites of Fluido. The CMake configure
-# step fetches and builds the pinned source dependencies (SDL3, FreeType,
-# HarfBuzz, Dawn) itself; this script makes sure the toolchain and system
-# packages are in place, and sets up a shared download/build cache.
+# Copyright (c) 2026 Asaad Khan.
+# Licensed under the Fluido Software License 1.0.
+# See LICENSE for details.
+
+# Checks and installs the pinned prerequisites of the Phase 0 probes on
+# Debian 13 (trixie). The CMake configure step fetches and builds the
+# pinned Dawn source itself; this script makes sure the toolchain, the
+# Vulkan loader with software rendering, a headless compositor and the
+# substrate-library system packages are in place.
 #
-# Usage: ./scripts/dependencies.sh [--release|--debug] [--install]
-#   --install   install missing system packages (needs sudo where required)
+# Usage: ./scripts/dependencies.sh [--install]
+#   --install   install missing system packages (uses sudo where needed)
 set -Eeuo pipefail
-IFS=$'\n\t'
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
-CONFIG="release"
 INSTALL=0
 for arg in "$@"; do
     case "$arg" in
-        --release) CONFIG="release" ;;
-        --debug) CONFIG="debug" ;;
         --install) INSTALL=1 ;;
-        *) echo "unknown argument: $arg" >&2; exit 2 ;;
+        *) echo "dependencies.sh: unknown argument: $arg" >&2; exit 2 ;;
     esac
 done
 
 fail() { echo "dependencies.sh: $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-echo "== Fluido dependencies ($CONFIG) =="
+echo "== Fluido Phase 0 dependencies =="
 
 # --- System packages --------------------------------------------------------
-# Provisioning runs first so --install can provide ninja and the toolchain
-# prerequisites before the checks below verify them.
-OS=$(uname -s)
-case "$OS" in
-    Linux)
-        # libicu: text segmentation and bidi. libvulkan1 +
-        # mesa-vulkan-drivers: the loader and lavapipe for headless
-        # rendering. X11/Wayland/xkbcommon and the X extensions: the
-        # windowed host (SDL3 needs them for the window, the cursor and
-        # the key maps; libx11-xcb-dev is also what Dawn's X11 windowing
-        # code includes). libfontconfig: font discovery. libglib2.0-dev:
-        # the GDBus transport of the Linux screen reader bridge.
-        PACKAGES=(libicu-dev libfontconfig1-dev libglib2.0-dev libvulkan1
-            libx11-dev libx11-xcb-dev libxcursor-dev libxext-dev libxfixes-dev
-            libxi-dev libxrandr-dev libxss-dev libxtst-dev libwayland-dev
-            libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers)
-        have ninja || PACKAGES=(ninja-build "${PACKAGES[@]}")
-        if [[ "$INSTALL" == 1 ]] && have apt-get; then
-            sudo apt-get update
-            sudo apt-get install -y "${PACKAGES[@]}"
-        else
-            MISSING=()
-            for p in "${PACKAGES[@]}"; do
-                dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p")
-            done
-            if ((${#MISSING[@]})); then
-                echo "missing system packages: ${MISSING[*]}"
-                echo "install them with: sudo apt-get install -y ${MISSING[*]}"
-                [[ "$INSTALL" == 1 ]] || fail "run with --install to install them"
-            fi
-        fi
-        ;;
-    Darwin)
-        have brew || fail "Homebrew is required on macOS (https://brew.sh)"
-        BREW=(icu4c)
-        have ninja || BREW=(ninja "${BREW[@]}")
-        if [[ "$INSTALL" == 1 ]]; then
-            brew install "${BREW[@]}"
-        else
-            for f in "${BREW[@]}"; do
-                brew list "$f" >/dev/null 2>&1 \
-                    || echo "note: brew install $f (run with --install)"
-            done
-        fi
-        ;;
-    MINGW*|MSYS*|CYGWIN*)
-        # MSVC, CMake, Ninja and the Windows SDK are provided by the
-        # environment (see scripts/msvc-env.sh); ICU ships with the
-        # Windows 10 SDK (19041+).
-        ;;
-    *)
-        echo "note: unrecognized system $OS; assuming prerequisites are present"
-        ;;
-esac
+PACKAGES=(
+    build-essential cmake ninja-build git python3 pkg-config
+    libvulkan1 mesa-vulkan-drivers libvulkan-dev vulkan-tools
+    libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev
+    libicu-dev libfontconfig1-dev libharfbuzz-dev libfreetype-dev
+    libglib2.0-dev libgbm-dev libdrm-dev
+    labwc grim python3-pil
+)
 
-# --- Build toolchain --------------------------------------------------------
-have cmake || fail "CMake >= 3.25 is required (https://cmake.org/download/)"
-have ninja || fail "Ninja is required (https://ninja-build.org)"
-have python3 || have python || fail "Python 3 is required (Dawn and HarfBuzz use it)"
+if [[ "$INSTALL" == 1 ]]; then
+    have apt-get || fail "--install requires apt-get on a Debian-based system"
+    if [[ "$(id -u)" == 0 ]]; then
+        APT="apt-get"
+    elif have sudo; then
+        APT="sudo apt-get"
+    else
+        fail "--install needs root or sudo"
+    fi
+    $APT update
+    $APT install -y --no-install-recommends "${PACKAGES[@]}"
+fi
+
+# --- Verification -----------------------------------------------------------
+for tool in cmake ninja g++ git python3 pkg-config; do
+    have "$tool" || fail "missing required tool: $tool (run with --install)"
+done
+for tool in wayland-scanner labwc grim; do
+    have "$tool" || fail "missing required tool: $tool (run with --install)"
+done
+
+XDG_SHELL_XML=/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
+[[ -f "$XDG_SHELL_XML" ]] || fail "xdg-shell protocol XML missing: $XDG_SHELL_XML"
+VK_DRIVER=$(find /usr/share/vulkan/icd.d -name '*lvp*' -o -name '*lavapipe*' 2>/dev/null | head -1)
+[[ -n "$VK_DRIVER" ]] || fail "software Vulkan ICD (lavapipe) not found; install mesa-vulkan-drivers"
+
+echo "toolchain:"
+g++ --version | head -1
 cmake --version | head -1
 ninja --version
+git --version
+echo "compositor: $(labwc --version 2>&1 | head -1 || echo labwc)"
+echo "capture client: $(grim --version 2>&1 | head -1 || echo grim)"
+echo "vulkan ICD: $VK_DRIVER"
 
-# A C++23 compiler.
-cat > "$ROOT/build-compiler-check.cpp" <<'EOF'
-#include <version>
-#if !defined(__cpp_concepts) || __cpp_concepts < 201907L
-#error "no C++20 concepts"
-#endif
-int main() { return 0; }
-EOF
-mkdir -p "$ROOT/build"
-CXXC="${CXX:-}"
-if [[ -z "$CXXC" ]]; then
-    for c in g++ clang++ cl; do have "$c" && CXXC="$c" && break; done
-fi
-[[ -n "$CXXC" ]] || fail "no C++ compiler found (g++/clang++/cl)"
-echo "compiler: $CXXC"
-
-# --- Shared dependency cache ------------------------------------------------
-# FetchContent and the dependency builds are cached here, keyed by the pins
-# in cmake/dependencies.cmake. CI restores and saves this directory.
-export FLUIDO_DEP_CACHE="${FLUIDO_DEP_CACHE:-$HOME/.cache/fluido}"
-
-echo "dependency cache: $FLUIDO_DEP_CACHE"
-
-# --- Reference checkout for comparison jobs ----------------------------------
-# The pinned rust-glass revision, cloned read-only when missing.
-if [[ ! -d "$ROOT/reference/.git" ]]; then
-    echo "reference checkout missing; CI comparison jobs clone it themselves."
-fi
-
-echo "== dependencies ready =="
+echo "== dependencies resolved =="
