@@ -151,7 +151,12 @@ if(FLUIDO_WITH_GPU)
         dawn
         GIT_REPOSITORY ${FLUIDO_DAWN_URL}
         GIT_TAG ${FLUIDO_DAWN_TAG}
-        GIT_SHALLOW FALSE)
+        GIT_SHALLOW FALSE
+        # Dawn fetches its dependencies itself through DAWN_FETCH_DEPENDENCIES
+        # above. The git submodules are not cloned: they include ANGLE's
+        # conformance suite, which lives in a private Google repository that
+        # no public build can fetch.
+        GIT_SUBMODULES "")
     FetchContent_MakeAvailable(dawn)
 endif()
 
