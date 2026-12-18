@@ -43,13 +43,15 @@ int main() {
 
 ## Port status
 
-The library core is ported: geometry, color, animation, theme, material,
-input, text, icons, the paint command stream, the renderer pass planner, the
-Dawn renderer, the window context and layout, every widget module, the SDL3
-host and the headless host. Verification in continuous integration is
-tracked per milestone in `TASKS.md`; items still in progress there (native
-accessibility adapters, the showcase port, differential pixel comparison and
-benchmarks) are not yet verified end to end.
+The library is ported: geometry, color, animation, theme, material, input,
+text, icons, the paint command stream, the renderer pass planner, the Dawn
+renderer, the window context and layout, every widget module, the SDL3 host
+and the headless host, the native accessibility adapters (AT-SPI, UI
+Automation, NSAccessibility) and the complete showcase with its headless
+capture, preview, motion and frame-budget tools. Verification in continuous
+integration is tracked per milestone in `TASKS.md`; items still in progress
+there (differential pixel comparison against the reference, benchmark
+comparison, full-stack package) are not yet verified end to end.
 
 ## Architecture
 
@@ -82,8 +84,12 @@ tracking) is in-tree.
     ./scripts/test.sh
 
 CMake and Ninja drive everything; the shell scripts are the pipeline and
-GitHub Actions only orchestrates them. Consumers can use Fluido either as a
-subdirectory:
+GitHub Actions only orchestrates them. The showcase binary lands in
+`build/release/examples/showcase/showcase`:
+
+    ./scripts/capture.sh                 # render every page headless to PNG
+
+Consumers can use Fluido either as a subdirectory:
 
 ```cmake
 add_subdirectory(external/fluido)
