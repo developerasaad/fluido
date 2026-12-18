@@ -208,7 +208,7 @@ endif()
 # ---------------------------------------------------------------------------
 # Examples
 # ---------------------------------------------------------------------------
-if(FLUIDO_BUILD_EXAMPLES AND FLUIDO_WITH_HOST AND FLUIDO_WITH_GPU)
+if(FLUIDO_BUILD_EXAMPLES AND FLUIDO_WITH_HOST AND FLUIDO_WITH_GPU AND FLUIDO_WITH_TEXT)
     add_subdirectory(examples)
 endif()
 

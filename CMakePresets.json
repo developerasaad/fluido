@@ -14,13 +14,13 @@
             "name": "debug",
             "inherits": "default",
             "displayName": "Debug",
-            "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug"}
+            "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug", "FLUIDO_BUILD_EXAMPLES": true}
         },
         {
             "name": "release",
             "inherits": "default",
             "displayName": "Release",
-            "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}
+            "cacheVariables": {"CMAKE_BUILD_TYPE": "Release", "FLUIDO_BUILD_EXAMPLES": true}
         },
         {
             "name": "foundation",

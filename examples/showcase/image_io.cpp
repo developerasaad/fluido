@@ -68,8 +68,4 @@ bool save_png(const std::string& path, std::uint32_t width, std::uint32_t height
         != 0;
 }
 
-bool allocations_available() {
-    return false;
-}
-
 }  // namespace fluido::showcase

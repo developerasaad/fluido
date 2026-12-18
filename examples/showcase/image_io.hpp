@@ -27,11 +27,4 @@ std::optional<DecodedImage> load_image(const std::string& path, std::uint32_t ma
 bool save_png(const std::string& path, std::uint32_t width, std::uint32_t height,
               const std::uint8_t* rgba);
 
-/// Heap allocations and reallocations since the start of the process, for
-/// the frame budget. The reference installs a counting allocator; C++
-/// cannot replace the global allocator portably, so the budget reports
-/// the allocation count as unavailable and compares the frames it can
-/// measure.
-bool allocations_available();
-
 }  // namespace fluido::showcase
