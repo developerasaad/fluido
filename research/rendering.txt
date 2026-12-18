@@ -1,0 +1,175 @@
+Rendering and native-stack research notes (Phase 0)
+
+Evidence classification per DESIGN.txt 1.2. Source IDs refer to
+research/sources.txt.
+
+--------------------------------------------------------------------------------
+Dawn pin verification
+--------------------------------------------------------------------------------
+
+DAWN-PIN-C-API
+    Classification: DOCUMENTED (code-source fact at the pin)
+    Source(s): DAWN-PIN-94B908EB (webgpu.h at the pin, fetched from
+    googlesource); FLUIDO-OLD-MAIN src/rendering/renderer.cpp (compiled and
+    run against this pin by the old port's CI).
+    Finding: the pinned C API surface includes:
+    - WGPUInstanceDescriptor with instance-level requiredFeatures
+      (WGPUInstanceFeatureName_TimedWaitAny) and wgpuCreateInstance.
+    - Asynchronous adapter/device acquisition:
+      wgpuInstanceRequestAdapter(instance, const WGPURequestAdapterOptions*,
+      WGPURequestAdapterCallbackInfo) returning WGPUFuture, with
+      WGPUCallbackMode_WaitAnyOnly; wgpuAdapterRequestDevice with
+      WGPURequestDeviceCallbackInfo. Blocking on a future via
+      wgpuInstanceWaitAny(instance, count, WGPUFutureWaitInfo*, ns).
+    - Capability queries: wgpuAdapterHasFeature (e.g.
+      WGPUFeatureName_TimestampQuery), wgpuAdapterGetLimits (WGPULimits),
+      wgpuAdapterGetInfo (WGPUAdapterInfo vendor/architecture/backendType)
+      with wgpuAdapterInfoFreeMembers.
+    - WGPUStringView{ptr, WGPU_STRLEN} labels; WGSL via
+      WGPUShaderSourceWGSL chained on WGPUShaderModuleDescriptor.
+    - Readback through buffer mapping with the callback-info style
+      (WGPUMapAsyncStatus).
+    Implication: the Phase 0 dependency-proof probe uses exactly this
+    surface; adapter selection forces the Vulkan backend (backend type
+    enumerated from adapter info). The old port's renderer is the working
+    reference for these calls at this pin.
+
+DAWN-PIN-LAYOUT
+    Classification: DOCUMENTED (code-source fact at the pin)
+    Source(s): DAWN-PIN-94B908EB include/ listing.
+    Finding: include/dawn/native/DawnNative.h (native instance/adapters),
+    include/dawn/dawn_proc.h (proc tables); include/webgpu/webgpu.h is a
+    short BSD-licensed stub that includes "dawn/webgpu.h"; the actual
+    webgpu.h is generated into the build (dawn/webgpu.h include path).
+    Old port includes <webgpu/webgpu.h> and links dawn::webgpu_dawn.
+    Implication: build config must provide the Dawn generated include
+    root; the FetchContent build does. The stub being BSD keeps the
+    generated header's BSD license (Apache-2.0 dual) applicable to any
+    redistribution of headers in a future SDK; recorded for the licensing
+    audit.
+
+FLUIDO-OLD-DAWN
+    Classification: DOCUMENTED (code-source fact)
+    Source(s): FLUIDO-OLD-MAIN cmake/dependencies.cmake.
+    Finding: the proven FetchContent recipe at this pin:
+      DAWN_FETCH_DEPENDENCIES ON (fetches Dawn's public deps itself;
+      no private Google submodules: GIT_SUBMODULES ""),
+      DAWN_ENABLE_VULKAN ON / others OFF, DAWN_BUILD_SAMPLES|TESTS OFF,
+      DAWN_USE_GLFW OFF, TINT_BUILD_* OFF,
+      DAWN_SUPPORTS_CXX_MODULES OFF (required for GCC builds),
+      GIT_SHALLOW FALSE.
+    Dependency cache: FLUIDO_DEP_CACHE env exported by scripts, consumed
+    as FETCHCONTENT_BASE_DIR inside CMake (a real cache variable, not an
+    ignored environment assumption). CI caches the cache dir keyed by
+    hashFiles('cmake/dependencies.cmake').
+    Old port's other pins: FreeType VER-2-15-0, HarfBuzz 15.2.0 (tarball
+    FetchContent), ICU/fontconfig/GLib via system packages; text deps were
+    built with FT_DISABLE_* options and HarfBuzz without GLib/ICU.
+    Old scene format RGB10A2Unorm (two-bit alpha limitation; the new
+    architecture mandates RGBA16Float scene storage), half-format
+    RGBA16Float; old host forced WGPUCompositeAlphaMode_Opaque.
+    Implication: the Phase 0 CI dependency proof reuses this recipe with
+    the same pin (validated), which satisfies "actual pinned Dawn build"
+    without unverified prebuilts. The old build was STATIC; the new
+    architecture requires shared libfluido.so with PIC Dawn - the probe
+    job config must build Dawn accordingly (position independent code) so
+    the pattern is proven for the real target. The Debian 13 trixie
+    container is the new ABI baseline replacing the old ubuntu/windows/macos
+    matrix.
+
+FLUIDO-OLD-DEFECTS
+    Classification: DOCUMENTED (code-source facts, verified this session)
+    Source(s): FLUIDO-OLD-MAIN.
+    Finding (audit confirmation):
+    - Immediate-mode app/frame lifecycle in include/fluido/app.hpp,
+      src/platform/host.cpp, src/context.cpp; remembered-measurement
+      layout in src/ui.cpp (corrective-pass search terms find no direct
+      "corrective" naming, the mechanism is the remembered-measurement
+      state - see ui.cpp measure cache structures); previous-hit records
+      in context state.
+    - widgets/window.hpp is an in-canvas floating draggable control,
+      not a native window (confirmed header purpose).
+    - RGB10A2 scene storage confirmed (SCENE_FORMAT in renderer.cpp).
+    - Host surface config alphaMode Opaque confirmed (host.cpp:307).
+    - AT-SPI adapter GetState declares out type "(uu)" (atspi_adapter.cpp
+      line 149) - a tuple of two uint32 - where the AT-SPI Accessible
+      interface specifies (au) array-of-uint32; registration does not
+      follow the documented Socket.Embed handshake (see linux.txt).
+    - scripts/package.sh / release.yml exercise foundation packaging,
+      not verified full-stack packaging (audit statement; retained as
+      historical-only status).
+    - Five WGSL shaders in old port are byte-identical to rust-glass
+      (verified by SHA-256 comparison of blur/common/glass/shape/stats
+      against the pinned rust-glass gpu/ directory).
+    Implication: Phase 1 removal candidates on next: old widgets, SDL3
+    host, showcase/examples, parity/reference workflow, Windows/macOS
+    adapter code (nsaccessibility_adapter.mm, uia_adapter.cpp, msvc-env
+    script). Reuse candidates under their MIT/Apache licenses: the spring
+    solver (motion.txt), the five shaders (with provenance; the new
+    material/alpha contracts may require changes - byte-identity is not
+    an entitlement), capture/dependency scripts as patterns.
+
+RUSTGLASS-SHADERS
+    Classification: DOCUMENTED (code-source fact)
+    Source(s): RUSTGLASS-PIN crates/rust-glass/src/gpu/*.wgsl.
+    Finding: 744 WGSL lines across blur/common/glass/shape/stats; the old
+    port's five shaders are verbatim copies (provenance above).
+    Implication: study material for Phase 3 shader work under
+    MIT/Apache-2.0 with attribution; not authoritative for the new
+    design's parameter values.
+
+--------------------------------------------------------------------------------
+Dependency proof plan (CI)
+--------------------------------------------------------------------------------
+
+DEP-PROOF-CI
+    Classification: FLUIDO DECISION (Phase 0 execution plan following
+    IMPLEMENTATION.txt 6.3)
+    The Phase 0 dependency proof runs in GitHub Actions inside a Debian
+    13 (trixie) container:
+    1. Install toolchain (g++/cmake/ninja/git/python3, Vulkan loader +
+       mesa-vulkan-drivers for lavapipe, wayland client libs, text stack
+       system packages).
+    2. FetchContent Dawn at pin 94b908eb... with the validated options
+       above, built as the probe's dependency (shared/PIC where needed).
+    3. Compile/link a small C++23 probe that: creates the instance
+       (TimedWaitAny), enumerates/selects a Vulkan adapter (lavapipe on
+       CI), queries adapter info/features/limits, creates device/queue,
+       creates an RGBA16Float texture with the needed usages, compiles a
+       WGSL module, renders a known pattern into the texture, copies to a
+       buffer and reads back verified pixels, exercises a second
+       sampling/blend pass over a linear premultiplied input, probes
+       timestamp-query availability (reporting unavailable if the adapter
+       lacks it - no invented period), and tears down cleanly with
+       explicit failure paths.
+    4. Same-device trusted-embedding variant (IMPLEMENTATION.txt 6.4 B):
+       host-owned device/queue, one sampled input texture and one output
+       texture; render from input into target; readback both and verify
+       nonaliasing, ordering and bytes.
+    5. Text/substrate link check: compile+link a small program against
+       FreeType, HarfBuzz, ICU, Fontconfig, GIO, Wayland client and
+       xkbcommon system packages, printing resolved versions (proof of
+       dependency resolution only).
+    6. Cache the dependency build keyed on the pin + toolchain; a second
+       CI run must hit the cache (cache-reuse proof).
+    Note: WGSL/Vulkan deep validation, external-memory import and fence
+    semantics are re-verified at the phases that use them against the
+    same pin (IMPLEMENTATION.txt 3.3); the pin is fixed in
+    cmake/dependencies.cmake as the single resolution source.
+
+WL-COMPOSITOR-CAPABILITIES
+    Classification: OPEN until the CI compositor run reports values
+    The Wayland presentation proof (IMPLEMENTATION.txt 6.4 A) runs a real
+    compositor in CI with software rendering, a client that presents a
+    known opaque image and a known premultiplied translucent image via
+    xdg_toplevel, and a screenshot of the composited output to verify
+    both were composited as intended. The same run records the
+    compositor's advertised globals (xdg-shell version, fractional-scale,
+    viewporter, text-input, layer-shell presence) as observed facts.
+    Hardware-only gates: DMA-BUF import/export with external fences
+    (independent producer/consumer) is expected to be unavailable on
+    software Vulkan (lavapipe); IMPLEMENTATION.txt 6.4 C makes that an
+    explicit BLOCKED hardware criterion with a reproducible probe, not a
+    substitute CPU-copy success.
+
+End of rendering research notes.

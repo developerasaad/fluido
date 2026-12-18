@@ -1,0 +1,276 @@
+Fluido research source registry
+
+Canonical inventory of study sources. IDs are stable and shared across the
+topic notes in this directory. Status: READ / PARTIAL / UNAVAILABLE /
+SUPERSEDED. Claims that cite an ID below carry one of the evidence
+classifications from DESIGN.txt section 1.2 (DOCUMENTED, OBSERVED, FLUIDO
+DECISION, OPEN). Apple and other proprietary material is studied, never
+committed; only concise original paraphrases and short quoted fragments
+needed as evidence are kept in the notes.
+
+Access window for the web sources below: 2026-12-19 (agent session).
+Verification of deferred sources happens in the phase that needs them.
+
+--------------------------------------------------------------------------------
+Apple design platform (macOS 27 Golden Gate primary, macOS 26 historical)
+--------------------------------------------------------------------------------
+
+APPLE-WWDC26-102
+    Platforms State of the Union, WWDC26, Apple Inc.
+    https://developer.apple.com/videos/play/wwdc2026/102/
+    Accessed 2026-12-19. Transcript segment 22:43-25:24 (design update).
+    Status: READ.
+    License: Apple developer content; not redistributable; original paraphrase
+    and short quotes only.
+    Cited by: design.txt APPLE-27-MATERIALS, APPLE-27-PERSONALIZATION,
+    APPLE-27-A11Y, APPLE-27-SIDEBAR, APPLE-27-WINDOW.
+
+APPLE-WWDC26-289
+    Modernize your AppKit app, WWDC26, Apple Inc.
+    https://developer.apple.com/videos/play/wwdc2026/289/
+    Accessed 2026-12-19. Design-update segment from approximately 14:09
+    onward (Liquid Glass changes, scroll-edge automatic hard style, sidebar
+    semi-bold selection, concentricity, interactive click response).
+    Status: READ.
+    License: not redistributable; paraphrase and short quotes only.
+    Cited by: design.txt APPLE-27-SCROLLEDGE, APPLE-27-CONCENTRICITY,
+    APPLE-27-INTERACTIVE-GLASS.
+
+APPLE-WWDC26-101
+    WWDC26 Keynote, Apple Inc.
+    https://developer.apple.com/videos/play/wwdc2026/101/
+    Status: UNAVAILABLE (not retrieved this session; product-level context
+    only per DESIGN.txt; no API evidence expected). Do not use as authority.
+
+APPLE-RELNOTES-MACOS27
+    macOS 27 Golden Gate Release Notes, Apple Inc.
+    Resolved from https://developer.apple.com/documentation/macos-release-notes
+    to the macOS 27 release notes page; index confirms macOS 27 (Golden Gate)
+    with 27, 27.2, 27.3 and 27.4 beta note pages.
+    Accessed 2026-12-19. Status: PARTIAL (page is JS-rendered; the AppKit
+    design-related entries that rendered were captured; remainder deferred).
+    License: not redistributable.
+    Cited by: design.txt APPLE-27-RELNOTES-APPKIT.
+
+APPLE-LIQUID-GLASS-TO
+    Liquid Glass technology overview, Apple developer documentation.
+    https://developer.apple.com/documentation/technologyoverviews/liquid-glass
+    Accessed 2026-12-19. Status: PARTIAL (JS-rendered page; overview and
+    adoption-guidance fragments captured; API index not rendered).
+    License: not redistributable.
+    Cited by: design.txt APPLE-LG-CONCEPT.
+
+APPLE-ADOPTING-LG
+    Adopting Liquid Glass, Apple developer documentation.
+    https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass
+    Status: UNAVAILABLE in this session (fetch limit); adoption guidance
+    fragments captured via APPLE-LIQUID-GLASS-TO. Re-read at Phase 3/7.
+
+APPLE-WWDC25-219
+    Meet Liquid Glass, WWDC25, Apple Inc.
+    https://developer.apple.com/videos/play/wwdc2025/219/
+    Accessed 2026-12-19. Full transcript chapters: 0:00 Introduction, 1:29
+    Dynamics, 6:00 Adaptivity, 10:31 Principles, 18:53 Next steps.
+    Status: READ.
+    License: not redistributable; short quotes with timestamps recorded.
+    Cited by: design.txt APPLE-LG-LENSING, APPLE-LG-ADAPTIVITY,
+    APPLE-LG-VARIANTS, APPLE-LG-A11Y-MODIFIERS.
+
+APPLE-WWDC25-356
+    Get to know the new design system, WWDC25, Apple Inc.
+    https://developer.apple.com/videos/play/wwdc2025/356/
+    Accessed 2026-12-19. Chapters: Design Language 2:06, Structure 6:16,
+    Continuity 13:34. Status: READ.
+    Cited by: design.txt APPLE-DS-SHAPES, APPLE-DS-STRUCTURE.
+
+APPLE-WWDC25-310
+    Build an AppKit app with the new design, WWDC25, Apple Inc.
+    https://developer.apple.com/videos/play/wwdc2025/310/
+    Status: UNAVAILABLE in this session (historical context; revisit at
+    Phase 6/7 for native Mac view/bar/presentation context if needed).
+
+APPLE-HIG-MATERIALS
+    Human Interface Guidelines: Materials, Apple Inc.
+    https://developer.apple.com/design/human-interface-guidelines/materials
+    Accessed 2026-12-19. Status: READ (core content rendered).
+    Cited by: design.txt APPLE-HIG-MATERIAL-GUIDANCE.
+
+APPLE-HIG-INDEX, APPLE-HIG-LAYOUT, APPLE-HIG-TYPOGRAPHY, APPLE-HIG-COLOR,
+APPLE-HIG-MOTION
+    Human Interface Guidelines index and per-topic pages, Apple Inc.
+    https://developer.apple.com/design/human-interface-guidelines/
+    Status: PARTIAL/deferred. Materials page read this session; the remaining
+    pages are the Phase 3/7 follow-up set named by DESIGN.txt section 15.
+    Do not treat as covered before they are actually read.
+
+APPLE-SWIFTUI-GLASS
+    Glass structure, SwiftUI documentation, Apple Inc.
+    https://developer.apple.com/documentation/swiftui/glass
+    Accessed 2026-12-19. Status: READ.
+    Cited by: design.txt APPLE-SWIFTUI-GLASS-VARIANTS.
+
+APPLE-SWIFTUI-GLASSEFFECTID
+    glassEffectID(_:in:), SwiftUI documentation, Apple Inc.
+    https://developer.apple.com/documentation/swiftui/view/glasseffectid%28_%3Ain%3A%29
+    Status: UNAVAILABLE in this session (fetch limit); morph-identity evidence
+    captured through APPLE-SWIFTUI-GLASS and APPLE-WWDC26-289. Re-read at
+    Phase 3 before implementing morph grouping.
+
+APPLE-APPKIT-NSGLASSEFFECTVIEW
+    NSGlassEffectView, AppKit documentation, Apple Inc.
+    https://developer.apple.com/documentation/appkit/nsglasseffectview
+    Accessed 2026-12-19. Status: READ. macOS 26.0+.
+    Cited by: design.txt APPLE-APPKIT-GLASS-VIEW.
+
+APPLE-APPKIT-NSGLASSEFFECTCONTAINERVIEW
+    NSGlassEffectContainerView and its spacing property, AppKit documentation.
+    https://developer.apple.com/documentation/appkit/nsglasseffectcontainerview
+    Accessed 2026-12-19. Status: READ. macOS 26.0+.
+    Cited by: design.txt APPLE-APPKIT-GLASS-CONTAINER.
+
+APPLE-APPKIT-NSVISUALEFFECTVIEW
+    NSVisualEffectView blending modes (within-window / behind-window), AppKit.
+    https://developer.apple.com/documentation/appkit/nsvisualeffectview/blendingmode-swift.enum/behindwindow
+    https://developer.apple.com/documentation/appkit/nsvisualeffectview/blendingmode-swift.enum/withinwindow
+    Status: PARTIAL (concept already established in DESIGN.txt planning study;
+    full pages deferred to Phase 6 compositor-boundary research).
+
+APPLE-APPKIT-NSSCROLLEDGE
+    NSScrollEdgeEffectStyle, AppKit documentation, Apple Inc.
+    https://developer.apple.com/documentation/appkit/nsscrolledgeeffectstyle
+    Accessed 2026-12-19. Status: READ. Cases automatic / hard / soft;
+    page reports macOS 26.1+.
+    Cited by: design.txt APPLE-SCROLLEDGE-STYLES.
+
+APPLE-SWIFTUI-SCROLLEDGE
+    ScrollEdgeEffectStyle (+ hard), SwiftUI documentation, Apple Inc.
+    https://developer.apple.com/documentation/swiftui/scrolledgeeffectstyle
+    https://developer.apple.com/documentation/swiftui/scrolledgeeffectstyle/hard
+    Status: deferred with APPLE-APPKIT-NSSCROLLEDGE covering the public
+    concept; re-read at Phase 7 scroll-edge work.
+
+APPLE-SWIFTUI-SPRING
+    Spring structure, SwiftUI documentation, Apple Inc.
+    https://developer.apple.com/documentation/swiftui/spring
+    Accessed 2026-12-19. Status: PARTIAL (property surface rendered;
+    velocity-continuity prose not rendered on the JS page).
+    Cited by: motion.txt APPLE-SPRING-API.
+
+APPLE-WWDC23-10158
+    Animate with springs, WWDC23, Apple Inc.
+    https://developer.apple.com/videos/play/wwdc2023/10158/
+    Accessed 2026-12-19. Status: READ (transcript quotes at 5:03, 5:15,
+    8:26, 15:18, 16:39, 17:58).
+    Cited by: motion.txt APPLE-SPRING-PHYSICS, APPLE-SPRING-VELOCITY,
+    APPLE-SPRING-SETTLING.
+
+APPLE-COREANIMATION-GUIDE
+    Core Animation Programming Guide (archived), Apple Inc.
+    https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/CoreAnimation_guide/index.html
+    Status: deferred (archived reference; model/presentation concepts already
+    carried by DESIGN.txt planning study; re-read at Phase 3 if needed).
+
+APPLE-USERGUIDE-APPEARANCE, APPLE-USERGUIDE-A11Y-DISPLAY
+    Mac User Guide: change Appearance settings; accessibility display settings.
+    https://support.apple.com/en-euro/guide/mac-help/mchlp1225/27/mac/27
+    https://support.apple.com/en-ie/guide/mac-help/unac089/27/mac/27
+    Status: UNAVAILABLE in this session (fetch limit). The scope distinction
+    DESIGN.txt section 2.1 records (settings slider scope; do not generalize
+    icon-appearance descriptions) remains the operative caution. Re-read
+    before any user-facing appearance preference claim.
+
+APPLE-DESIGN-RESOURCES
+    Apple Design Resources page, Apple Inc.
+    https://developer.apple.com/design/resources/
+    Status: UNAVAILABLE in this session (fetch limit). Kit licensing note:
+    no redistribution rights for the supplied archive were established by
+    access alone (KIT-MACOS27-UIKIT below). Keep all kit assets out of Git.
+
+W3C-WCAG22-CONTRAST
+    WCAG 2.2 Understanding: contrast minimum and non-text contrast.
+    https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum
+    https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast
+    Status: deferred (DESIGN.txt already adopts the ratio definitions as a
+    measurable target; re-read at Phase 3 contrast work).
+
+KIT-MACOS27-UIKIT
+    Apple macOS 27 UI Kit, static .sketch archive supplied by the owner.
+    Local: /home/z/my-project/reference/design-kit/Apple-macOS-27-UI-Kit.sketch
+    (outside the repository; never committed).
+    SHA-256 f5aa2f4f319eae66b5eab0bbc0faacb1..., 115181873 bytes.
+    Inspected 2026-12-19. 157 files: 113 PNG, 41 JSON (38 pages, document,
+    meta, user), 2 font binaries, 1 PDF. Sketch app 2026.3.1.
+    Change Log page (3D034C55-C963-4AAA-8FB2-ECA245F42D90.json): 27.0.0
+    June 8 2026, 27.0.1 June 23, 27.0.2 October 16, 27.0.3 October 28.
+    Status: READ (structure-level static inspection).
+    License: proprietary Apple design resource; research-only; not
+    redistributable; no fonts/vectors/assets may enter the repository.
+    Cited by: design.txt KIT-STRUCTURE, KIT-CHANGE-LOG.
+
+--------------------------------------------------------------------------------
+Reference code and native stack (pinned revisions)
+--------------------------------------------------------------------------------
+
+RUSTGLASS-PIN
+    rust-glass, Mohammad Amara (MasterKPG), pinned revision
+    92ca11a5902f4804cac4dda4d287b0f44c18914d ("Release v0.4.0").
+    https://github.com/MasterKPG/rust-glass/tree/92ca11a5902f4804cac4dda4d287b0f44c18914d
+    Local read-only checkout: /home/z/my-project/reference/rust-glass
+    (outside the repository). 17595 .rs lines / 744 WGSL lines across the
+    whole tree including examples (the planning audit's 13808 count is the
+    library-only subset). Dual MIT / Apache-2.0; MIT holder Mohammad Amara,
+    2026. Status: READ (motion solver, shader set, module layout).
+    Cited by: motion.txt RUSTGLASS-SPRING; rendering.txt RUSTGLASS-SHADERS.
+
+FLUIDO-OLD-MAIN
+    Old immediate-mode Fluido port, preserved on branch main
+    (tip 95d2c9152677ebb8f6506b7eeadd11e979d20afd at Phase 0 intake,
+    one commit ahead of audited 7f943ad201422d5dbe260bfeb7bc05cf88c55979).
+    43 commits, all Asaad Khan. Dual MIT / Apache-2.0 root licenses.
+    Status: READ (build config, renderer, spring, AT-SPI adapter, host,
+    scripts, CI). Cited by: rendering.txt FLUIDO-OLD-DAWN,
+    FLUIDO-OLD-DEFECTS; linux.txt FLUIDO-OLD-ATSPI.
+
+DAWN-PIN-94B908EB
+    Dawn, pinned revision 94b908eb8ace645d6589704360824206c007b98c
+    ("Roll Chromium from 1720768269a5 to 96186eb4fa4e", dawn-autoroll,
+    2026-12-18), https://dawn.googlesource.com/dawn/
+    Verified on the upstream gitiles endpoint 2026-12-19: commit exists.
+    Layout at the pin: include/dawn/native/DawnNative.h, include/dawn/dawn_proc.h,
+    include/webgpu/webgpu.h is a BSD-licensed stub that includes
+    "dawn/webgpu.h" (the generated C header produced by the build). CMake
+    target used by the old port: dawn::webgpu_dawn.
+    License: Dawn BSD 3-Clause (Apache-2.0 alternative); generated webgpu.h
+    carries the same BSD notice.
+    Status: READ (headers at pin verified).
+    Cited by: rendering.txt DAWN-PIN-C-API, DAWN-PIN-LAYOUT.
+
+WAYLAND-PROTOCOLS
+    Wayland core, xdg-shell, fractional-scale-v1, viewporter,
+    presentation-time, text-input-unstable-v3, wlr-layer-shell-unstable-v1.
+    https://wayland.app/protocols/wayland etc. (full list in
+    ARCHITECTURE.txt section 14).
+    Status: deferred to the phase gates that implement them (Phase 6);
+    Phase 0 records protocol availability empirically from the CI test
+    compositor run instead (see linux.txt WL-COMPOSITOR-CAPABILITIES).
+
+LINUX-TEXT-LIBS
+    FreeType 2.15.0, HarfBuzz 15.2.0 pins proven by the old port's build;
+    ICU, Fontconfig, GLib/GIO, xkbcommon via system packages.
+    https://freetype.org/ https://harfbuzz.github.io/
+    https://unicode-org.github.io/icu/userguide/
+    https://www.freedesktop.org/wiki/Software/fontconfig/
+    Status: deferred (Phase 4/5/6 deep reads). ABI/versions verified in CI
+    by the Phase 0 dependency proof (see rendering.txt DEP-PROOF-CI).
+
+AT-SPI2
+    AT-SPI2 provider contracts: org.a11y.atspi.Socket Embed, Accessible
+    interfaces; GetState returns (au) per the official interface
+    specification (the old adapter's (uu) tuple is a defect, verified in
+    FLUIDO-OLD-MAIN atspi_adapter.cpp line 149).
+    https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Socket.html
+    https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Accessible.html
+    Status: deferred (Phase 5/6); defect confirmation recorded now from
+    the old adapter source.
+
+End of source registry.

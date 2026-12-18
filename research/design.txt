@@ -1,0 +1,369 @@
+Golden Gate / macOS 27 design research notes (Phase 0)
+
+Evidence classification legend: DOCUMENTED = verifiable statement in a
+public primary source; OBSERVED = visible in the supplied static kit;
+FLUIDO DECISION = original choice in DESIGN.txt; OPEN = unresolved.
+Source IDs refer to research/sources.txt.
+
+--------------------------------------------------------------------------------
+macOS 27 material and appearance changes (vs macOS 26)
+--------------------------------------------------------------------------------
+
+APPLE-27-MATERIALS
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC26-102, transcript 22:43-23:09.
+    Platform/revision: macOS 27, WWDC26 presentation.
+    Finding: "To maintain exceptional readability, we tuned Liquid Glass
+    so it more effectively diffuses complex content behind it. And to
+    establish more depth and separation, we also introduced a darkened edge
+    along with brighter specular highlights."
+    Implication: DESIGN.txt 7.3 already specifies darker edging and
+    restrained highlights as Fluido optical separation; the 27 direction
+    confirms the problem class (more effective diffusion of complex
+    backdrops, darker edge, brighter specular highlights), not numeric
+    values. Fluido's sigma/tint/edge parameters remain Fluido decisions.
+    Unknown/limit: no kernel sizes, tint weights or shader constants.
+    Verification: Phase 3 material laboratory renders.
+
+APPLE-27-PERSONALIZATION
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC26-102, transcript 23:09-23:25.
+    Finding: A new settings slider adjusts Liquid Glass "anywhere from
+    ultra clear to fully tinted", letting users choose the look.
+    Implication: validates the optical appearance strength preference
+    (DESIGN.txt 4.2, normalized 0..1, default 0.55) as the analogous
+    Fluido preference. Scope of Apple's slider (which surfaces it affects)
+    is not stated in the session; do not generalize beyond "Liquid Glass".
+    Unknown/limit: exact scope, steps and default of Apple's slider.
+    Verification: none needed (Fluido has its own preference).
+
+APPLE-27-A11Y
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC26-102, transcript 23:25-23:49.
+    Finding: Liquid Glass adapts to reduced transparency and increased
+    contrast; "macOS 27 also supports the 'show borders' environment
+    value, just like iOS".
+    Implication: DESIGN.txt 4.2 Borders preference (standard/emphasized)
+    maps to the same user-need class on Linux via host-reported
+    preference; Fluido's design must work when borders are forced.
+    Unknown/limit: Linux availability is host-dependent; no claim of an
+    equivalent Linux setting is made.
+    Verification: appearance tests with borders forced on.
+
+APPLE-27-SIDEBAR
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC26-102 transcript 23:49-24:18; APPLE-WWDC26-289.
+    Finding: Sidebars extend to the window edges, provide clearer
+    structure, still refract app and wallpaper content; icons in the
+    sidebar regain color using the app's accent color.
+    Implication: informs future sidebar consumer recipes (DESIGN.txt
+    10.2); not initial widget scope. Fluido's own rail uses its own
+    palette/selection decisions.
+    Unknown/limit: none for Fluido scope.
+    Verification: n/a (future consumer guidance).
+
+APPLE-27-WINDOW
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC26-102 transcript 24:51-25:08.
+    Finding: "every window on macOS now also has the same tighter corner
+    radius, ensuring greater consistency across all apps."
+    Implication: consistency direction only. Fluido's 12 LU
+    client-decoration outline radius (DESIGN.txt 6.4) is an independent
+    decision; no Apple radius value is copied.
+    Unknown/limit: the numeric radius is not documented in the session.
+
+APPLE-27-SCROLLEDGE
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC26-289; APPLE-WWDC26-102 transcript 25:08-25:24;
+    APPLE-APPKIT-NSSCROLLEDGE.
+    Finding: When content scrolls under floating bars, a uniform toolbar
+    appears across the top keeping text legible while improving contrast;
+    automatic style resolves to hard-edge where free-floating text (window
+    title) exists; standard toolbars get it automatically; customizable via
+    existing scroll edge effect APIs. Public AppKit styles: automatic /
+    soft / hard.
+    Implication: DESIGN.txt 7.6 Defined/Soft recipes driven by actual
+    overlap and content are Fluido's equivalents; no Apple geometry
+    tokens are adopted.
+    Unknown/limit: transition depths and alpha values are private.
+    Verification: Phase 7 scroll-edge fixtures.
+
+APPLE-27-CONCENTRICITY
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC26-289.
+    Finding: New AppKit concentricity API (NSViewCornerConfiguration,
+    NSViewCornerRadius containerConcentric(minimumCornerRadius)): content
+    near a container corner adapts its radius to follow the container's
+    curve; the closer to the corner, the more the radius matches.
+    Implication: DESIGN.txt 6.4's nested-corner rule
+    radius_inner = max(0, radius_outer - inset) is the same geometric
+    family; Fluido already owns a closed-form rule for intentionally
+    related contours. No Apple formula copied.
+    Unknown/limit: Apple's exact distance falloff is private.
+    Verification: Phase 7 corner fixtures.
+
+APPLE-27-INTERACTIVE-GLASS
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC26-289.
+    Finding: New in macOS 27: an effect where "the glass subtly bounces
+    when clicked, giving a sense that the control is responding to
+    interaction"; recommended for controls, buttons and glass containers
+    of interactive controls; "A little goes a long way!".
+    Implication: supports DESIGN.txt 8.2/11.3 restrained press feedback on
+    eligible optical controls; Fluido press scale 0.98 and spring
+    retargeting cover this behavior class. Not a directive to animate
+    every surface.
+    Unknown/limit: bounce magnitude/timing constants are private.
+    Verification: interaction laboratory press fixtures.
+
+APPLE-27-RELNOTES-APPKIT
+    Classification: DOCUMENTED
+    Source(s): APPLE-RELNOTES-MACOS27 (page rendered partially).
+    Finding: macOS 27 AppKit notes observed this session include: menu
+    item images reduced by default with NSMenuItem preferredImageVisibility
+    to customize; NSToolbarItemGroup/NSSegmentedControl role property
+    (incl. tabs role); NSTitlebarAccessoryViewController allowed to draw
+    outside bounds for shadows/interactive glass; NSScrollView scroll-edge
+    fixes; NSRefreshController added; NSTextSelectionManager introduced.
+    Implication: context for native Mac evolution; none of these are
+    Fluido API requirements. Confirms scroll-edge and interactive glass
+    are live AppKit surface areas in 27.
+    Unknown/limit: page partially rendered; remaining entries deferred.
+
+--------------------------------------------------------------------------------
+Liquid Glass foundational behavior (WWDC25, still valid baseline)
+--------------------------------------------------------------------------------
+
+APPLE-LG-CONCEPT
+    Classification: DOCUMENTED
+    Source(s): APPLE-LIQUID-GLASS-TO.
+    Finding: "Interfaces across Apple platforms feature a new dynamic
+    material called Liquid Glass, which combines the optical properties of
+    glass with a sense of fluidity." Standard components pick up the
+    material automatically; adoption does not require reinventing an app.
+    Implication: material system is engine-level in Fluido too (recipes
+    resolved from role/state), consistent with ARCHITECTURE.txt 8.
+
+APPLE-LG-LENSING
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC25-219, 1:29-2:55.
+    Finding: The material visually defines itself through "lensing":
+    dynamically bending, shaping and concentrating light; it "dynamically
+    bends, shapes, and concentrates light in real time"; objects
+    materialize in and out by "gradually modulating the light bending and
+    lensing" rather than fading.
+    Implication: Fluido GlassMaterial's bounded displacement/optical edge
+    (DESIGN.txt 7.3) is the analogous mechanism; displacement is real
+    sampling, not a painted gradient. Values are Fluido decisions.
+    Unknown/limit: no refraction coefficients or kernel sizes.
+
+APPLE-LG-ADAPTIVITY
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC25-219, 6:00-9:28.
+    Finding: Layers continuously adapt: shadows become more prominent as
+    text scrolls underneath; tint and dynamic range shift to keep buttons
+    legible; small elements may switch light/dark foreground; larger
+    elements (menus, sidebars) adapt but do not flip light/dark because
+    the transition would be distracting; larger morphed glass simulates a
+    thicker material with deeper shadows, more pronounced lensing and
+    softer scattering; scroll-edge effects dissolve content into the
+    background, with a hard style variant for pinned accessory views.
+    Implication: DESIGN.txt 4.4's bounded luminance adaptation,
+    hysteresis and protective layers implement the same legibility
+    problems; size-dependent material character is a documented behavior
+    class worth reflecting in Fluido's material recipes at Phase 3
+    (FLUIDO DECISION values).
+    Unknown/limit: all thresholds, weights and timings are private.
+
+APPLE-LG-VARIANTS
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC25-219 13:48-15:29; APPLE-SWIFTUI-GLASS;
+    APPLE-HIG-MATERIALS.
+    Finding: Two variants, Regular and Clear, that "should never be
+    mixed". Regular: versatile, adaptive, legible anywhere. Clear:
+    permanently more transparent, no adaptive behaviors, needs a dimming
+    layer (HIG suggests ~35% dark dimming over bright content for
+    legibility of clear glass). SwiftUI also documents an identity variant
+    ("your content remains unaffected as if no glass effect was applied").
+    Clear is appropriate only over media-rich content with bold bright
+    foreground. HIG: "Don't use Liquid Glass in the content layer", "Use
+    Liquid Glass effects sparingly".
+    Implication: Fluido's Solid/Frost/Glass triple is its own value set;
+    the documented variant semantics reinforce reserving optical glass for
+    functional surfaces (DESIGN.txt 3.1 strata and 7.2 role map). The
+    documented "regular/clear/identity" names are Apple API vocabulary,
+    not copied into Fluido's API.
+    Unknown/limit: numeric parameters of all variants.
+
+APPLE-LG-A11Y-MODIFIERS
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC25-219, 18:06-18:22.
+    Finding: Reduced Transparency "makes Liquid Glass frostier and
+    obscures more of the content behind it"; Increased Contrast "makes
+    elements predominantly black or white and highlights them with a
+    contrasting border"; Reduced Motion decreases effect intensity and
+    disables elastic properties.
+    Implication: matches DESIGN.txt 4.2/4.4 treatment (reduced transparency
+    => legible solid/frost, increased contrast => protective tint/solid,
+    reduced motion => no elastic overshoot). These are behaviors, not
+    constants.
+    Verification: appearance/accessibility laboratory.
+
+APPLE-HIG-MATERIAL-GUIDANCE
+    Classification: DOCUMENTED
+    Source(s): APPLE-HIG-MATERIALS.
+    Finding: Materials "create a sense of depth, layering, and hierarchy
+    between foreground and background elements"; Liquid Glass forms a
+    distinct functional layer floating above content; regular variant
+    "blurs and adjusts the luminosity of background content to maintain
+    legibility"; appearance differs under user personalization and
+    accessibility settings; macOS defines behind-window and within-window
+    blending modes.
+    Implication: DESIGN.txt 7.2 role-to-recipe map and the isolated vs
+    compositor-integrated backdrop modes in ARCHITECTURE.txt 7.2 follow
+    the same distinctions. No Linux permission for other windows' content
+    is implied (see ARCHITECTURE.txt).
+
+--------------------------------------------------------------------------------
+Design-system structure (WWDC25 356)
+--------------------------------------------------------------------------------
+
+APPLE-DS-SHAPES
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC25-356, 2:06.
+    Finding: The design system builds concentric layouts from three shape
+    types: fixed radius shapes, capsules (radius = half height), and
+    concentric shapes (radius = parent radius minus padding).
+    Implication: DESIGN.txt 6.4's shape family and nested-corner rule are
+    in the same geometric family (FLUIDO DECISION values, not Apple's).
+    Unknown/limit: Apple's numeric radii are private.
+
+APPLE-DS-STRUCTURE
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC25-356, 6:16.
+    Finding: The functional layer floats above content bringing structure
+    and clarity "without ever stealing focus"; scroll edge effects replace
+    hard dividers with subtle blur; background colors are removed from
+    custom toolbars relying on grouping for hierarchy.
+    Implication: supports Fluido's quiet functional band recipes and the
+    scroll-edge approach (actual overlap-driven, no fabricated effect).
+
+--------------------------------------------------------------------------------
+AppKit/SwiftUI public glass API concepts
+--------------------------------------------------------------------------------
+
+APPLE-APPKIT-GLASS-VIEW
+    Classification: DOCUMENTED
+    Source(s): APPLE-APPKIT-NSGLASSEFFECTVIEW.
+    Finding: NSGlassEffectView (macOS 26.0+): "A view that embeds its
+    content view in a dynamic glass effect." Properties: contentView,
+    cornerRadius, effectIsInteractive ("enables interactive glass
+    behavior, which adds a visual response to user interactions"), style,
+    tintColor.
+    Implication: the existence of a public interactive flag and tint on
+    glass views confirms the interaction-linked and tinted glass behavior
+    classes Fluido models (GlassInteractive eligibility, tinted recipes);
+    no parameters copied.
+
+APPLE-APPKIT-GLASS-CONTAINER
+    Classification: DOCUMENTED
+    Source(s): APPLE-APPKIT-NSGLASSEFFECTCONTAINERVIEW.
+    Finding: NSGlassEffectContainerView (macOS 26.0+): "A view that
+    efficiently merges descendant glass effect views together when they
+    are within a specified proximity to each other." spacing property:
+    "The proximity at which the glass effect container view begins
+    merging eligible descendent glass effect views." "Using a glass
+    effect container view can improve performance by reducing the number
+    of passes required to render similar glass effect views."
+    Implication: explicit opt-in grouping with a merge distance and
+    performance motivation matches Fluido's grouping contract
+    (ARCHITECTURE.txt 8.2, DESIGN.txt 7.5; Fluido's 8 LU commissioning
+    threshold is a FLUIDO DECISION). No Apple distance value is public.
+
+APPLE-SWIFTUI-GLASS-VARIANTS
+    Classification: DOCUMENTED
+    Source(s): APPLE-SWIFTUI-GLASS.
+    Finding: Glass value type (iOS/iPadOS/macOS/Catalyst/tvOS/watchOS
+    26.0+): static regular/clear/identity variants; tint(Color?);
+    interactive(Bool); "You can combine Liquid Glass effects using a
+    GlassEffectContainer, which supports morphing views with this effect
+    into each other based on the geometry of their associated views."
+    Implication: morphing is explicitly geometry-based identity-linked
+    grouping; Fluido's morph group contract (compatible shapes, stable
+    identity, bounded proximity) mirrors the concept independently.
+
+APPLE-SCROLLEDGE-STYLES
+    Classification: DOCUMENTED
+    Source(s): APPLE-APPKIT-NSSCROLLEDGE.
+    Finding: NSScrollEdgeEffectStyle cases: automatic, hard ("A scroll
+    edge effect with a hard cutoff"), soft ("A scroll edge effect with a
+    soft edge"); page reports macOS 26.1+.
+    Implication: Fluido's None/Soft/Defined recipes are independent;
+    Apple's hard/soft semantics class matches the same two-boundary
+    problem space.
+
+--------------------------------------------------------------------------------
+Supplied static kit (OBSERVED evidence)
+--------------------------------------------------------------------------------
+
+KIT-STRUCTURE
+    Classification: OBSERVED
+    Source(s): KIT-MACOS27-UIKIT.
+    Finding: 157-file archive (113 PNG, 41 JSON, 2 font binaries, 1 PDF),
+    Sketch 2026.3.1. 38 named pages covering Materials (light/dark
+    collections, Liquid Glass over light/dark backdrops), Kit (wallpapers,
+    swatch grids, hard scroll-edge top variants for light and dark, soft
+    edge without text, table refs), Windows (active/inactive, sidebars,
+    toolbar variants), Titlebars/Toolbars, Forms, Sidebars, Buttons,
+    Sliders, Toggles (switches/checkboxes/radios), Text Fields, Search
+    Fields, Menus, Popovers, Alerts, Dialogs, Notifications, Scrollbars,
+    Steppers, Pointers, etc.
+    Implication: confirms visual-state coverage breadth for the initial
+    control set and future consumer contexts; existence is not an
+    instruction to implement or copy layouts. All assets/fonts remain
+    out of the repository; research-only.
+    Unknown/limit: a static kit cannot show motion timings, sampling
+    behavior, real blur kernels or runtime adaptation; effect settings in
+    the tool are simulations.
+
+KIT-CHANGE-LOG
+    Classification: OBSERVED
+    Source(s): KIT-MACOS27-UIKIT (Change Log page).
+    Finding: revisions 27.0.0 (June 8, 2026), 27.0.1 (June 23), 27.0.2
+    (October 16), 27.0.3 (October 28). Notes fragments visible in text
+    layers reference general updates, a Numbers app update, app icon
+    updates, and an increased height of an unnamed element.
+    Implication: matches DESIGN.txt 2.2's revision history; treat kit
+    values as 27.0.3-era static reference. Do not merge values across
+    revisions.
+    Unknown/limit: exact content of each entry truncated in the layer
+    text extraction; not material to Fluido decisions.
+
+--------------------------------------------------------------------------------
+Coverage assessment against IMPLEMENTATION.txt section 3.2
+--------------------------------------------------------------------------------
+
+Covered this session (real reads): macOS 27 design update via the two
+authoritative WWDC26 sessions with transcript quotes; macOS 27 release
+notes (partial, AppKit design entries); Liquid Glass foundational
+behavior and variants; AppKit/SwiftUI glass API concepts (view, container
++ spacing, scroll-edge styles, SwiftUI Glass variants); HIG Materials;
+spring physics/velocity/settling (see motion.txt); supplied kit structure
+and revision.
+
+Deferred with reason: HIG per-control/focus/scrolling pages (Phase 3/7
+follow-up set); Adopting Liquid Glass full page (fragments captured);
+Mac User Guide appearance/accessibility pages; W3C contrast Understanding
+pages (definitions already adopted by DESIGN.txt); Core Animation guide;
+glassEffectID full page; WWDC26 keynote (context only). These remain
+tracked in sources.txt with PARTIAL/UNAVAILABLE status and are re-read at
+the phase that needs them; nothing above was claimed from memory.
+
+OPEN items (documented as unknown; Fluido has independent decisions):
+all numeric material parameters (sigma, tint weights, edge widths,
+displacement bounds, dispersion, timings), shader equations, compositor
+render order, internal design token tables, per-control spring constants,
+window corner radius values. None of these block Fluido's independent
+baseline; DESIGN.txt sections 4-12 own the Fluido values.
+
+End of design research notes.

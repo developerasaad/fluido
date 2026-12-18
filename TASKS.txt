@@ -3,29 +3,31 @@ FLUIDO - TASKS
 Copyright (c) 2026 Asaad Khan.
 
 Repository: https://github.com/developerasaad/fluido
-Development branch: next (intended; remote state not verified at intake)
-Historical branch: main (preserve without rewriting history)
-Current authorization: Awaiting explicit Phase 0 execution instruction.
-Status: NOT STARTED. Planning documents prepared; no implementation results recorded.
+Development branch: next (base: main 95d2c9152677ebb8f6506b7eeadd11e979d20afd)
+Historical branch: main (preserved unchanged)
+Current authorization: Phase 0 - intake, licensing setup, research, dependency validation, native feasibility checks, CI verification.
+Status: IN_PROGRESS.
 
 AUTHORITATIVE DOCUMENTS
 
-ARCHITECTURE.txt
-DESIGN.txt
-IMPLEMENTATION.txt
-RULES.md
-
-Record the committed specification revision and digests after intake on next. All four documents must be read in full. This tracker is not a second implementation plan. Phase details and acceptance criteria remain in IMPLEMENTATION.txt.
+ARCHITECTURE.txt, DESIGN.txt, IMPLEMENTATION.txt, RULES.md, TASKS.txt
+Intake commit 21a0dfd51f1f737dbc10def9db5cfa2abaed01a4 (byte-exact, verified by SHA-256):
+    ARCHITECTURE.txt 9fa341d7b577ce22df607629112e08b21a148c8f23c394750e2800698d984d5d
+    DESIGN.txt       e3bb7382808d606b0d0581d9dc7e411760627936974c97dccafabdb49f5198af
+    IMPLEMENTATION.txt cda33ec0cd5336dca5d9f9071beda247eb1e875a52082cc18bef9cafd0f21742
+    RULES.md         4ab4d28b2631ee9791f1acbd020de2de756f821d6c10caeb2a657685318d7616
+    TASKS.txt        (tracker; updated per checkpoint)
 
 REFERENCES
 
-Old Fluido audited revision: 7f943ad201422d5dbe260bfeb7bc05cf88c55979
-rust-glass reference pin: 92ca11a5902f4804cac4dda4d287b0f44c18914d
-Actual next base / remote HEAD: Pending verification at intake.
+Old Fluido audited revision: 7f943ad201422d5dbe260bfeb7bc05cf88c55979 (main is 1 commit ahead at 95d2c91; verified)
+rust-glass reference pin: 92ca11a5902f4804cac4dda4d287b0f44c18914d (checked out, verified; read-only at /home/z/my-project/reference/rust-glass, outside the repository)
+Design kit: Apple macOS 27 UI Kit (27.0.3-era static archive) studied locally read-only outside the repository; no proprietary assets committed.
+Dawn pin under validation: 94b908eb8ace645d6589704360824206c007b98c (commit verified on googlesource).
 
 PHASE STATUS
 
-Phase 0 - NOT STARTED: Intake, licensing, research, dependency and native feasibility.
+Phase 0 - IN_PROGRESS: intake done; research committed; licensing decision pending owner answers; dependency/feasibility CI proof pending.
 Phase 1 - NOT STARTED: Foundation and enforced module boundaries.
 Phase 2 - NOT STARTED: Graphics engine and GPU composition.
 Phase 3 - NOT STARTED: Material optics, appearance and animation.
@@ -37,19 +39,19 @@ Phase 8 - NOT STARTED: End-to-end production validation, performance and package
 
 CURRENT CHECKPOINT
 
-Committed specification revision: Not yet established.
-Implemented work: None recorded for the new framework.
-Tested code SHA / remote checkpoint SHA: Not yet established.
-CI runs / results / artifacts: None for the new implementation.
-Research source IDs and coverage: Pending Phase 0 research; source indexes in the specifications are starting points, not proof of completed research.
-Native hardware / compositor / assistive validation: Not yet verified.
-Sync mechanism status: Pending environment inspection.
-Approved specification amendments / phase exceptions: None recorded in Git.
-Outstanding owner decision: Confirm the first-party license's commercial redistribution and other unresolved grant terms, then approve the actual license text. Preserve upstream rights and establish licensing before new production code.
+Committed work so far: authoritative documents intake; research/ source registry and topic notes (design, rendering, motion, linux) with evidence IDs.
+Environment findings: no repo.tar / Z refresh mechanism exists in this sandbox (searched project root, home and system paths); GitHub is the primary durable source of truth. Git identity on next matches the repository's own history (Asaad Khan <224515802+developerasaad@users.noreply.github.com>).
+Research gate: Golden Gate web research executed against official Apple sources (WWDC26 102/289 transcripts, macOS 27 release notes, WWDC25 219/356, HIG Materials, NSGlassEffectView/ContainerView, NSScrollEdgeEffectStyle, SwiftUI Glass, WWDC23 10158 spring session); old-code and rust-glass solver study done; supplied kit structure and Change Log verified. Deferred sources recorded with honest status in research/sources.txt.
+Licensing: pending owner decisions (commercial terms, source copying, SDK header redistribution, contribution policy, patent grant, governing law) before LICENSE/NOTICE publication.
+Dependency validation: CI dependency proof (Dawn pin build, C++23 Vulkan probe with RGBA16Float texture, WGSL render, readback, timestamp availability probe, text-stack link check, cache reuse) not yet pushed.
+Native capability proofs: not yet run (see gates below).
+Validation runs: none yet for new work (Phase 0 CI proof pending).
+Hardware-only gates: external DMA-BUF producer/consumer interop expected BLOCKED on software Vulkan CI; reproducible probe to be provided for owner hardware testing.
+Sync mechanism status: absent in sandbox; recorded here.
 
 NEXT ACTION
 
-On explicit owner approval, begin Phase 0 only. Verify repository state, preserve main, create or resume next, establish the licensing structure and track the authoritative documents. Complete the research and technical prerequisite gates specified in IMPLEMENTATION.txt.
+Owner answers the licensing questions; then publish LICENSE/NOTICE/LICENSES, then push and verify the Phase 0 CI dependency/feasibility runs on next.
 
 TRACKER MAINTENANCE
 

@@ -1,0 +1,97 @@
+Linux host, platform and accessibility research notes (Phase 0)
+
+Evidence classification per DESIGN.txt 1.2. Source IDs refer to
+research/sources.txt. Phase 0 records verified facts and the capability
+discovery plan; deep protocol implementation research happens at the
+phase gates that own those seams (Phases 5-6).
+
+--------------------------------------------------------------------------------
+Old adapter defect (confirmed, to avoid - not copy)
+--------------------------------------------------------------------------------
+
+FLUIDO-OLD-ATSPI
+    Classification: DOCUMENTED (code-source fact, verified this session)
+    Source(s): FLUIDO-OLD-MAIN src/accessibility/atspi_adapter.cpp.
+    Finding:
+    - The adapter's introspection XML declares
+      "<method name='GetState'><arg direction='out' type='(uu)'/></method>"
+      (line 149): GetState returns a tuple of two uint32. The official
+      AT-SPI Accessible interface specification defines GetState returning
+      (au), an array of uint32 state flags. The signature is therefore
+      wrong for any spec-conforming AT-SPI client.
+    - Registration path in the old code: obtain the a11y bus address from
+      org.a11y.Bus GetAddress on the session bus, then call RegisterApp on
+      org.a11y.Bus at /org/a11y/bus. The documented handshake also
+      involves Socket.Embed of the application root object into the
+      registry socket; the old code declares an org.a11y.atspi.Socket
+      interface with Embed but the audit's finding (registration mechanism
+      not matching the documented Socket.Embed handshake) stands as the
+      recorded defect to re-verify against the official AT-SPI2 docs at
+      Phase 5/6 before writing the new adapter.
+    Implication: the new accessibility provider (Phase 5 model, Phase 6
+    transport) must be written from the official interface specification
+    and independently validated by a real AT-SPI client; the old adapter
+    is a defect reference, not a porting base.
+
+--------------------------------------------------------------------------------
+Platform capability facts (to be observed in CI, not assumed)
+--------------------------------------------------------------------------------
+
+WL-COMPOSITOR-CAPABILITIES
+    Classification: OPEN until the Phase 0 CI compositor run records
+    actual advertised globals.
+    Plan: run a real headless compositor (software-rendered) in CI,
+    present a known opaque and a known premultiplied translucent image
+    through xdg_toplevel, capture the composited output and verify pixels;
+    dump the compositor's advertised globals (xdg_wm_base,
+    zwp_fractional_scale_manager_v1, wp_viewporter, zwp_text_input_manager_v3,
+    zwlr_layer_shell_v1 and versions) as observed facts. Compositor
+    choice is decided by what Debian 13 ships and supports headlessly;
+    the observed values are recorded whatever they are - no fake globals.
+    Implication: informs Phase 6 minimum protocol versions and the
+    honest layer-shell/text-input capability reporting.
+
+WL-TRANSPARENCY-ROUTE
+    Classification: OPEN (architecture decision input for Phase 6)
+    The architecture prefers the supported Dawn surface path for WSI and
+    allows an explicit shared-buffer presentation route only if the
+    swapchain path cannot provide the required transparency/fractional
+    scale contract. Phase 0's presentation probe exercises buffer
+    presentation with premultiplied alpha through a real compositor; the
+    Dawn-on-Wayland surface route compatibility at the pin is evaluated
+    at Phase 6 against the presentation-time/fractional-scale contract
+    and the empirical Phase 0 results. No second production presentation
+    path is created.
+
+AT-SPI-BUS-EXPOSURE
+    Classification: OPEN (Phase 6)
+    Research note: the accessibility bus is normally reachable through
+    the org.a11y.Bus GetAddress method on the session bus (GDBus), or
+    AT_SPI_BUS address environment. An isolated desktop session for
+    independent AT-SPI client validation is a Phase 6 environment task;
+    Phase 0 does not claim assistive-technology interoperability.
+
+LINUX-PREFERENCE-SOURCES
+    Classification: OPEN (Phase 6)
+    Appearance preference discovery on Linux (dark/light, accent,
+    contrast/transparency/motion) is host-territory: supported desktop
+    settings/portal where available, explicit deterministic defaults
+    otherwise. No claim of any particular desktop's setting service is
+    made before Phase 6 implements and tests it.
+
+--------------------------------------------------------------------------------
+Text stack facts
+--------------------------------------------------------------------------------
+
+TEXT-STACK-PINS
+    Classification: DOCUMENTED (old-port build facts; versions verified
+    in CI by the Phase 0 dependency proof)
+    Source(s): FLUIDO-OLD-MAIN cmake/dependencies.cmake.
+    Finding: FreeType VER-2-15-0 and HarfBuzz 15.2.0 proven pins;
+    ICU + Fontconfig + GLib/GIO as system packages; Linux font discovery
+    through Fontconfig. Debian 13 trixie provides the same substrate
+    families for the new baseline (versions recorded by CI).
+    Implication: satisfies "use compatible Debian system packages for the
+    substrate libraries"; no duplicate ABI variants in one process.
+
+End of linux research notes.

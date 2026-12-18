@@ -1,0 +1,130 @@
+Motion research notes (Phase 0)
+
+Evidence classification per DESIGN.txt 1.2. Source IDs refer to
+research/sources.txt.
+
+--------------------------------------------------------------------------------
+Public spring behavior evidence
+--------------------------------------------------------------------------------
+
+APPLE-SPRING-PHYSICS
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC23-10158, transcript 8:26.
+    Finding: Spring animation is modeled with an object attached to a
+    spring defined by three physical properties: mass, stiffness and
+    damping (friction). Initial position and target position define the
+    rest position. "The properties we use to define the spring system
+    determine the type of motion that occurs."
+    Implication: Fluido's closed-form damped-oscillator solver is the
+    same physical model; parameterization convention is Fluido's
+    (response/damping).
+
+APPLE-SPRING-VELOCITY
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC23-10158, transcript 15:18.
+    Finding: "When that happens, a spring animation uses the velocity it
+    had when it was retargeted as the initial velocity towards its new
+    destination and this same velocity preservation makes these kind of
+    interruptions feel smooth and natural." Also (5:03/5:15) a
+    duration-curve "is just a prespecified curve, so there's no way to
+    represent an initial velocity", while "A spring can start with any
+    initial velocity".
+    Implication: velocity-carrying retarget is the required interruptible
+    motion contract; ARCHITECTURE.txt 8.3 ("Preserve velocity when
+    retargeting compatible spring properties") and DESIGN.txt 11.1 both
+    already require it.
+
+APPLE-SPRING-SETTLING
+    Classification: DOCUMENTED
+    Source(s): APPLE-WWDC23-10158, transcript 16:39.
+    Finding: "The exponential decay of the spring means that technically it
+    keeps moving forever... That amount of time until a spring animation is
+    finished enough to remove is called the settling duration. This
+    settling duration is different from the duration parameter for
+    configuring a spring... the duration parameter is a perceptual
+    duration that is chosen to be predictable... you shouldn't wait for
+    the settling duration for user-facing changes."
+    Implication: distinguishes perceptual duration from envelope-based
+    stop; Fluido's per-property position/velocity tolerance stop
+    (DESIGN.txt 11.2) is the settling criterion class. No Apple tolerance
+    values are public.
+    Guidance (17:58): bounce 0 is the most versatile default; small bounce
+    ~15% mild; ~30% noticeable; above ~0.4 exaggerated for UI elements.
+    Fluido presets (zeta 0.78-1.0) are in the same conservative band as
+    FLUIDO DECISIONS, not copied Apple settings.
+
+APPLE-SPRING-API
+    Classification: DOCUMENTED
+    Source(s): APPLE-SWIFTUI-SPRING.
+    Finding: SwiftUI Spring surface: stiffness, damping, mass, bounce,
+    duration, settlingDuration properties; platforms iOS 17+/macOS 14+.
+    The JS page did not render velocity-continuity prose this session;
+    the behavior is documented in APPLE-WWDC23-10158 instead.
+    Unknown/limit: no numeric defaults for Fluido; no unit conversion
+    relationship to Fluido's response/damping other than the shared
+    physical model.
+
+--------------------------------------------------------------------------------
+Reference solver analysis (rust-glass 92ca11a, old Fluido port)
+--------------------------------------------------------------------------------
+
+RUSTGLASS-SPRING
+    Classification: DOCUMENTED (code-source fact at the pinned revision)
+    Source(s): RUSTGLASS-PIN crates/rust-glass/src/animation.rs; port at
+    FLUIDO-OLD-MAIN src/animation.cpp (verified line-for-line equivalent
+    math; see below).
+    Finding:
+    - Parameterization: Tuning { response, damping }. response is the
+      undamped period T in seconds (omega = TAU / max(response, 0.01)),
+      damping is the damping ratio zeta clamped to [0.05, 1.0]. This
+      confirms DESIGN.txt 11.2's convention question: the existing solver
+      uses exactly response = undamped period, damping = damping ratio.
+    - Closed-form solution (no integration):
+        zeta >= 0.999 (critical): x(t) = (x0 + c t) e^(-w t),
+        c = v0 + w x0; v(t) = (v0 - w c t) e^(-w t).
+        zeta < 0.999 (underdamped): damped frequency
+        wd = w sqrt(1 - zeta^2), e = exp(-zeta w dt),
+        b = (v0 + zeta w x0)/wd;
+        x = e (x0 cos(wd t) + b sin(wd t)),
+        v = e (v0 cos(wd t) - (zeta w b + wd x0) sin(wd t)).
+      Exact solution => frame-rate independent, stable for any dt
+      (test asserts dt=5 s survives; run(1/60,12) ~ run(1/240,48)).
+    - Stop criterion: remaining-motion envelope ("reach"):
+        critical: |x| + |v + w x| / (e * w)
+        underdamped: hypot(x, (v + zeta w x)/wd)
+      stop when reach < precision (default 0.002, configurable), then
+      snap value=target, velocity=0. Default tuned: first step of a
+      default-initialized spring jumps to target (no accidental animate
+      from zero).
+    - Presets (rust-glass): SNAP (0.22, 1.0), SMOOTH (0.38, 0.86),
+      PRESS (0.36, 0.62), BOUNCY (0.48, 0.68).
+    - Data structures: Spring {value, velocity}, Spring2d (per axis),
+      SpringRect (center + size springs).
+    - Tests: first_step_snaps, frame_rate_independent,
+      settles_and_overshoots_only_when_underdamped (peak > 1.02 for PRESS,
+      <= 1.0001 for SNAP), stops_when_the_rest_is_invisible (envelope
+      bound verified against a free-running spring), survives_huge_frames.
+    - Old Fluido src/animation.cpp: verified equivalent constants (TAU,
+      E, same clamps, same branches, same hypot envelope).
+    License: rust-glass is MIT/Apache-2.0 (Mohammad Amara 2026). A C++
+    translation is a reuse with attribution; the old fluido main already
+    carries this provenance.
+    Implication for Fluido:
+    - The solver family is directly reusable under its license for the
+      Phase 3 animation domain, preserving upstream notices.
+    - Gap vs ARCHITECTURE.txt 8.3: the reference clamps zeta to <= 1.0;
+      true OVERDAMPamped (zeta > 1) closed form is not implemented in the
+      reference. ARCHITECTURE.txt requires underdamped, critically damped
+      and overdamped regimes, so the reused solver needs an added
+      overdamped branch (FLUIDO DECISION to design at Phase 3):
+        x(t) = a e^(r1 t) + b e^(r2 t), r1,2 = -w(zeta +- sqrt(zeta^2-1)),
+      with its own envelope bound. This is an implementation extension on
+      top of licensed reference code, to be noted in provenance.
+    - Design preset mapping (FLUIDO DECISION, DESIGN.txt 11.2):
+      Responsive T=0.18 zeta=0.90; Standard T=0.30 zeta=0.94; Emphasized
+      T=0.36 zeta=0.78; Settle T=0.25 zeta=1.0. These are Fluido values,
+      distinct from rust-glass presets.
+    Unknown/limit: none for the math; numerical validation of the
+    overdamped extension happens at Phase 3 with tests.
+
+End of motion research notes.
