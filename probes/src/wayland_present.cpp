@@ -151,10 +151,10 @@ void surface_leave(void*, wl_surface*, wl_output*) {}
 void surface_preferred_buffer_scale(void* data, wl_surface*, std::int32_t scale) {
     static_cast<Client*>(data)->surface_scale = scale;
 }
-void surface_preferred_buffer_transform(void*, wl_surface*, std::int32_t) {}
+void surface_preferred_buffer_transform(void*, wl_surface*, std::uint32_t) {}
 
 void output_geometry(void*, wl_output*, std::int32_t, std::int32_t, std::int32_t, std::int32_t, std::int32_t,
-                     std::int32_t, const char*, const char*, std::int32_t) {}
+                     const char*, const char*, std::int32_t) {}
 void output_mode(void*, wl_output*, std::uint32_t, std::int32_t width, std::int32_t height, std::int32_t refresh) {
     std::printf("output mode: %dx%d @ %d mHz\n", width, height, refresh);
 }

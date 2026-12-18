@@ -431,6 +431,7 @@ int main() {
         WGPUColorTargetState target_state{};
         target_state.format = kFormat;
         target_state.blend = &premultiplied;
+        target_state.writeMask = WGPUColorWriteMask_All;
         WGPUFragmentState fragment{};
         fragment.module = mod;
         fragment.entryPoint = sv("fs");

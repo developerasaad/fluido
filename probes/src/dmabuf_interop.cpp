@@ -563,7 +563,7 @@ int main() {
     dmabuf_desc.planeCount = 1;
     dmabuf_desc.planes = &plane;
     WGPUSharedTextureMemoryDescriptor shared_desc{};
-    shared_desc.label = {nullptr, WGPU_STRLEN};
+    shared_desc.label = WGPUStringView{"interop-shared", WGPU_STRLEN};
     shared_desc.nextInChain = &dmabuf_desc.chain;
     WGPUSharedTextureMemory shared = wgpuDeviceImportSharedTextureMemory(dawn_device, &shared_desc);
     check(shared != nullptr, "Dawn imports shared texture memory from dma-buf");
@@ -610,7 +610,7 @@ int main() {
     // Sample the granted image into a Dawn-owned target and verify.
     {
         WGPUTextureDescriptor target_desc{};
-        target_desc.label = {nullptr, WGPU_STRLEN};
+        target_desc.label = WGPUStringView{"interop-target", WGPU_STRLEN};
         target_desc.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc;
         target_desc.dimension = WGPUTextureDimension_2D;
         target_desc.size = {kWidth, kHeight, 1};
@@ -674,15 +674,16 @@ int main() {
         WGPUPipelineLayout pipe_layout = wgpuDeviceCreatePipelineLayout(dawn_device, &pipe_layout_desc);
         WGPUColorTargetState target_state{};
         target_state.format = WGPUTextureFormat_RGBA16Float;
+        target_state.writeMask = WGPUColorWriteMask_All;
         WGPUFragmentState fragment{};
         fragment.module = module;
-        fragment.entryPoint = {nullptr, WGPU_STRLEN};
+        fragment.entryPoint = WGPUStringView{"fs", WGPU_STRLEN};
         fragment.targetCount = 1;
         fragment.targets = &target_state;
         WGPURenderPipelineDescriptor pipe_desc{};
         pipe_desc.layout = pipe_layout;
         pipe_desc.vertex.module = module;
-        pipe_desc.vertex.entryPoint = {nullptr, WGPU_STRLEN};
+        pipe_desc.vertex.entryPoint = WGPUStringView{"vs", WGPU_STRLEN};
         pipe_desc.primitive.topology = WGPUPrimitiveTopology_TriangleStrip;
         pipe_desc.primitive.frontFace = WGPUFrontFace_CCW;
         pipe_desc.multisample.count = 1;

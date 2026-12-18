@@ -351,6 +351,7 @@ int main() {
     {
         WGPUColorTargetState target{};
         target.format = kSceneFormat;
+        target.writeMask = WGPUColorWriteMask_All;
         WGPUFragmentState fragment{};
         fragment.module = res.pattern_mod;
         fragment.entryPoint = sv("fs");
@@ -508,6 +509,7 @@ int main() {
         premultiplied.alpha.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
         WGPUColorTargetState target_state{};
         target_state.format = kSceneFormat;
+        target_state.writeMask = WGPUColorWriteMask_All;
         target_state.blend = &premultiplied;
         WGPUFragmentState fragment{};
         fragment.module = blend.blend_mod;

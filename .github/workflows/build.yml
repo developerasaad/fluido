@@ -54,15 +54,18 @@ jobs:
               run: |
                   export XDG_RUNTIME_DIR="$(mktemp -d)"
                   vulkaninfo --summary 2>&1 | tee build-vulkaninfo.log
-            - name: Build probes and the pinned Dawn
+            - name: Build the pinned Dawn dependency
               shell: bash
-              run: ./scripts/build.sh --preset ci-release
+              run: ./scripts/build.sh --preset ci-release webgpu_dawn
             - name: Save Dawn dependency cache
               if: success()
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .dep-cache
                   key: phase0-deps-trixie-x86_64-${{ hashFiles('probes/pins.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
+            - name: Build probes
+              shell: bash
+              run: ./scripts/build.sh --preset ci-release
             - name: Run the native proof suite
               shell: bash
               run: ./scripts/test.sh --suite native --preset ci-release
