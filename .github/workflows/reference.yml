@@ -80,7 +80,9 @@ jobs:
               run: ./scripts/dependencies.sh --install
             - name: Build, capture and compare
               shell: bash
-              run: ./scripts/capture.sh --compare --reference captures-reference
+              run: |
+                  ./scripts/build.sh --release
+                  ./scripts/capture.sh --compare --reference captures-reference
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               if: always()
               with:

@@ -51,7 +51,7 @@ const char* atspi_role_name(const AccessNode& node) {
         case Role::Slider: return "slider";
         case Role::SpinButton: return "spin button";
         case Role::TextInput: return "entry";
-        case Role::MultilineTextInput: return "text";
+        case Role::MultilineTextInput: return "entry";
         case Role::PasswordInput: return "password text";
         case Role::SearchInput: return "entry";
         case Role::Label: return "label";
@@ -63,8 +63,8 @@ const char* atspi_role_name(const AccessNode& node) {
         case Role::ProgressIndicator: return "progress bar";
         case Role::Meter: return "level bar";
         case Role::Image: return "image";
-        case Role::ColorWell: return "color chooser";
-        case Role::ScrollView: return "scroll pane";
+        case Role::ColorWell: return "push button";
+        case Role::ScrollView: return "panel";
         case Role::List: return "list";
         case Role::ListItem: return "list item";
         case Role::Group: return "panel";
@@ -92,7 +92,7 @@ guint32 atspi_role_number(const AccessNode& node) {
         case Role::Slider: return 65;   // SLIDER
         case Role::SpinButton: return 41;  // SPIN_BUTTON
         case Role::TextInput: return 42;  // ENTRY
-        case Role::MultilineTextInput: return 89;  // TEXT
+        case Role::MultilineTextInput: return 42;  // ENTRY, every text input
         case Role::PasswordInput: return 102;  // PASSWORD_TEXT
         case Role::SearchInput: return 42;  // ENTRY
         case Role::Label: return 29;    // LABEL
@@ -104,8 +104,8 @@ guint32 atspi_role_number(const AccessNode& node) {
         case Role::ProgressIndicator: return 54;  // PROGRESS_BAR
         case Role::Meter: return 91;   // LEVEL_BAR
         case Role::Image: return 22;   // IMAGE
-        case Role::ColorWell: return 39;  // COLOR_CHOOSER
-        case Role::ScrollView: return 63;  // SCROLL_PANE
+        case Role::ColorWell: return 61;  // PUSH_BUTTON, as the reference maps it
+        case Role::ScrollView: return 88;  // PANEL, as the reference maps it
         case Role::List: return 33;    // LIST
         case Role::ListItem: return 34;  // LIST_ITEM
         case Role::Group: return 88;   // PANEL

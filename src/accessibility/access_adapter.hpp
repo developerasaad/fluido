@@ -43,6 +43,7 @@ class AccessAdapter {
     /// null on platforms without an adapter.
     static std::unique_ptr<AccessAdapter> create(void* sdl_window, void* native_window) {
         (void)sdl_window;
+        (void)native_window;
 #if defined(__linux__)
         return make_atspi_adapter();
 #elif defined(_WIN32)
@@ -50,7 +51,6 @@ class AccessAdapter {
 #elif defined(__APPLE__)
         return make_nsaccessibility_adapter(native_window);
 #else
-        (void)native_window;
         return nullptr;
 #endif
     }

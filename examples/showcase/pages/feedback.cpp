@@ -4,6 +4,7 @@
 
 #include <fluido/widgets/button.hpp>
 #include <fluido/widgets/collapsing.hpp>
+#include <fluido/widgets/controls.hpp>
 #include <fluido/widgets/dialog.hpp>
 #include <fluido/widgets/progress.hpp>
 

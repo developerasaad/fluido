@@ -66,13 +66,13 @@ UIA_CONTROLTYPEID control_type(const AccessNode& node) {
         case Role::Button: return UIA_ButtonControlTypeId;
         case Role::Link: return UIA_HyperlinkControlTypeId;
         case Role::CheckBox: return UIA_CheckBoxControlTypeId;
-        case Role::Switch: return UIA_CheckBoxControlTypeId;
+        case Role::Switch: return UIA_ButtonControlTypeId;
         case Role::RadioButton: return UIA_RadioButtonControlTypeId;
         case Role::Slider: return UIA_SliderControlTypeId;
         case Role::SpinButton: return UIA_SpinnerControlTypeId;
         case Role::TextInput:
         case Role::SearchInput: return UIA_EditControlTypeId;
-        case Role::MultilineTextInput: return UIA_DocumentControlTypeId;
+        case Role::MultilineTextInput: return UIA_EditControlTypeId;
         case Role::PasswordInput: return UIA_EditControlTypeId;
         case Role::Label: return UIA_TextControlTypeId;
         case Role::Heading: return UIA_TextControlTypeId;
