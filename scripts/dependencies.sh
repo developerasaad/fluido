@@ -37,11 +37,12 @@ case "$OS" in
         # mesa-vulkan-drivers: the loader and lavapipe for headless
         # rendering. X11/Wayland/xkbcommon and the X extensions: the
         # windowed host (SDL3 needs them for the window, the cursor and
-        # the key maps). libfontconfig: font discovery. libglib2.0-dev:
+        # the key maps; libx11-xcb-dev is also what Dawn's X11 windowing
+        # code includes). libfontconfig: font discovery. libglib2.0-dev:
         # the GDBus transport of the Linux screen reader bridge.
         PACKAGES=(libicu-dev libfontconfig1-dev libglib2.0-dev libvulkan1
-            libx11-dev libxcursor-dev libxext-dev libxfixes-dev libxi-dev
-            libxrandr-dev libxss-dev libxtst-dev libwayland-dev
+            libx11-dev libx11-xcb-dev libxcursor-dev libxext-dev libxfixes-dev
+            libxi-dev libxrandr-dev libxss-dev libxtst-dev libwayland-dev
             libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers)
         have ninja || PACKAGES=(ninja-build "${PACKAGES[@]}")
         if [[ "$INSTALL" == 1 ]] && have apt-get; then

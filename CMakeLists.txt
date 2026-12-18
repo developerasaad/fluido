@@ -20,10 +20,10 @@ endif()
 include(GNUInstallDirs)
 include(CTest)
 
-# Objective-C++ for the CoreText font discovery and the accessibility
-# adapter on macOS. Enabled at file scope, before any dependency is added:
-# CMake loads the language rules once for the whole generate step, and a
-# late enable_language after nested projects leaves them unset.
+# Objective-C++ for the NSAccessibility adapter on macOS. Enabled at file
+# scope, before any dependency is added: CMake loads the language rules once
+# for the whole generate step, and a late enable_language after nested
+# projects leaves them unset.
 if(APPLE)
     enable_language(OBJCXX)
 endif()
@@ -85,6 +85,7 @@ if(FLUIDO_WITH_TEXT)
         fluido
         PRIVATE src/text_engine.cpp
                 src/text/font_system.cpp
+                src/text/font_files.cpp
                 src/text/shape.cpp
                 src/widgets/toast.cpp
                 # Widgets lay out and draw text, so they are part of the text
@@ -106,7 +107,7 @@ if(FLUIDO_WITH_TEXT)
     elseif(WIN32)
         target_sources(fluido PRIVATE src/text/font_system_windows.cpp)
     elseif(APPLE)
-        target_sources(fluido PRIVATE src/text/font_system_macos.mm)
+        target_sources(fluido PRIVATE src/text/font_system_macos.cpp)
     endif()
     # $<BUILD_INTERFACE:...> links the fetched targets while building, but
     # keeps their names out of the installed export: the package config

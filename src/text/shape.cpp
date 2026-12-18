@@ -11,10 +11,7 @@
 #include <vector>
 
 #include <hb-ft.h>
-#include <unicode/ubidi.h>
-#include <unicode/ubrk.h>
-#include <unicode/uchar.h>
-#include <unicode/ustring.h>
+#include "text/icu.hpp"
 
 namespace fluido::text {
 

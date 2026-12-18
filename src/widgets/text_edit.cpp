@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-#include <unicode/ubrk.h>
+#include "text/icu.hpp"
 
 namespace fluido::detail {
 

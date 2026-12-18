@@ -6,7 +6,7 @@
 
 #include <hb-ft.h>
 #include <hb-ot.h>
-#include <unicode/uscript.h>
+#include "text/icu.hpp"
 
 namespace fluido::text {
 

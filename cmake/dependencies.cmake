@@ -102,9 +102,10 @@ if(FLUIDO_WITH_TEXT)
     endif()
     message(STATUS "Fluido ICU: ${FLUIDO_ICU_LIBRARY} (${FLUIDO_ICU_INCLUDE_DIR})")
 
-    # Platform font discovery: fontconfig on Linux, CoreText on macOS,
-    # DirectWrite on Windows. System libraries, resolved again by the
-    # package config on the consumer side.
+    # Platform font discovery reads the font files themselves, like the
+    # reference's font database. Linux asks fontconfig for its directories;
+    # macOS and Windows scan their fixed font folders. The system libraries
+    # involved are resolved again by the package config on the consumer side.
     set(FLUIDO_FONT_LIBS "")
     set(FLUIDO_FONT_LIBS_INSTALL "")
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -112,15 +113,6 @@ if(FLUIDO_WITH_TEXT)
         pkg_check_modules(FLUIDO_FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
         list(APPEND FLUIDO_FONT_LIBS $<BUILD_INTERFACE:PkgConfig::FLUIDO_FONTCONFIG>)
         list(APPEND FLUIDO_FONT_LIBS_INSTALL fontconfig)
-    elseif(APPLE)
-        find_library(FLUIDO_CORETEXT_LIBRARY CoreText REQUIRED)
-        find_library(FLUIDO_COREFOUNDATION_LIBRARY CoreFoundation REQUIRED)
-        list(APPEND FLUIDO_FONT_LIBS $<BUILD_INTERFACE:${FLUIDO_CORETEXT_LIBRARY}>)
-        list(APPEND FLUIDO_FONT_LIBS $<BUILD_INTERFACE:${FLUIDO_COREFOUNDATION_LIBRARY}>)
-        list(APPEND FLUIDO_FONT_LIBS_INSTALL "-framework CoreText" "-framework CoreFoundation")
-    elseif(WIN32)
-        list(APPEND FLUIDO_FONT_LIBS $<BUILD_INTERFACE:dwrite>)
-        list(APPEND FLUIDO_FONT_LIBS_INSTALL dwrite)
     endif()
 endif()
 

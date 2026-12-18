@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,8 +25,6 @@ struct FaceInfo {
     std::vector<std::string> families;
     std::uint16_t weight = 400;
     bool monospaced = false;
-    /// Set when the postscript name contains "Emoji".
-    bool emoji = false;
 };
 
 /// A loaded face: FreeType face plus an HarfBuzz font shaping at em scale.
@@ -55,7 +54,8 @@ class FontDatabase {
     FontDatabase();
     ~FontDatabase();
 
-    /// Discovers the system fonts (fontconfig, DirectWrite or CoreText).
+    /// Discovers the system fonts: the font directories of the platform,
+    /// scanned and parsed the way fontdb does it.
     void load_system_fonts();
 
     /// Loads a font from memory; its family becomes available by name.
@@ -96,7 +96,16 @@ class FontDatabase {
 /// tags, enough to drive the fallback lists).
 std::uint32_t script_of(std::uint32_t cp);
 
-/// Platform discovery entry points.
+/// Platform discovery entry points: they fill `faces` with the fonts of the
+/// platform's directories, in fontdb's order.
 void discover_system_fonts(std::vector<FaceInfo>& faces, std::uint32_t& next_id);
+
+/// Walks `dir` and its subdirectories for ttf, ttc, otf and otc files and
+/// parses every face from the font's own tables, like fontdb's
+/// `load_fonts_dir_impl`. Symlinked directories resolve once through the
+/// shared `seen` set.
+void scan_font_directory(
+    const std::string& dir, std::vector<FaceInfo>& faces, std::uint32_t& next_id,
+    std::set<std::string>& seen);
 
 }  // namespace fluido::text
