@@ -90,7 +90,7 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 | widgets/* (22 modules + mod.rs) | 4392 | pending |
 | tests/interaction.rs | 802 | pending |
 
-## Checkpoint log
+## Checkpoint log (latest first)
 
 - Foundation commit: `.gitignore`, licenses, README, TASKS.md, CMake skeleton,
   `scripts/` pipeline, `.github/workflows/build.yml`, milestone B sources
@@ -109,3 +109,28 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 - Paint layer committed: instance layouts asserted against the WGSL structs,
   Painter ported in full (the with_mask parameter shadowing bug was caught
   by the new paint tests and fixed).
+- CI fixes through real runs: action pins must be literal (no expressions in
+  `uses:`), the Windows VsDevCmd environment is imported through a temporary
+  batch file, the package config uses `configure_package_config_file` (the
+  `file(GENERATE)` attempt left `@PACKAGE_INIT@` unexpanded), the package
+  staging directory is derived after argument parsing, and the painter text
+  paths are gated on `FLUIDO_WITH_TEXT` so the foundation configuration
+  links without the text stack.
+
+## Recovery notes
+
+- Workspace: `/home/z/my-project`, branch `main` tracking
+  `developerasaad/fluido` (push access through the git credential store;
+  the token lives in `.git-credentials`, git-ignored, never committed).
+- The platform's original starter commit is preserved on the local branch
+  `z-starter` (never pushed).
+- Local fast verification without CMake:
+  `g++ -std=c++23 -Iinclude -Isrc -Itests -I/usr/include/harfbuzz -I/usr/include/freetype2 src/*.cpp src/text/*.cpp src/text/font_system_linux.cpp tests/*.cpp -lfreetype -lharfbuzz -licuuc -lfontconfig`
+  (add `-DFLUIDO_WITH_TEXT=0` to check the foundation configuration). All
+  31 tests pass with the text stack; the foundation subset passes without it.
+- Next: milestone D (the Dawn renderer over `src/rendering/draw_data.hpp`),
+  then E (context/ui), F (widgets), G (app host + accessibility adapters),
+  H (headless + showcase), I (packaging and parity). The gpu module port
+  needs the Dawn C API surface (instance/adapter/device, storage buffers,
+  texture copies, timestamp queries, readbacks) mapped to the wgpu calls of
+  `reference/crates/rust-glass/src/gpu/mod.rs`.
