@@ -428,8 +428,6 @@ std::optional<Px> Damage::find(const DrawData& data, const Plan& plan, const Px&
     }
     std::swap(inputs, prev_inputs);
     std::swap(tiles, prev);
-    this->looks = std::move(looks);
-    this->moved = std::move(moved);
     if (!valid) {
         valid = true;
         return screen;

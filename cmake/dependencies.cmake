@@ -152,6 +152,11 @@ if(FLUIDO_WITH_GPU)
     set(TINT_BUILD_CMD_TOOLS OFF CACHE INTERNAL "")
     set(TINT_BUILD_IR_BINARY OFF CACHE INTERNAL "")
     set(TINT_BUILD_SPV_READER OFF CACHE INTERNAL "")
+    # Dawn's C++20 module interface cannot be built with GCC: CMake has no
+    # way to discover GCC's module import graph, which fails the generate
+    # step. Fluido consumes the plain headers, so the module interface is
+    # turned off on every platform.
+    set(DAWN_SUPPORTS_CXX_MODULES OFF CACHE INTERNAL "Dawn C++20 module support" FORCE)
     FetchContent_Declare(
         dawn
         GIT_REPOSITORY ${FLUIDO_DAWN_URL}

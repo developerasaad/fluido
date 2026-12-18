@@ -138,5 +138,39 @@ jobs:
                   path: captures
                   retention-days: 30
 
+    # The frame budget: the parent commit and this one are benched on the
+    # same machine and compared with the original 15 percent rule. The
+    # renderer line records that these are software Vulkan measurements.
+    benchmark:
+        name: Frame budget (ubuntu-24.04)
+        runs-on: ubuntu-24.04
+        env:
+            FLUIDO_DEP_CACHE: ${{ github.workspace }}/.dep-cache
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  # The parent commit is benched as the baseline.
+                  fetch-depth: 2
+            - name: Restore dependency builds
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .dep-cache
+                  key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/dependencies.cmake') }}
+            - name: Provision
+              shell: bash
+              run: ./scripts/dependencies.sh --install
+            - name: Bench against the parent commit
+              shell: bash
+              run: |
+                  ./scripts/build.sh --release
+                  ./scripts/benchmark.sh --against "$(git rev-parse HEAD~1)"
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: always()
+              with:
+                  name: frame-budget
+                  path: bench
+                  retention-days: 30
+
     # The pinned rust-glass baseline (build, test, captures) lives in
     # reference.yml; it runs on request and never cancels these jobs.
