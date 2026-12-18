@@ -1,0 +1,665 @@
+FLUIDO - IMPLEMENTATION
+
+Owner: Asaad Khan
+Project: https://github.com/developerasaad/fluido
+Development branch: next
+Target: Native Linux desktop, Wayland, C++23, Dawn Native / Vulkan
+Status: Execution specification; no implementation phase is represented as complete by this document.
+
+1. AUTHORITY AND EXECUTION CONTRACT
+
+This is the operational plan for building the new Fluido library from the architecture and design specifications. Implement the complete system described there, in the order and with the acceptance gates defined below. Do not treat this plan as a suggestion, a list of independently selectable tasks or an instruction to implement everything in a single agent session.
+
+Read all four authoritative documents in full before performing project modifications:
+    ARCHITECTURE.txt    Structure, responsibilities, API, ownership, dependencies and platform contracts.
+    DESIGN.txt          Original visual identity, tokens, materials, motion, behavior, and source study.
+    IMPLEMENTATION.txt  Execution sequence, approved scope, validation, evidence, delivery.
+    RULES.md            C++ engineering, research and repository discipline.
+
+TASKS.txt records progress and evidence. It has no authority to override any of these documents. README.md documents the actual public product and usage, not the development agent's narrative. The old TASKS.md, old implementation mandate, retired showcase, archived port and old CI results are historical evidence, not current instructions.
+
+The project is a framework for building native OS interfaces and native desktop applications, not an operating system or a collection of complete applications. Build the reusable engine and its limited initial control set. The old immediate-mode Fluido port is not the architecture to extend. Its Rust reference, licensed reusable algorithms and tests are valuable study material, not an enforced compatibility or pixel-parity target. This implementation uses original Fluido design recipes, informed by publicly documented native design principles. Build no visually indistinguishable reproduction of proprietary desktop interfaces, ship no proprietary reference assets, and make no claims of access to private platform implementation details.
+
+The owner has explicitly chosen Linux only, no web component even as a developer tool, no alternative UI toolkit, and no second production graphics backend. Resolve a limitation at its actual owner. Do not respond to missing GPU capability, Wayland permission, incorrect text layout or an architectural defect by adding an unrelated framework, redundant state, another renderer, per-control hacks, or a covert substitute. If a required choice is unworkable, present evidence and a specific proposed revision; do not revise the specification independently.
+
+All visible repository content, identifiers, comments, commit subjects, progress messages, research notes and reports are English. Use Asaad Khan for the project's own attribution as directed by RULES.md, without changing upstream authorship or removing licensing obligations. Do not pad the repository with AI-generated commentary, milestones as marketing copy, gratuitous helper classes, speculative abstractions or placeholder modules.
+
+1.1 One authorized phase at a time
+
+The initial execution request authorizes Phase 0 only, unless the owner explicitly selects another phase that has satisfied its predecessors. Every subsequent phase requires an explicit owner instruction to begin that particular phase. Approval to continue after a tool error, rerun CI, repair a phase's defects or restore a workspace is not approval to start another phase.
+
+    READ AUTHORITATIVE FILES AND CURRENT REMOTE STATE
+                          |
+                          v
+                  Identify authorized phase
+                          |
+                          v
+              Check dependencies and entry gate
+                          |
+                          v
+         Research -> implement -> build -> test
+               ^                         |
+               |                         v
+               +----- fix real defects --+
+                                         |
+                        All required gates checked?
+                              /                  \
+                            no                    yes
+                            |                      |
+                   Blocked or failed         Review diff/evidence
+                   preserve checkpoint             |
+                   report exact reason             v
+                   STOP                     Commit, push, verify
+                                                   |
+                                                   v
+                                    Update TASKS and report
+                                                   |
+                                                   v
+                                        STOP. Wait for owner.
+                                                   |
+                                     Explicit approval to start
+                                         the next named phase
+
+Work within a phase may use several durable commits and CI attempts. A phase is a coherent deliverable with real acceptance criteria, not a single write command. Never stop after merely outlining code that the phase requires, and never skip necessary engineering just to reduce response or context size. The phase boundary is the deliberate stopping point. Do not implement the next phase's files, preemptively create its abstractions, begin its experimental features, or push its code while waiting for review of the current phase.
+
+A phase may end as ACCEPTED, BLOCKED or IN_PROGRESS. ACCEPTED means all acceptance criteria applicable to its declared capabilities were actually satisfied, the changes are on the remote next branch, and the evidence is accessible and accurately recorded. The owner still has to authorize the next phase. BLOCKED means a necessary condition cannot be established, including a missing real GPU/compositor test. IN_PROGRESS means incomplete implementation or interrupted work. A passing compile on an incomplete target is not acceptance.
+
+When a phase has an explicitly identified hardware-only gate, a software-only CI result can establish the bounded software contract, but not the hardware contract. Mark the hardware criterion BLOCKED with its reproduction procedure. The owner may authorize a narrowly scoped continuation of independent work while the unresolved criterion remains open. This is an explicit exception, recorded in TASKS.txt with the approved scope. It does not change the earlier phase to ACCEPTED, waive the requirement permanently, or authorize claiming production readiness. Never proceed under an inferred exception. Later phases that require an unproved capability must not assert it works.
+
+At the end of every phase, stop and return a short substantive report:
+- phase name, implemented behavior and important decisions;
+- acceptance criteria with PASS / FAIL / BLOCKED / NOT APPLICABLE (reason required);
+- exact commit SHA used for validation, remote checkpoint SHA if a tracker-only commit follows, and links to actual GitHub Actions runs and artifacts;
+- actual tests and measurements, including environment, backend and limitations;
+- known defects, constraints, pending hardware or human visual/assistive checks;
+- whether research coverage and source provenance are complete for the phase;
+- next proposed phase and its prerequisites, explicitly not started.
+
+If a CI job is cancelled, queued, skipped, timed out, or still running, say so. It is not green. If CI is rerun, record the actual successful attempt and its SHA. If no workflow ran, do not manufacture a run link or status. The final checkpoint commit can contain documentation-only evidence updates relative to a genuinely tested code SHA; verify that distinction by diff, do not claim the checkpoint itself was tested. If code/config changed afterward, rerun affected gates on that new code. A tracker-only commit does not require an endless cycle of updating itself with the next run identifier.
+
+1.2 Stop conditions in every phase
+
+- An authoritative document is missing, conflicting, or was changed without explanation.
+- A required capability, dependency, protocol contract, safety condition or redistribution right cannot be established.
+- A test fails for a reason that remains unresolved, including unexplained image differences or hidden errors in a nominally passing process.
+- The agent cannot push a durable checkpoint, cannot access required CI evidence, or a sandbox/tool failure prevents further verification.
+- Continuing would require changing public architecture, visual requirements, dependency choices, branch policy or scope beyond authorization.
+
+Resolve ordinary implementation defects within the authorized phase. A decision that changes a contract needs owner approval. Record the issue, the observed evidence, the responsible subsystem, an actionable repair proposal, and the exact remaining gate. Do not use stop conditions as an excuse to produce a plan instead of feasible implementation. Do not loop forever on runner infrastructure problems; distinguish a bounded tool retry from an implementation fix. Preserve the last valid checkpoint before ending.
+
+2. PROJECT PREPARATION, SOURCE CONTROL AND RECOVERY
+
+2.1 Immutable reference and new development branch
+
+Repository:
+    https://github.com/developerasaad/fluido.git
+
+Previously audited Fluido revision:
+    7f943ad201422d5dbe260bfeb7bc05cf88c55979
+
+Original Rust repository:
+    https://github.com/MasterKPG/rust-glass.git
+
+Pinned reference revision:
+    92ca11a5902f4804cac4dda4d287b0f44c18914d
+
+These are established audit references, not an instruction to reset a remote branch to an older commit. Inspect the current default branch, existing next branch, remote heads, latest durable work, and relevant ongoing workflows. Use the actual current authorized main tip as the branch base if next does not exist, record its full SHA, and compare it with the audited checkpoint. The original main must remain unchanged by this development. Do not force-push, reset remote history, delete existing branches, recreate the repository, make main the new build target, merge next into main, change default branch, claim branch protection was configured, or publish a release without owner authorization. Preserve complete Git history. If next already exists, resume it; do not overwrite it with a fresh branch. If it contains unexpected work or divergent instructions, inspect the changes and obtain clarification rather than discarding them.
+
+Clone the current Fluido repository into the project root, or use the existing checkout after proving its origin and state. The separate reference checkout is read-only for development: use an isolated reference directory, normally /reference/rust-glass (a project-root reference/ alias is acceptable if the sandbox has no writable /reference). Checkout the exact reference commit, verify it, and record the location and revision in the research source registry. Keep it outside compiled production sources, ignore it if located under the project, and never commit a nested Git repository or huge source archive. Old Fluido is available through its preserved main history; use git show, a detached read-only worktree or separate clone as necessary. Do not duplicate old main as a vendor tree on next. In a fresh session retain or recreate these reference checkouts and verify their pins before copying or adapting anything.
+
+Authentication: use GitHub CLI or the supported GitHub integration for authorized access. If the owner supplies a temporary GitHub token, use a secret environment variable or secure credential mechanism only. Never print it, insert it into committed URLs, scripts or logs, copy it into research, tarballs or Actions artifacts, or send it to another service. Verify actual push permission and repository identity without revealing credentials. No unauthorised branch operations. Inspect status before staging; stage specific changes, never accidentally include private reference assets, local credentials or generated dependency sources. Respect any existing concurrent work: no destructive reset or clean of unknown user changes.
+
+2.2 Repository documents
+
+Commit the following authoritative files at the repository root on next before the substantive implementation begins:
+    ARCHITECTURE.txt
+    DESIGN.txt
+    IMPLEMENTATION.txt
+    RULES.md
+
+Preserve their provided content exactly at intake. Compare file hashes or actual bytes with the supplied copies. Record their revision (Git SHA and individual digest at initial commit) in TASKS.txt. Do not create abbreviated replacements, a second hidden mandate, or agent-written substitute specs if an input is missing. Ask the owner for the original. If RULES.md has not been delivered yet, intake is incomplete; do not start coding until the owner supplies it.
+
+Create one new TASKS.txt (plain UTF-8 text). It is the concise current state of this implementation. The old TASKS.md is history and must not be repurposed. Keep the four specs and the tracker visible in GitHub at all times. The research directory defined in section 3 is also version-controlled on next. These are working project records, not ephemeral chat attachments.
+
+Every phase updates TASKS.txt as work becomes durable. Record statuses for Phase 0 through Phase 8 using the following compact layout; do not create dozens of micro-tasks or paste CI logs.
+
+    FLUIDO - TASKS
+    Branch/base: next / <initial main SHA>
+    Specifications: <commit and hashes>
+    Reference: <rust-glass pin and old Fluido audit pin>
+    Current authorization: Phase N, <scope or explicit exception>
+    Phase 0: <status> - <one-line result or blocker>
+    ...
+    Phase 8: <status> - <one-line result or blocker>
+    Current checkpoint:
+        code SHA and remote SHA (if different)
+        completed work and remaining gate
+        validation run IDs/links, environment, result
+        research source IDs/coverage and outstanding question
+        hardware-only gates and reproduction commands
+        approved specification amendments or exceptions
+    Next requested action: <one next action, owner approval where required>
+
+Keep established phase results and current blockers easy to find, not a growing diary of every command. Use Git history for prior detailed changes, Actions for logs/artifacts, and research files for reusable evidence. If a significant gate is only partially satisfied, record why in a few precise lines. Treat a stale TASKS entry as a pointer to verify against Git and actual CI, not a substitute for them. Review the four specs at each restart; never rely on agent memory or a prior session summary alone.
+
+The owner can approve a specification amendment after evidence warrants it. Commit the minimal relevant changes in the affected authoritative file(s), with rationale and source IDs, as an explicit amendment before implementation of the revised contract. No unapproved edits to architecture or design simply to make tests pass. Routine new research notes in research/ do not modify the design specification. Actual original design default tuning follows DESIGN.txt section 13.5 and requires owner review if it changes the specified baseline; keep old and proposed values and measurements accessible.
+
+2.3 Workspace and CI-oriented development
+
+The execution sandbox may be configured for a Next.js task. It is merely a shell, source-editing environment and Git client for this project. Detect existing files, scripts, credentials and external synchronization conventions before changing anything. Do not generate a Next.js project, use npm/bun as a build system, substitute a web preview, or start a server. Do not remove unrelated sandbox files outside the Fluido checkout. Use the root of the actual project for the native CMake build and scripts. Local lightweight source inspection, formatting, syntax inspection against real headers if installed, script validation and minimal diagnostic checks are useful; the expensive native dependency build, library compile, GPU tests, package verification and benchmark runs must run through GitHub Actions in accordance with the owner's resource constraints. A local syntax check is never promoted to a build result.
+
+Inspect the environment for the existing Z synchronization and repo.tar refresh procedure. The owner wants this preserved, not replaced by a newly invented sync mechanism. Determine the actual script name, hook, output path, current archive format and how it includes/restores Git state. If found:
+- adjust only repo-specific assumptions that prevent the current refresh from including the correct next checkout and newly tracked documents/research;
+- keep the same archive format, atomic publication pattern, trigger and existing consumer contract;
+- verify the refresh after a durable checkpoint, including expected project paths, branch/commit metadata where the existing format stores it, and successful restore/readability by the existing mechanism;
+- keep credentials, protected reference resources, giant dependency caches and build outputs out of the archive and committed tree as appropriate to the actual existing procedure;
+- report any defect that cannot be fixed without changing the external contract.
+
+Do not invent a custom repo.tar generator, external service, archive location or host hook if one is not present. Do not modify unrelated Z platform scripts; make the minimum compatible change only where verified necessary. GitHub remains the primary durable source of truth regardless of archive availability. If the existing sync mechanism is absent or inaccessible, record precisely that, not a claim of successful refresh.
+
+2.4 Checkpoint and fresh-session recovery
+
+Commit cohesive, buildable units when possible. A work-in-progress checkpoint is permitted if genuinely incomplete, clearly labeled in TASKS and not represented as accepted. Push immediately after meaningful completed units, before long CI or context-heavy work, and at the phase gate. Avoid pushing while an expensive dependency job is doing useful work if the configured workflow would cancel it; choose purposeful checkpoint cadence and explicit CI run handling. Never let this become an excuse to keep an entire phase uncommitted. Verify git status, git rev-parse HEAD and the remote ref after pushing. Keep a clean worktree at completion; do not remove user changes without authorization.
+
+On a new GLM session or after an internal error:
+    1. Identify the repository and remote next ref; fetch actual current state.
+    2. Inspect worktree changes and recent commits. Restore a vanished sandbox from the remote.
+    3. Read the authoritative files, TASKS.txt and the current research notes.
+    4. Confirm the last authorized phase and exact accepted or incomplete gates.
+    5. Recreate pinned references outside production source if absent.
+    6. Recover/preserve uncommitted work if it is still present. Inspect it before repeating it.
+    7. Look up the actual current CI results for the last tested code SHA.
+    8. If previously uncommitted changes were lost, reconstruct only the incomplete work in the authorized phase from the spec and reference, then validate again.
+    9. Continue the exact unfinished phase or, if accepted, stop until the owner authorizes the next phase. Do not restart all completed phases, rebuild the old port or infer authorization from prior progress.
+
+No AI session summary, sandbox-local file or claim in a chat overrides durable source and evidence. If a user requests continuation after a phase has already completed, report that and ask which next phase is approved unless their request already names it.
+
+3. RESEARCH AND GIT-TRACKED STUDY MATERIALS
+
+Research is a concrete engineering deliverable, not a preamble that disappears when an agent session ends. It must precede decisions that depend on it. Complete Golden Gate research during Phase 0; follow up at the relevant material, animation, interaction, platform and accessibility phases using actual newly discovered sources and pinned dependency documentation.
+
+3.1 Study archive organization
+
+Create the following compact source-controlled study directory on next. This is supporting evidence, not another architecture hierarchy or public user manual.
+    research/
+        sources.txt          Canonical source inventory: IDs, URLs, versions, retrieval dates, license and status.
+        design.txt           Original notes on Golden Gate, Tahoe comparison, static kit, public layout/material/accessibility behavior.
+        rendering.txt        Native Dawn/WGSL/Vulkan, optics and composition, reference algorithms, empirical probe findings.
+        motion.txt           Public spring and motion APIs, mathematical derivations, reference algorithm observations.
+        linux.txt            Wayland, text and font libraries, preferences, AT-SPI, host/embedding behavior.
+        materials/          Only if a specific redistributable primary research file is needed and its rights are verified.
+
+Do not create empty note files for future topics; create each once it contains real study. No additional nested documentation tree or research README unless a real source asset's licensing requires its own manifest. Keep original prose notes compact and structured by subject, not full copied web pages. Source records are shared: use the same source ID from multiple notes rather than duplicating URL lists. The index in DESIGN.txt is authoritative starting guidance; research/sources.txt expands it with actual retrieval and review status. This section implements and extends DESIGN.txt section 2.3's evidence inventory storage requirement: record substantial new study in these Git-tracked files, not in TASKS or by repeatedly rewriting DESIGN.txt.
+
+For each source, record:
+    ID (stable, descriptive e.g. APPLE-WWDC26-289, DAWN-PIN-TEXTURE, WAYLAND-XDG)
+    Title, publisher or upstream repository
+    Exact public URL and any version/commit/SDK identifier
+    Date accessed, relevant page section, symbol, transcript time, or line range
+    Status: READ / PARTIAL / UNAVAILABLE / SUPERSEDED
+    Relevant source license or confirmed redistribution status, if applicable
+    Local saved path and content digest, only for an actually saved authorized source artifact
+    Notes/claim IDs that refer to that source
+
+Use plain English, original concise paraphrases, and explicit evidence classification. Example claim (format only, not a fabricated research result):
+    ID: DESIGN-...
+    Classification: DOCUMENTED | OBSERVED | FLUIDO DECISION | OPEN
+    Source(s): <IDs and relevant sections>
+    Platform/revision: <actual verified scope>
+    Finding: <precise fact or observed behavior>
+    Implication: <specific subsystem, constraint or independently chosen behavior>
+    Unknown/limit: <what the evidence cannot establish>
+    Verification: <relevant test, probe, or later review>
+
+Distinguish code-source facts from documentation and experimentation. A compile result verifies struct/symbol compatibility, not actual runtime availability. A captured screenshot establishes static appearance, not private shader parameters. A source describing one platform, one API variant, or one SDK does not establish a different platform's behavior. Avoid speculation written as fact. When sources disagree, retain both locations, dates and applicability; do not erase inconvenient evidence.
+
+3.2 Required design coverage
+
+GLM must itself perform real web research of the publicly accessible Apple documentation relevant to Liquid Glass and macOS 27 Golden Gate, starting with every applicable official link in DESIGN.txt sections 2 and 15. Do not rely on internal model knowledge or planning summaries as the evidence of research. Use actual full documentation, transcripts, SDK descriptions where publicly available, official release notes, resource pages and related links. Follow related AppKit and SwiftUI documentation until all relevant subject areas below have been covered. Prefer Golden Gate/macOS 27 evidence to Tahoe/macOS 26 for current Mac differences; use the older release only as historical context. Do not conflate iOS and macOS behavior. Confirm version and platform, and separate changed behavior from historical inheritance.
+
+Coverage checklist for the research gate:
+- macOS 27 Mac-specific design update, macOS 27 release notes, WWDC26 official presentations and related AppKit content; document what changed since 26 and what is only platform-wide guidance;
+- Liquid Glass technology, adoption, public glass effects and variants, tint, adaptive appearance, interaction, geometry, grouping, identity/morph transitions, functional/content hierarchy, backdrop scopes, effect containers, scroll-edge behavior and material accessibility;
+- public AppKit concepts for glass, visual-effect views and window context; SwiftUI for documented cross-framework concepts, not as the implementation language;
+- Human Interface Guidelines relevant to the initial controls and reusable surfaces: layout, metrics principles, typography, color, materials, motion, focus, window and popup context, bars/sidebars as future consumer context, controls, scrolling, keyboard/pointer behavior and accessibility;
+- public core animation/model-presentation and spring APIs, velocity continuity, interactive motion, interruption and reduced motion; compare to the actual pinned rust-glass/old Fluido spring code and tests, including math assumptions;
+- supplied static Golden Gate resource, its exact revision, material and relevant component states, semantic structure and limitations; verify Tahoe separately when useful for historical comparisons;
+- contrast, increased contrast, reduced transparency, reduced motion, show-borders or equivalent visible focus/boundary principles, active/inactive states and adaptation; do not claim that an unrelated Linux environment has matching settings.
+
+Read the supplied Apple macOS 27 UI Kit.zip or owner-authorized Figma source for static research if available. Do not presume both have identical version or contents; DESIGN.txt records the earlier observed revision difference. Record paths/page IDs or node IDs, names, revision and a digest of the actual inspected archive where available, without storing its assets in the production repository. If the supplied kit or an official page is unavailable, try legitimate alternate official resources, record precisely what could not be accessed and ask for the missing study material where it is required. No invented document URLs, references, quotes, shader constants, exact proprietary measurements or screenshots. Do not claim exhaustive knowledge of documentation you cannot access. An unresolved private implementation detail is not a reason to invent it; use the independent Fluido decision specified in DESIGN.txt and test that decision. A failure to obtain accessible required evidence is a gate issue.
+
+The study's goal is to understand the complete relevant public design system and documented behavior, not reverse engineer private Apple software or copy the product's exact appearance. The architecture and design documents define the original design; actual implementation must comply with those choices. Explicitly identify the material renderer parameters, shader equations, private algorithms, per-control timings and undisclosed numeric tokens that public sources do not establish. A complete study can contain legitimate OPEN items for those undocumented values, because Fluido has independent decisions. OPEN questions that block native capability, security or a required design contract must instead be resolved or reported as blockers.
+
+3.3 Required native and upstream study
+
+In addition to Apple design research, examine actual source at the selected Dawn revision, generated webgpu.h and extension definitions, relevant tests and official native backend documentation. Research WGSL validation, Vulkan capabilities and synchronization, texture formats, render attachment and alpha semantics, external memory import, fencing and error/loss paths. Read relevant actual Wayland protocol XML and compositor/driver implementation contracts, not guessed function names. Read the supported library APIs for FreeType, HarfBuzz, ICU, Fontconfig, xkbcommon and GIO/GDBus/AT-SPI before implementing each relevant seam. Record implementation-relevant ABI and version constraints. Upstream HEAD is not the chosen pinned dependency. Do not silently mix revision-specific examples.
+
+From rust-glass and old Fluido, read the actual selected source and tests:
+- spring analysis and motion solver, layout and input state limitations, prior paint and render-pass logic, shader families, blur and backdrop captures, damage and batching;
+- text shaping/rasterization, editing and Unicode handling;
+- host frame scheduling and failure behavior, dependency configuration, license and package build issues;
+- prior AT-SPI mismatch and registration deficiency as defects to avoid, not patterns to copy.
+
+Record what is reusable, what needs adaptation, what is rejected and why. A translated algorithm must preserve required third-party notices and pass current contract tests. The old renderer and five shaders are not entitled to remain byte-identical when new material or alpha contracts require a different implementation. Commit reuse provenance together with actual code, not as false claims of original authorship.
+
+3.4 Saving collected materials in Git
+
+The owner requires the research to survive fresh sessions. Commit the source index, original study notes, mathematically derived notes, independently produced probe results in concise text, summaries of actual empirical captures, and applicable source/license records to Git at each research checkpoint. Source URLs, revision, observation and reasoning must be sufficient for another engineer to reproduce the study without trusting GLM's memory.
+
+For an actual upstream whitepaper, open-source sample, protocol specification or other externally authored study artifact, first verify that its license explicitly allows redistribution in this context, including any required attribution or unchanged notice. Prefer linking and pinning instead of duplicating a large upstream repo or document set. When a small redistribution-permitted file is genuinely necessary to retain, place only that file in research/materials/ with the source ID, original filename, version, digest and required license/notice record. Never put study files on the native include path, in the install/package, or in runtime asset discovery. Copies of actual code incorporated into Fluido belong in the semantic production owner with their original notices. Protocol XML legitimately required to generate bindings belongs in the relevant dependency/build input with its license, not in the study cache.
+
+Do not commit full scraped Apple documentation, transcripts, WWDC videos, copyrighted proprietary fonts, SF Symbols, design ZIPs, Figma exports, Apple screenshots/artwork, SDK dumps, proprietary code, or any material whose redistribution permission is unclear. Public access or possession of a file does not grant redistribution permission. For these sources save the canonical URL, revision, original concise paraphrase, page/section/time reference and independent observations. Any permitted local cache for reading stays outside Git. An inaccessible/private source stays a link or explicitly recorded limitation, never a copied private material. Respect access restrictions and do not bypass paywalls or authentication requirements. Do not commit tokens, cookies, local absolute secret paths or personally identifying data captured by tools. Do not copy raw research captures of another proprietary interface as test goldens. Use original Fluido output for visual regression.
+
+Keep large native CI captures, benchmark data, compiler logs, test artifacts and dependency builds as Actions artifacts (or approved external retention), linked by run and SHA. Commit concise reproducible measurements and reviewed baseline metadata in notes or TASKS; do not fill Git history with every generated image. Small licensed original deterministic fixture files required by tests are source assets in tests/fixtures/, not study material or build output. Track necessary source files with Git, no unapproved Git LFS dependency. Research findings must be committed before proceeding from the phase where they are used; update remotely visible evidence even after a blocked run. A later phase must read the earlier relevant notes and independently verify any unresolved or changed assumptions against the actual source.
+
+4. BUILD, DEPENDENCIES AND VALIDATION PIPELINE
+
+4.1 Build decisions and baseline
+
+Use the exact technology stack and public/private boundaries from ARCHITECTURE.txt. Establish a reproducible x86_64 Linux build against Debian 13/trixie as the initial ABI/support baseline. CI runner host may be another supported Linux distribution if compilation and packaging occur in the declared Debian environment. Pin the tested C++23 compiler/toolchain, CMake, Ninja, Linux dependencies and Dawn source/artifact revisions; validate std::expected and actual C++23 features using real compiler support, not an assumed standard flag. Declare supported compiler and runtime ABI in the final package documentation. ARM64 is valuable later, not part of initial mandatory matrix. Do not keep Windows/macOS build targets or architecture-specific work for the old port.
+
+Validate whether the old pin 94b908eb8ace645d6589704360824206c007b98c satisfies the new GPU interfaces. The chosen Dawn revision is decided by demonstrated API and driver capability, not by popularity or newest release alone. Prefer a reputable, verifiable prebuilt only if headers, C API/library revision, architecture, compiler/runtime, PIC/link form, Vulkan functionality, dependency and licensing closure match. Verify checksums/source provenance and actual required entry points and runtime features. Do not interchange headers and binary versions, download random unaudited binaries, or rely on an unverified prebuilt existing. Otherwise configure pinned source once per appropriate cache key. Reuse the proven dependency fetcher's public dependencies; do not recurse into private Google submodules. Validate actual installed CMake target names from the chosen revision (the old port needed dawn::webgpu_dawn); do not hard-code a moving upstream guess. FETCHCONTENT_BASE_DIR and other configuration parameters must reach CMake as actual configuration values, not ignored environment assumptions. Verify cache reuse via an actual second job/cache hit and correct unchanged pin. Cache no secrets. No runtime downloads.
+
+Use one controlled dependency resolution source, cmake/dependencies.cmake, for pin and feature definitions. Use compatible Debian system packages for the substrate libraries specified in architecture where appropriate, or pinned source when needed; no duplicate ABI variants in the same process. Check resolved versions and pkg-config/CMake results and preserve license records. For Wayland scanner-generated client bindings use verified protocol XML revisions and private generated sources. Use only capabilities actually supported by the target protocol versions. Additional tessellation/decoder dependency requires a proven specific need, license and owner review if it changes the chosen stack. Avoid unnecessary third-party frameworks, network loaders or optional backends. Test packaging on the real closure, not a special dependency-free target.
+
+Organize CMake private domains with explicit source lists and the declared include/dependency graph, one shared libfluido.so and installed fluido::fluido target with visibility/exported ABI. The optional fluido::dawn_embedding target is a narrowly opted-in interface for native consumers, not another general graphics abstraction. No production header leaks a private GPU dependency outside that interface. There is one renderer. During phases, compile the real implemented source subset only: no fake symbols, dead demo-only implementations, uncompiled library .cpp files or untested public declarations. New source must be in the actual CMake build and linked by actual consumers. Intermediate phase artifacts may compile a subset before remaining code exists; they must not be advertised as the complete package.
+
+4.2 Script interface and CI ownership
+
+The root CMake project defines native build targets; shell scripts orchestrate all actual setup, configure/build/test/capture/benchmark/package actions. GitHub Actions provisions runners, checks out source, selects parameters, restores/saves caches, calls scripts and uploads artifacts/status. Do not hide project build instructions in inline YAML or duplicate the build algorithm inside workflows. Keep shell scripts directly runnable with the same arguments in a compatible Linux environment.
+
+Required scripts and their intent:
+    scripts/dependencies.sh     Resolve/install/verify the declared dependency stack and toolchain.
+    scripts/build.sh            Configure a named build preset and build actual targets.
+    scripts/test.sh             Execute the phase's real tests, static dependency/header checks and environment-specific gates.
+    scripts/capture.sh          Execute the built headless/native fixture capture on explicit inputs.
+    scripts/benchmark.sh        Execute the built native/headless benchmark and record measurement context.
+    scripts/package.sh          Stage, package and verify the real installed consumer/library closure.
+    scripts/check_dependencies.py
+                               Small static include/domain validation, called by test.sh.
+
+Define a consistent script CLI before its first use. Prefer explicit --preset, --build-dir, --output-dir, and --suite/--fixture selectors where relevant; document actual supported invocations in script --help and the README once functional. For example, "scripts/build.sh --preset ci-release" should mean one specific checked preset if implemented. Names given here are planned interfaces, not assertions that scripts already accept those options. Keep configuration authoritative in CMakePresets.json and the pin source, and pass values explicitly. Scripts exit nonzero on required failures and return meaningful diagnostics. No || true or blanket error swallowing for real validation, no silently skipped test binary, no missing binary treated as success. Validate arguments, paths, file permissions and cleanup; use a deterministic artifact staging path; do not delete arbitrary unknown directories. Keep artifact outputs outside tracked source and check actual contents. If a test may legitimately be unsupported, have a named capability outcome recorded in the report and make required vs optional applicability explicit. Do not convert required gates into "allow failure" CI.
+
+CI profiles: optimized release with validation where supported for runtime/render tests, and Debug or RelWithDebInfo with sanitizers/diagnostics for relevant CPU lifecycle and text tests where dependencies support them. Do not multiply dependency builds across unnecessary configurations. Use the same dependency pin/ABI for supported configurations, separate cache entries when incompatible. Caches keyed on architecture, distro ABI, compiler/toolchain version, CMake version, source/dependency pin/digest, build configuration and feature/flags; verify linkage and never use stale CMake cache across an incompatible key. Limit build parallelism and job timeouts to runner capacity, avoid OOM due to excessive Ninja jobs, log real commands and actions but not secrets. If dependency build is expensive, establish and reuse a dedicated dependency artifact/cache. Validate cache correctness; do not disable required jobs merely to achieve a green badge.
+
+Use .github/workflows/build.yml as the development CI orchestration; trigger for next pushes and manual dispatch. Build jobs must not cancel meaningful dependent gates unexpectedly. Cancel obsolete runs only when doing so genuinely saves computation and does not eliminate the evidence for the current checkpoint. At required phase boundaries use a deliberate manual dispatch/selected run on the exact code SHA as necessary; include all applicable jobs. Do not use unreliable path-based gating to skip changed dependency/build configuration. The old reference.yml parity workflow and Windows-specific scripts/legacy CI are not targets of the new project; retire them from next when replacing the build, without changing historical main. release.yml is for controlled packaging/release on explicit approval; do not publish packages, tags, deployments or release artifacts publicly as a side effect of ordinary phase work. Development CI may produce private or repository-scoped build artifacts for review.
+
+4.3 Validation layers and artifacts
+
+Layer A: source structure, complete target compilation, direct includes and headers in isolation, CMake dependency edge and cycle checks, symbols/linkage. Check the concrete source list and make sure new implementation is reachable by the library. No empty "all tests" target.
+Layer B: focused deterministic unit tests at semantic boundaries (geometry, math, text, state machine, ownership, damage) and real integrated runtime/interaction tests.
+Layer C: native GPU execution with Dawn selecting Vulkan, actual texture readback in the headless harness, shader validation and correctness comparisons. Software Vulkan (for example lavapipe when installed and explicitly selected) is valid for deterministic correctness, not evidence of physical GPU performance.
+Layer D: independent native Wayland compositor/client protocol exercises, actual presentation and clipboard/IME roles where supported, AT-SPI provider independent D-Bus queries/events. A fake server or unit simulation may supplement negative-path tests but cannot establish a real host integration.
+Layer E: actual Linux hardware, appropriate compositor/driver, external GPU producer/consumer capability, human visual review and assistive-technology tests. Use explicit reproducible instructions and retain honest limitations if hardware unavailable.
+Layer F: true installed package consumer against a clean prefix/container, not build-tree include paths or a foundation-only artifact.
+
+Prefer a focused test framework compatible with the project and existing useful tests, without bringing in a second engine. Each test must verify a meaningful invariant, not simply launch a process, count tests or match log phrases. Exercise required negative paths and assertions. Use CTest or an equivalent integrated runner that reports actual failures and timeouts; test.sh checks expected suites are present for the current phase. No meaningless smoke-test matrix, one-off compiler invocation unrelated to CMake or bloated generated coverage harness. Do not ignore needed tests to keep the count small.
+
+Every acceptance run records the tested commit SHA, runner, compiler/CMake versions, resolved dependency revisions, GPU adapter/backend, actual enabled features/limits, test suites and outcomes, command/preset, graphics fixture parameters and output identifiers where relevant. CI captures need real produced image bytes and actual readback; never create an image from an expected output and call it actual. Software GPU runs have explicit device labels. Record missing timestamp support as unavailable, no guessed timestamp period. Capture evaluation should be both programmatic where applicable and visual when required. If the agent cannot see the native capture or a human must judge it, provide the exact artifact and identify the review as pending. Do not replace the visual check with a stylistic description of code.
+
+The same native runtime and renderer must serve application, headless and embedded contexts. Headless has explicit deterministic time, input events and readback, not a replacement renderer. Standalone feasibility probes in Phase 0 are temporary, focused programs that test prerequisite APIs; retain only useful reproducible checks as test fixtures, do not extend them into a parallel backend. All production integration proofs in later phases exercise the installed/actual library. Capture and performance evidence lives in CI artifacts with stable run links, not in fake screenshot baselines or agent-written text alone.
+
+5. PHASE GRAPH
+
+Only the currently approved phase may advance. Arrows indicate required prior system capabilities, not an instruction to execute automatically.
+
+    Phase 0  Setup, research, dependency and native feasibility
+        |
+        v
+    Phase 1  Foundation, module boundaries and build contracts
+        |
+        v
+    Phase 2  Graphics engine, scene, target and GPU composition
+        |
+        v
+    Phase 3  Material optics, appearance and motion
+        |
+        v
+    Phase 4  Text, retained UI, layout, input and runtime/headless
+        |
+        v
+    Phase 5  Editing, semantic accessibility and host service contracts
+        |
+        v
+    Phase 6  Native Wayland application + trusted compositor integration
+        |
+        v
+    Phase 7  Required controls, coherent native playground and visual checks
+        |
+        v
+    Phase 8  End-to-end reliability, performance, installation and delivery
+
+An upstream phase owns a contract and proves it at the earliest reasonable level. Later phases integrate that same contract without duplicating it. Graphics non-text execution is built in Phase 2; text-specific GPU atlas and real shaping integration are added when text exists in Phase 4, through the graphics/text seam. Native Wayland and DMA-BUF capability probes in Phase 0 are deliberately narrow; production host and embedding are implemented in Phase 6. Accessibility provider transport and true assistive interoperability are integrated in Phase 6; semantic model/editing are built in Phase 5. Final integrated check is in Phase 8. Do not insert dummy APIs, false feature flags, or scaffolding that only returns Unsupported for a required capability to satisfy the earlier phase. Optional unsupported capabilities have honest results; mandatory implementation is complete at its owning phase or remains blocked. Do not build every listed source file at Phase 1; introduce files as their actual responsibility exists.
+
+6. PHASE 0 - INTAKE, RESEARCH AND NATIVE FEASIBILITY
+
+Purpose: establish a defensible basis for the framework before replacing the previous implementation or investing in large quantities of code. There is no benefit in implementing several thousand lines atop a GPU/host contract that cannot meet the required usage. At the same time do not turn this into indefinite exploratory architecture work. The tests below are finite, targeted validation against the selected stack.
+
+Entry: owner authorizes Phase 0; authoritative files supplied; GitHub access and reference access available or explicitly blocked.
+
+6.1 Intake and old-code assessment
+
+Follow section 2. Preserve main and create/resume next. Commit the specs, concise TASKS and initial source index. Inspect the current repo state. Read actual root CMake/presets, cmake dependency/package config, all existing scripts, workflows, licenses, headers and relevant implementation modules; compare current main to the recorded audit. Identify real historical defects and useful reusable code. There is no need to fix retired immediate-mode features on main. Plan the replacement on next rather than introduce a legacy compatibility layer. Existing contributions and upstream history remain intact.
+
+Known audit observations to verify rather than blindly assume unchanged at current main: immediate-mode Context/UI layout corrective passes and previous-hit records, old host's opaque surface configuration, RGB10A2 scene alpha, old AT-SPI GetState signature and registration problem, incomplete full-stack package checks. Old Build/Release status is historical only. Establish which old pieces can be removed on next safely (old widgets/SDL host/showcase tests/parity workflow; candidate algorithms inspected with actual licenses). Identify actual sandbox sync mechanism. Do not copy the old port wholesale. Keep a compact old-source provenance record in research notes, not another full plan.
+
+6.2 Research gate
+
+Execute section 3.2 Golden Gate research and version/license audit, plus sufficient native prerequisites research. Commit useful notes and registry as real work progresses. Collect all relevant publicly accessible documentation in the sense of actual source coverage, with links and original findings. Check each coverage area, identify inaccessible documents and private/unknown values explicitly, and confirm that original DESIGN.txt makes independent decisions for unknowns. Report evidence-backed conflicts with established specs; obtain owner resolution if one changes the implementation. No asset import. Native research must address actual selected Dawn C API, Vulkan backend, Wayland opaque/alpha/fractional scale, independent compositor texture source and lease mechanisms, license and dependency availability. Study actual old/ref algorithm implementations. Save results and coverage, not unbounded search logs.
+
+6.3 Dependency proof
+
+Install/resolve the target toolchain and stack using initial shell script/CMake configuration in CI. Use actual pinned Dawn build or validated prebuilt; compile/link a tiny C++23 native program that initializes Vulkan backend through Dawn C API, queries adapter/features/limits, creates a device/queue and an RGBA16Float texture with needed usages, compiles WGSL, submits an actual render, copies/readbacks verified pixels. Include explicit failure and clean teardown, no null fake. Verify that the texture format's actual render/filter/usage support meets architecture or record required constraint. Test sample/read and premultiplied alpha in linear space. Probe timestamp availability and the native revision's documented units without inventing GPU timings. Verify actual FT/HB/ICU/Fontconfig/GIO/Wayland/xkbcommon compile/link versions and generated protocol inputs; this is proof of dependency resolution, not completion of text/host. Prove at least one cache reuse or correctly isolated cache artifact on an independent CI run. Record exact build inputs and runner/adapter. Keep probe code tiny and useful, not an alternative production engine.
+
+6.4 Native capability proof
+
+A. Wayland presentation. Use a real headless compositor with CI-supported Vulkan/Wayland presentation path (select an actually available compositor and configure it reproducibly). Validate xdg_surface/xdg_toplevel configure/ack and initial buffer, resize, frame pacing and presentation; prove a known opaque image and a premultiplied translucent image are actually accepted and composited as intended where the test environment permits observing the result. Use a controlled test compositor/fixture and known backdrop, not third-party screen capture. Record format, alpha mode, buffer handling and observed output. Validate the selected presentation path supports the required transparency and fractional metrics scheme, or determine exactly why not and seek approval for a compatible supported route. Do not equate an offscreen image with presented transparency. Headless example rendering without a display is separately proven.
+
+B. Same-device trusted embedding. Use a controlled Dawn host owning the device, queue and textures. Verify the chosen revision can retain/adopt references and sample granted input while rendering into a separate compatible target. Exercise the intended color/alpha ordering with distinguishable input and target regions and verify the bytes after GPU completion. Test incompatible device/extent/format and destination/backdrop alias rejection where feasible. This proves the same-device path, not non-Dawn Vulkan compositor interoperability.
+
+C. Independent producer/consumer interop. Investigate and execute the real native shared texture/DMA-BUF import and synchronization path where supported by the runner: independent Vulkan producer writes a distinguishable source with format/modifier/planes and exports a legitimate shared buffer plus supported fence; Dawn imports with actual features and begin/end access semantics; renderer-side probe consumes/writes the granted nonaliasing output with proper synchronization; independent consumer waits on release and verifies pixels/region. Check device identity, duplicate/owned FD contract, fence type, flags and supported import/render usages; reject mismatches and close each fd exactly once. If software Vulkan or the runner lacks external memory/fence support, record the actual missing features/limits and a reproducible hardware-only command/fixture for owner testing. Do not substitute a CPU copy, screenshots, same-device texture or fake fence to claim success. Determine same-device support independently. External native compositor integration is a real hard requirement before that support is advertised and before full production readiness. No assumption that any arbitrary Vulkan compositor or engine supports the same external-memory extension.
+
+D. Host capability boundaries. Record initial xdg-shell and optional layer-shell protocol availability in the chosen compositor, fractional scale/viewporter and text-input versions, and ability to expose actual AT-SPI bus in an isolated desktop session. Layer-shell and text-input may not be advertised by a particular compositor; no fake globals. Separate optional capability discovery from required production validation on a compositor supporting them at Phase 6. Research correct registry handshake and interfaces for AT-SPI, so the CPU model is not later shaped around an impossible adapter contract.
+
+If actual CI is unable to provide physical GPU interop proof, do not represent Phase 0 as fully accepted; report the specific blocked criterion and ask the owner to run the minimal native probe on capable hardware or explicitly approve proceeding with independent work while preserving the block. Use the owner's limited hardware window efficiently: provide one bounded command/script, required dependencies and artifact/result format; do not impose a giant local build. A trusted reproducible CI-built probe artifact may be run locally on a matching ABI and hardware if the owner agrees. Do not silently switch to software-only product or change backend. If the dependency path or required Dawn C API itself fails, repair within chosen stack if possible, otherwise stop for explicit decision.
+
+6.5 Phase 0 acceptance
+
+- Main unchanged, next checked out and pushed, full history intact; all authoritative specs and tracker accurately committed; reference pins verified.
+- Actual public documentation research coverage for all section 3.2 topics, registry and original study notes committed; unknowns and any inaccessible required material honestly recorded. Required conflicts resolved or blocked. No prohibited assets in Git.
+- CI-tested C++23 native toolchain, dependency resolution, coherent pins, Vulkan device and meaningful pixel readback, required color/alpha formats or approved explicit change. Pinned dependency cache/reuse proven.
+- Real test compositor/presentation result, true isolated alpha contract and headless execution established within tested capabilities; native limitations recorded.
+- Same-device embedding capability established; external native shared-memory and synchronization capabilities proven with independent producer/consumer, or explicit hardware gate BLOCKED with reproducible test. No substitute result labeled proof.
+- Research records, CI links, exact source/graph commitments, sync mechanism status and outstanding gates in TASKS. No production framework or large placeholder tree built in this phase.
+
+Stop after the checkpoint and report, including the exact Phase 1 entry condition. Do not begin the rewrite without approval.
+
+7. PHASE 1 - FOUNDATION AND ENFORCED MODULE BOUNDARIES
+
+Purpose: create the new native library foundation with a dependency graph that can actually prevent architectural erosion. Implement true prerequisites first, not an empty tree of folders used as evidence of architecture completion.
+
+Entry: explicit owner approval after Phase 0; its required gates accepted or owner-approved independent-work exception; pinned dependency and toolchain inputs verified. Check research and remote state.
+
+7.1 Replace the historical build on next
+
+Remove old production API/source targets that cannot belong to the retained architecture: Context/Ui immediate-mode model and widgets, the old SDL host and cross-platform adapters, legacy sample/showcase targets, obsolete parity tests/workflows and old public API headers. Do this only after recording candidates for proper reuse and verifying they remain available in main/reference. Retain appropriate licensing, notices, meaningful scripts/contracts and licensed algorithms/tests only where they fit the new design; preserve Git history. Rewrite CMake and presets to build real new source, not old names underneath a new facade. Remove obsolete dependency flags and source lists; ensure no SDL3, Qt, GTK, Skia or Rust runtime is pulled in. Do not expose legacy public compatibility shims. Old source is not deleted from history.
+
+7.2 Implement foundation
+
+Use the architecture's public names and private ownership, logical coordinates and units. Implement geometry.hpp/.cpp, transform.hpp/.cpp, color.hpp/.cpp, time.hpp, identity.hpp, error.hpp and version.hpp (nontrivial algorithms out of headers as appropriate). Provide Point, Size, Rect, Insets, PixelSize and Scale with valid construction/normalization boundaries, containment/intersection/union, checked pixel extent and scale conversions; explicit empty/zero behavior and clip rules. Validate finite values, negative dimensions, multiplication and allocation overflow at external boundaries. Transform composition and inverse use consistent coordinate order, singular/nonfinite invalid transforms fail hit-test inversion safely. Implement Color conversion exactly once with explicit sRGB/linear and premultiplied conventions; do not allow confusing implicit construction from bytes versus linear channels. Ensure transparent-zero color policy. Use monotonic time/duration with explicit arithmetic and units. Checked IDs and generation semantics distinct for separate owners, stale/invalid lookup tests where registry implemented later; use one meaningful identity implementation without inventing a universal object manager. Define Result<T>, ErrorCode, diagnostic message and public version constants as specified.
+
+Form actual private CMake domain groups and dependency declarations for implemented modules. Set compile options and PIC, symbol visibility and installed target identity. Do not prematurely instantiate a dozen empty targets or headers. Add each later domain when its implementation exists. Establish the small static check_dependencies.py script with explicit mapping from public and private paths to domains, exact permitted downward edges and narrowly declared future seams when used. Parse meaningful include directives, reject sibling-private misuse and upward dependencies, verify no cycles in manifested build/include graph. Handle generated/system/vendor headers explicitly; don't write an invented C++ parser or allow broad exemptions. Test check behavior by a narrow negative fixture showing a forbidden edge is rejected. Compile each existing public header by itself as first include, link real public library functions, verify the shared object's expected exports. Make the umbrella only include actual available public contracts; no native/Dawn dependencies in the ordinary header. Implementation files include direct headers not umbrella. Define consistent file and symbol naming per RULES and architecture.
+
+7.3 Phase 1 validation and acceptance
+
+Focused tests: rectangle empty/intersection/clipping; inverse/compose roundtrip including singular cases; fractional-scale conversions (1, 1.25, 1.5, 2) and rounding; checked extent overflow; color conversion representative endpoints/midtones and premultiplication/transparency; monotonic time arithmetic; identity invalid/stale checks and Result diagnostics. Run positive/negative dependency-graph and header-in-isolation checks and actual installed limited foundation consumer link/run. This is a foundation subgate, not full package acceptance. Confirm new libraries compiled in target, no stale old widget/platform symbols, no giant dependencies accidentally required by a foundation header.
+
+Gate: all implemented foundation targets build and test with declared toolchain; direct include/acyclic graph enforced; first actual shared library and build conformance established; old immediate-mode targets absent on next and notices preserved. No public declaration masquerading as functional future engine. Update TASKS with validation SHA/result, checkpoint push, stop. Phase 2 needs real foundation contract and authorized remaining GPU conditions.
+
+8. PHASE 2 - GRAPHICS ENGINE AND GPU COMPOSITION
+
+Purpose: implement the production graphics core independently of window management, controls, appearance policies and mutable UI. Non-text primitives, display lists, scene, images, damage, target validation, render submission and headless GPU execution must be correct before optical complexity. Use one actual renderer, no graphics toolkit on top.
+
+Entry: Phase 1 accepted or explicit bounded continuation; Phase 0 renderer/format/device prerequisite available. Inspect current source pin and relevant research for path math, Dawn C API, WGSL, color, blending, texture uses and error callbacks.
+
+8.1 Public geometry and recording contracts
+
+Implement graphics path, shape, image, material value descriptions as needed for actual draws, Painter, RenderFrame, Renderer and real RenderTarget/Submission ownership; use exact architecture names and boundaries. CPU operations must be accessible without a native Window. Implement fill rectangle/rounded/ellipse, path builder with line/quadratic/cubic/close, fills and stroke widths, cap/join/miter handling, clip, transform, per-layer/group opacity. Make clip/transform/opacity scope restoration deterministic and checked. Order and fill rule are explicit. Choose analytic SDF/coverage common primitives and one bounded scale-aware generic path flatten/tessellation or rasterization approach. Validate path holes, both fill rules, complex joins, sharp curves and clipping; if correctness truly needs a small licensed algorithm, document why and use one owner, not separate per-control approximations. Cache meaningful immutable resources when measured reuse warrants it. No per-View texture or GUI/backend coupling.
+
+Image pixels: checked dimensions/stride/payload sizes and format/transfer/alpha conventions; copy/consume span during call, convert at the defined boundary, upload asynchronously with leases and checked resource IDs. Use generated or licensed fixtures. Image allocation overflow, unsupported format, invalid handle, upload failure, destruction and device generation changes must be well-defined; image source retained only for justified recovery. Implement decoded-pixel input. Add basic PNG/JPEG decoding only if the selected native fixture/consumer requires it; don't create a full asset pipeline. Keep readback a deliberate headless/debug feature.
+
+DisplayList owns ordered immutable commands and referenced resource lifetimes; never stores live View pointer or user callback. Implement scene and render_plan, damage_region at graphics owner. Bounds include stroke/shadow/mask/filter coverage as applicable. Maintain previous/current visual bounds and generation data. Scene compilation uses ordered data and explicit isolation; nested transforms, clip stacks, opacity and clipping respect the same logical space. Initial root full repaint path must be correct; then optimize partial damage for implemented primitives. Keep last successful scene separate from pending scene; preserve damage on failed submission. The renderer has no dependency on runtime or UI. In Phase 2 fixture code directly constructs meaningful RenderFrame through a controlled graphics recording path; Phase 4 replaces fixture orchestration with actual runtime Frame preparation, not a second renderer.
+
+8.2 Actual backend and lifecycle
+
+Implement private Dawn device setup and typed RAII handle owners, pipelines, target acquisition/validation interface, texture pool, images, pass encoder and explicit readback. Shared texture import implementation is completed in Phase 6; reserve the correct small seam but do not add a pretend external bridge. Establish device/queue lifetime and device generation; exact pinned headers and generated extension names, no invented enums or forward-declared foreign ABI. Validate backend/features/limits and supported format usages at create. Development error/validation callbacks and async completion/loss processing. Avoid callbacks reentering rendering, owner-thread mutation, synchronous waits in normal frames, hangs on loss or shutdown. Introduce bounded buffers, scratch/persistent textures, uploads and retirement tied to actual GPU completion (not just encoding end). Static pipelines cached; avoid compiling a pipeline every frame. Handle allocation and unsupported target errors with Result, clean rollback. Ensure target leases remain alive through GPU completion, not dangling swapchain views. Process cancelled/outdated input appropriately; no using destroyed or resized target. Graphics-only snapshot is immutable, move-only/checked resources per architecture.
+
+Internal working color: linear premultiplied RGBA16Float where supported; use explicit source encoding conversion, correct over blending and zero alpha. Verify actual selected output target color and alpha conventions, single transfer conversion and no double multiplication. Handle opaque and isolated transparent output; use internal persistent scene independent of assumed preserved swapchain buffer. Implement top-left coordinates and logical-to-buffer scale mapping; full scene presentation when preservation not established. Render clipped layers, isolation of overlapping opacity group (not independent opacity of each draw), correct order and sampling. Implement baseline solid material and infrastructure necessary for real optical material passes in Phase 3. No fake placeholder glass that just paints a gray panel and reports material implemented.
+
+Damage: rebuild from correct background and all ordered contributing commands in dirty area. Account for movement/removal, clips, transforms, opacity, changed resource revisions and target resize; fallback full redraw when optimization cannot be proved. Implement conservative dependency representation for later material reach; no complex speculative tile hashing before correctness. Record damage bounds and visible damaged pixels, render pass/upload counts and available timings. Compare full redraw to partial redraw on identical deterministic scene. Avoid stale pixels following failed submission, target replacement or scale change. Capture deterministic images from actual GPU readback; ensure data stride/alignment and transfer convention correct. Keep a narrowly scoped fixture tool and no window or external shader DSL.
+
+8.3 Phase 2 tests and acceptance
+
+CPU: scoped painting and bounds, ordered lists and resource ownership, complex paths and checked geometry, image pixel limits/encoding, order and damage for addition/movement/removal/resize, lease compatibility and generations. GPU: nontrivial fixture over a known background with antialiased shape edges, curved paths, holes, stroke joins, images, nested clips, overlapping alpha shapes and a true isolated group. Evaluate representative linear/encoded pixels mathematically (channel and alpha), transparent corners and edges, texel sampling, output dimensions. Include invalid targets and obsolete generations, device failure/loss path where reliably injectable without claiming physical recovery, resource lifetime under queued work and cancelled submission. Require actual Vulkan validation-free renders and controlled teardown.
+
+Set a documented deterministic tolerance for differential captures before testing: same-adapter full-versus-partial render should match exactly for unchanged pixels where mathematically required; for expected floating-point rounding in encoded RGBA8 test readbacks, start with at most one 8-bit code value per color/alpha channel for equivalent paths, record any justified alternative with evidence, never mask large semantic or edge differences. Keep analytical tests in native precision where appropriate. Test at scales 1, 1.25, 1.5, 2. Pixel-level tolerances are Fluido test criteria, not Apple values. Review actual output artifacts and diff masks; do not hand-select favorable regions to hide wrong output.
+
+Gate: meaningful non-text native GPU renderer executes without native Window, actual alpha/color/path/clipping/order correctness, immutable graphics contract without UI imports, real resource/target ownership, damage agreement and useful negative paths. Tests and captures from real CI; no second renderer. Text/glyph atlas and material optics remain next designated work, not falsely complete here. Commit/push, report, stop.
+
+9. PHASE 3 - MATERIAL OPTICS, APPEARANCE AND ANIMATION
+
+Purpose: implement the shared visual technology with the independently specified design values, real optics and mathematically interruptible motion. Do not build visual components yet as a shortcut to screenshots. The design specification supplies the palette, units, roles, recipes, parameter ranges, contrast and motion behavior. Every value has one owner.
+
+Entry: Phase 2 accepted or explicit limited scope; Phase 0 research gate satisfied for relevant subjects. Read all of DESIGN.txt sections 2 through 8, 10 through 13, source index and committed research notes. Revisit relevant official sources/API pin for open technical questions. Save actual follow-up source and findings. Do not implement a material or motion algorithm based only on the old shader names or internal guesses.
+
+9.1 Material pass planning and optics
+
+Implement graphics-owned typed immutable SolidMaterial, FrostMaterial and GlassMaterial with numeric descriptors, not style policy, and the explicit grouping shape/identity contracts of architecture. Build the actual pass planner and WGSL files common, shape, blur, glass, luminance and composite where appropriate. Adapt licensed algorithms from the old renderer only after verifying correctness under linear premul, new alpha convention, scene ordering and source contracts. Shaders use verified typed uniform alignment and bindings, bounded precision/limits and WGSL validation. Keep math definitions shared; don't copy radius, edge formulas or transfer constants into per-control shaders.
+
+Implement in order:
+    preceding ordered scene / authorized local source
+        -> source capture, ROI expanded for filter and refraction support
+        -> validated blur/downsample levels, bounded sample footprint
+        -> material shape coverage and optical edge response
+        -> diffusion, tint, edge/refraction/dispersion/rim/shadow as specified
+        -> contrast-protective response and output alpha
+        -> crisp foreground draws
+        -> later ordered material captures and scene compositing
+
+The optical effect can use independently chosen SDF shape and bounded refraction, multi-pass diffusion and controlled grouping as in DESIGN.txt, not an invented claim about macOS private shader code. Verify constant-color conservation, premultiplied blur and sample reach including edge and small-shape conditions. Group optical shapes only through explicit grouping relationships; implement smooth joining/morph behavior within design bounds, stable IDs and bounded group size. No uncontrolled merge for all nearby controls, no separate interactive shader per widget. Handle overlap: later material samples the real preceding composited scene, not its own foreground or unrendered future objects. Group opacity/isolation uses correct offscreen target and source. Unavailable external backdrop on isolated transparent surface has the specified fallback, never an unauthorized screen sample or implied desktop refraction. Preserve alpha and clip boundaries. Do not allocate full-screen scratch for every material blindly. Reuse compatible captures/mip levels with ordering proof; bounds include filter, refraction and shadow reach. Recompute damage dependencies to include moving/removed glass, changed backdrop revision and propagation to affected later materials; conservatively expand/full redraw if needed. Persistent scene redraw and full redraw must agree.
+
+Implement luminance/local contrast evaluation bound and availability policy described by DESIGN.txt. Asynchronous GPU statistics may assist, but must not block normal UI updates; unknown/stale statistics use a safe conservative/solid fallback. Measure actual composited foreground/background contrast under representative extreme input. Hysteresis avoids flicker yet yields immediately to legibility. One shared appearance resolver owns decisions and fallback; graphics consumes resolved description and necessary source analysis without importing appearance or views. Verify quality tiers do not change geometry, hit area or legibility; optimize only after correctness. Establish fixed initial quality parameters, document actual measured performance separately. No false "Liquid Glass identical" claim.
+
+9.2 Appearance
+
+Implement AppearancePreferences, AppearanceSnapshot, semantic colors, density metrics, text styles, motion presets, roles and material_recipes in appearance. Use exact initial values and recipes in DESIGN.txt. Where recipes refer to Text styles and AnimationSpec, implement the minimal actual shared value types in their owning lower domains, rather than duplicating temporary types. Full text backend follows in Phase 4. Preserve actual scope of effective preferences (system/default, surface and explicit local override), immutable resolved generations, dark/light, contrast, transparency, borders, motion, direction, custom accent, active/inactive, text scale, density and documented default. Linux preference adapter belongs to Phase 6; explicitly set baseline preferences in deterministic fixtures now. Do not claim system settings integration yet. Implement contrast selection/protection and fallback, test all original role pairs, including accent rejection/foreground pair resolution and representative material backgrounds. No arbitrary per-control colors. Enforce Reduced Transparency / Increased Contrast and Reduced Motion requirements centrally. Resolve one canonical token table and one material recipe owner; no duplicate numeric constants in future controls.
+
+9.3 Animation
+
+Implement animation-owned spring, curve, AnimationSpec, timeline and transaction machinery. Read actual upstream solver and official public spring/motion concepts, choose or adapt mathematically sound equations with provenance. Use monotonic continuous time, explicit units, finite and bounded parameters, analytic or demonstrably stable integration across variable frame intervals; critical, under/over-damped cases if required by specified presets. Verify settling criterion, time zero, zero displacement, extreme but valid parameters, interruption and retarget preserving position and velocity, reverse, skipped/pause intervals and large time step. Expose actual model target and separate presentation evaluation. Typed property animations for geometry/opacity/material or value as specified; no hardwired View references in animation domain. Completion/cancellation belongs to proper lifetime boundary; callbacks are not invoked from GPU or paint. Design motion presets resolved from one owner with reduced-motion policy. Track deadlines and pending animations and no continuous wake after settle. Runtime transaction integration follows Phase 4; animation math and timeline executable in generic test harness now. Do not create second per-control spring solver or use an easing curve where gesture velocity continuity is required.
+
+9.4 Phase 3 tests and acceptance
+
+Render DESIGN section 13.1 material laboratory with actual known source patterns, in appropriate material roles, light/dark and explicit fallback, multiple geometry scales and time samples. Inspect shape coverage and edge crop, bounded sample displacement, constant blur inputs, overlapping ordered materials (including moving lower glass affecting upper), alpha edges, grouped shapes, clipping, transition identity, protected foreground and unsupported backdrop. For the pre-text phase use suitable original geometric contrast marks and test opaque color pairs; verify actual shaped text contrast in Phase 4/7, not relabel this as finished text legibility. Compare actual partial/full GPU captures with documented tolerance and assert no differences outside expected influence. Test unknown source and reduced transparency. Test actual timeline under irregular delta and interrupted animation, comparing deterministic reference solutions/analytic values within declared precision. Confirm motion policies settle and schedule stops. Verify no extra appearance imports into graphics or animation. Check token values against DESIGN, apply documented contrast targets to meaningful boundaries and text-role pairs, validate recipes for state combinations. Any intentional tuning needs actual rendered evidence and approval under section 2.2; no ad hoc arbitrary pixel changes.
+
+Gate: true material passes and shared appearance implementation, original recipes implemented and tested; reproducible captures and math/contrast results; no fabricated external backdrop proof (actual external integration Phase 6); shared motion math and ownership complete, source findings in Git. Stop, report, push.
+
+10. PHASE 4 - TEXT, RETAINED VIEW SYSTEM AND RUNTIME
+
+Purpose: connect the independently functioning renderer, appearance and animation to a native framework that persists live Views, produces immutable frames, computes correct layout and routes typed events. Add text as an actual text engine, not an ASCII paint utility. The core works without a window or desktop connection.
+
+Entry: relevant Phase 1-3 contracts accepted; actual supported native font libraries resolved. Inspect pinned FT/HB/ICU/fontconfig APIs and existing shaper code before implementation. Review architecture sections 3-6 and design typography/layout.
+
+10.1 Text system and glyph rendering
+
+Implement Font/TextStyle/TextLayout/TextSystem at text owner. Font database and face lifetime, Fontconfig discovery and matching using declared default families, explicit fallback, chosen licensed deterministic fixture fonts or installed version identification. No Apple fonts or assets. Use HarfBuzz shaping, FT glyph metrics/rasterization, ICU Unicode segmentation and bidi as specified. Cache shaping/layout by actual text, style/constraints/direction/font generation, not external string_view lifetime. Layout handles UTF-8 validation, glyph clusters, combining marks, non-Latin scripts, fallback runs, bidirectional ordering, grapheme-aware cursor/hit mapping, line breaks and constrained width. Define empty text, trailing whitespace/newline, long unbreakable text, ellipsis/truncation and alignment behavior appropriate to public Label style. Text measurement and draw positions derive from same immutable glyph/layout data. Explicit logical units, actual font metrics, baselines, scale-dependent glyph cache; no fake fixed-width glyph approximation, hand-coded naïve UTF-8 character counting or per-widget font routine. Font blobs/faces and glyph CPU cache are text-owned, safe lifetimes and bounded memory; text does not import graphics/Dawn.
+
+Implement graphics glyph atlas and draw_text using immutable TextLayout, checked atlas allocation/eviction/upload/generation and correct coverage. Use appropriate font coverage and premultiplied color, do not blur foreground glyphs as part of glass behind them. Protect atlas pages in-flight; avoid stale UV references after eviction/reset. Correct behavior for missing glyph/fallback and supported color glyph path (if limited, explicitly state availability and use safe fallback without silently misrepresenting glyphs). Use real shaping for all controls. Test text extents and visual output at scale/text scale; resource use bounded, no endless glyph atlas growth.
+
+10.2 Tree and layout
+
+Implement actual View, Container, layout contracts, tree, local paint scene and typed input/commands. Use unique owning child hierarchy and checked slot/generation IDs scoped to Surface; parent pointer managed centrally. Validate attach/detach, ownership transfer/reparent and cycle prevention; correct ID lifetime across reparent/surface move. Traverse in deterministic tree/paint order. Borrowed references are not asynchronous handles; defer mutations arising during dispatch/traversal safely, mark removal unavailable immediately, cancel interactions and callbacks as specified. No global context dictionary or independent state model. Implement explicit hidden/visibility/reserved layout and enabled inheritance, transform/opacity and bounds, layout/paint/semantics/presentation invalidation. Painting and measure pure with respect to external application work. No application callback to recreate the tree every frame.
+
+Implement normalization and measure/arrange with actual current constraints, intrinsic measurement and finite results. Implement real Stack and Overlay layout including alignment, padding, spacing, flex with insufficient/remaining space, baseline as needed, RTL leading/trailing, clipped overflow and scale rounding. Cache by actual relevant constraints/generations; start with correctness-first dirty root layout and optimize only proven hot paths. Implement Label, Panel and Divider as core useful consumers of the layout/painting text contracts, according to design. ImageView and ScrollView may be finalized in Phase 7, after required interaction/motion services; do not provide dummy widgets. Use generic test view fixtures for precise edge cases. Correct width-dependent text height on first layout/resize, no previous-frame guess or repeated app callback. Handle zero/unconfigured surface, hidden/disabled parents, appearance metrics change and semantic-only update. Test transformation and nested clipping from current committed presentation, not target geometry or previous frame.
+
+10.3 Input, focus, runtime and headless
+
+Implement InputEvent, CommandId and typed platform-neutral events, modifiers/device/serial metadata where authorized, input router and focus scope. One authoritative dispatch path for hit testing against committed presentation, transforms/inverse and clips, stacking and enabled state. Pointer enter/leave, press/move/release/cancel, capture with liveness checks, focus traversal and keyboard dispatch. Defer mutations and validate stale IDs; cancel capture and focus for removed, hidden, disabled, destroyed or incompatible native state. Programmatic changes do not synthesize user action. Coalescing does not drop essential edges. Basic action flow tests using generic views; concrete control policies Phase 7. No direct Wayland headers or global input from core.
+
+Implement Runtime ownership and Surface/Frame contracts, generation handling, shared TextSystem/Renderer/appearance resources, per-surface root/input/focus/animation/dirty data. Use one Runtime owner thread and bounded cross-thread post with wake contract; no heavy task system. Integrate model/presentation transactions, safe frame-boundary mutations, invalidations and per-surface scheduling. Frame holds immutable graphics RenderFrame and runtime metadata only, prepare optional Frame when dirty/work needed, at most one outstanding per surface. Snapshot actual metrics/backdrop revision and validate epoch. complete_frame once for Submit/Skip/Outdated/Fail; preserve unrendered damage and later invalidations on failure/obsolete frames. Separate GPU completion from prepare/complete and display feedback. Suspend zero/unconfigured/hidden presentation, never create zero-size texture. Bind animation start/interrupt to current presentation; preserve pointer geometry, no per-frame application reexecution. No busy spin for idle, resize, device loss or incompatible acquisition. Resource ownership and shutdown order follow architecture; post after close rejects/cancels safely. Runtime does not depend on native Application or Controls.
+
+Implement actual HeadlessHost with deterministic clock, explicit frame stepping, settle/deadline bounds, scripted input, optional forced refresh and real readback on the same renderer. It creates generic Surface with real view root, dispatches typed events, prepares Frame, acquires actual offscreen target, renders and completes. Support multiple surfaces with shared resources and independent state. Integrate material/typography fixtures from earlier phases into this final route rather than preserving a parallel fixture-only runtime. Headless doesn't import Wayland. Keep capture.sh using the same built native harness.
+
+10.4 Phase 4 tests and acceptance
+
+- Shaping/layout tests for empty text, variable width, multilingual mixed LTR/RTL content, combining/emoji clusters and fallback; accurate hit/caret map and line metrics, invalid UTF-8 and resource lifetime; readback actual glyphs and inspect at scales and text scales from DESIGN. No guessed font ID/metrics baseline; pin font fixture and report actual identity.
+- Tree lifecycle and mutation tests: attach/detach, stale/checked ID, cycle/reparent, destruction during callback, hide/disable, focus traversal, capture cancellation, noninvertible/clip hit, overlapping child order, semantic-only vs layout vs paint invalidation and no unintended measure/paint at idle.
+- Layout: initial constrained measure, flex shrink/grow, nested Stack/Overlay, baseline alignment, RTL, width-dependent wrapping, zero/resize, appearance/text scale. Assert actual bounds and pixel results without using previous-frame expected shape.
+- Runtime: two independent surfaces, resource sharing, bounded post and destruction race scenarios, resize between prepare/submit, skip/fail and damage preservation, later invalidation during prepared snapshot, no duplicate completion, monotonic animation retarget, no callback during rendering. Verify idle schedules no work and no unnecessary GPU submits.
+- Render headless fixtures built from the real persistent tree with text, nested layouts, native shared material recipes and animation, actual screenshot readback; acceptable contrast compared with design and inspected clipping/edge behavior.
+
+Gate: true retained tree, text, layout, input, runtime and headless path working end-to-end as an actual library consumer, no native window dependency for core. Actual target compile and CI/test/captures, no claim of native host or completed editable text yet. Push and stop.
+
+11. PHASE 5 - EDITING, SEMANTICS AND HOST SERVICE CONTRACTS
+
+Purpose: implement correct editable-text foundation and semantic accessibility before wiring operating-system transport. The UI is one source of truth, not separate native adapter state. Text operations use shared shaping/segmentation, not raw byte arithmetic in widgets.
+
+Entry: Phase 4 accepted; read architecture section 6, DESIGN typography, interaction, accessibility and relevant actual Unicode, Wayland text-input and AT-SPI interface documentation. Commit updated research notes with exact protocol/ABI sources.
+
+11.1 Editing
+
+Implement TextBuffer, Unicode helpers and undo_history at text owner. Typed byte offsets/ranges with safe conversions, validated UTF-8 and grapheme-aware selection/caret; word navigation, line/direction policy, replacements, insertion/deletion, selection collapse and range checking. No direct native events in buffer. Maintain committed text vs explicit IME composition, replacement and preedit ranges without corrupting grapheme/caret mapping. Preserve proper undo/redo grouping, bounded history, cancel/commit behavior, redo invalidation after fresh edit. Verify exact surrounding text mapping for external protocols and translate byte/codepoint units at owning boundaries. Support single-line TextField policy without building rich text editor. TextField's full control integration of layout, scrolling and paint is Phase 7; now implement editing model and host operation contracts, not a second demo text editor.
+
+Clipboard/drag and drop and IME request/result contracts in runtime host_services with typed coordinates, selection, content purpose and MIME data descriptors; UI requests operations via host services, no direct protocol objects. Asynchronous offer ownership, transfer completion and cancellation semantics, bounded payloads, sensitive text policy and authorized event handling. Password/sensitive fields do not expose plain text to semantics, logs, clipboard or surrounding-text services contrary to privacy contract; mask correctly and define supported operations. Model commands apply only to current live focused target. Stale composition and clipboard results rejected by identity/epoch. Native host adapter in Phase 6; headless can drive typed editing/preedit events through real model paths with controlled test data. No fake provider that claims clipboard/IME integration. Define fallback for absent native IME that genuinely supports basic keyboard input only.
+
+11.2 Semantic model
+
+Implement accessibility-owned typed roles, state, names/description, relationships, value/action types, SemanticId and immutable snapshot; UI owns semantics_builder deriving actual in-order tree and presentation bounds/visibility, focus relationships, compound local parts where meaningful, controls expose semantics through same model. Hidden/decorative/unavailable policy, disabled states and focus state, parent/child order and popup logical relation, correct accessibly labeled icon-only controls. Stable checked semantic identities across changes; remove stale nodes and invalidate actions on destruction. No duplicate text-only accessibility tree from paint commands. Runtime publishes semantic snapshots/deltas even when no visual frame necessary. UI routes typed actions against live supported node and current state to same control/value action methods, not synthetic pointer coordinates. Native adapter consumes snapshots and calls checked dispatch at safe boundary, no inversion of dependency. Coordinate conversion through host mapping; avoid unsupported absolute desktop positioning promises.
+
+Build model-level tests and a small actual semantic consumer fixture. Verify role/name/value, hidden/disabled, focus and action eligibility, changed notification, reparent/remove, animation geometry and clipping, semantic-only update does not unnecessarily render. Use current checked IDs, same keyboard/user action path and no duplicate callback. Independently study correct AT-SPI Socket.Embed application registration, Accessible.GetState return array signature, interfaces and property/event mapping before implementing actual GDBus transport next phase. Capture pinned XML/source contract and relevant object paths/types. Do not copy old broken adapter. Avoid a speculative universal accessibility protocol; implement required Linux AT-SPI through separate platform owner.
+
+11.3 Phase 5 acceptance
+
+- TextBuffer tests from real editing sequences: composed grapheme backspace, word movement, selection and deletion, mixed bidi logical/visual mapping via TextLayout as applicable, invalid range, undo/redo, preedit then commit/cancel, long text and bound checks, stale request and sensitive data treatment.
+- Actual runtime semantic tree/updates/actions, no dangling IDs or action double-fire. Focus and accessibility interact with same presentation hierarchy and state.
+- Typed host services integration for editing and semantic publishing with safe lifetime and cancellation, without coupling text or UI to platform. Unit/headless tests use real contracts, not claim real clipboard or assistive support yet.
+- Research and actual protocol signature expectations recorded for Phase 6. All applicable CI passes; scope honest, remaining native behavior explicitly Phase 6. Commit and push then stop.
+
+12. PHASE 6 - WAYLAND APPLICATION, NATIVE SERVICES AND EMBEDDING
+
+Purpose: make the same framework run as a native multi-window application, optional native popup/panel host and trusted compositor engine. No window manager, global shell logic or other applications. Prove native operation, not compile-only adapters.
+
+Entry: Phase 4-5 accepted, Phase 0 native proof accepted or explicit owner-authorized limited continuation; verify missing hardware blockers. Read actual selected Wayland protocol XML, generated APIs, Dawn presentation/interop C API, xkbcommon, clipboard/text input lifecycle and AT-SPI docs. Update research. Real native tests must use an appropriate compositor, actual protocol availability and actual graphics target.
+
+12.1 Wayland connection and host lifecycle
+
+Implement src/platform/linux display, event_loop, wayland_surface, xdg_window/xdg_popup/layer_surface, presentation. Implement optional public Application, Window, Popup and PanelSurface via host, with one Runtime and display connection, independent surface IDs/root/focus. Do not put native wl_surface into View or expose arbitrary native handles on high-level API. Implement registry binding at supported minimum versions, remove globals and lost display/seat/output gracefully. Correct Wayland event-loop dispatch/prepare_read/read_events/cancel_read/flush sequencing, fd poll, wake for posted work, pending dispatch, deadlines from actual FrameSchedule, no interlocking deadlock or fixed-rate loop. Include cleanup on disconnect and object destruction in protocol order. Native preference notifications flow into appearance override precedence; discover only supported desktop settings/GDBus/portal values and use explicit defaults otherwise. No fake system preference support if an interface has no value.
+
+Role and configure lifecycle: native role assigned once, xdg initial commit without buffer as required, configure serial acknowledgment and applied actual logical size/constraints, zero suggested size semantics, correct acquired pixel extents and metrics epoch, redraw/present after configure. Separate user-requested state from compositor-confirmed. Show nonblocking; close request can veto as defined, forced disconnect cannot. Destroy native children before parent; reject outdated frame after resize, output change or destroyed role. Native maximize/fullscreen/resize/move requests use appropriate serial/role/permission, not pretend coordinates. Ordinary app surface cannot set arbitrary global position. Native popup uses legitimate parent, positioner, anchor rect, constraints, grab serial where needed, dismissal and focus restoration; no ad hoc fake popup overlay for native requirement. Layer-shell PanelSurface only where advertised; use real anchor, margins, exclusive zone, output/layer and keyboard semantics, capability error if absent. It is not a dock and does not own desktop policy.
+
+Scale: track relevant outputs and supported fractional-scale/viewporter version, logical actual size and correct buffer dimensions, input mapping and scale epoch. Correct behavior at 1, 1.25, 1.5, 2 with a supported compositor; if a CI compositor cannot deliver a specific fractional mode, test deterministic coordinate conversion and verify integration on another suitable environment or explicitly block actual integration gate. Do not call a resized integer-scale buffer fractional-native proof. Native alpha selection/configure and opaque/input region correct for transparency. Validate Dawn surface path selected Phase 0, don't attach buffers independently from renderer ownership. Use only the proven alternate shared buffer route if explicitly required and approved; never create redundant presentation paths. Frame callback and supported presentation feedback pace actual submission; respect compositor focus/occlusion/suspend/configure, don't continuously poll. Preserve Frame/Submission distinctions and leased target lifetime through GPU and presentation ownership. No unauthorized desktop backdrop access for ordinary windows.
+
+12.2 Native seat, keyboard, clipboard, drag and text input
+
+Implement seat and keyboard handlers for negotiated capabilities, pointer focus/enter/leave/motion/button/axis; relevant frame/axis semantics, wheel and continuous deltas, seat loss and release/cancel. xkb keymap fd mapping/cleanup, state/modifiers, composed keyboard text where supported, repeat timer on real key policy, keymap changes and focus loss. Correct native serial retention for valid popup grab/move/resize/data operations, scoped to actual seat/role/input; no fabricating serial. Convert coordinates/timestamps with correct units and owner, dispatch typed InputEvent. Keyboard repeat/cancellation must not persist after seat/focus destruction. Multiple seats and output changes handled with explicit support/limitation, not one unsafe global capture. No global input simulation.
+
+Implement clipboard data-device and drag/drop lifecycle with real external offer/source, MIME selection, fd pumping bounded and nonblocking, ownership/offer replacement, cancellation, valid source lifetime and privacy policy. Verify a distinct native process can write/read allowed data and cancellation does not hang/leak; not just setting a local string and reading it back. Native text-input-v3 when advertised: enable/disable/focus, content type, cursor rect in surface coordinates, UTF-8 surrounding text offsets, preedit/commit/delete applied according to done serial/order, stale/cancel on focus loss/close. Use actual IME or appropriate compositor/input-method peer for integration test and compare committed buffer/selection; headless simulated events alone do not verify protocol. Password privacy and bounds. If native text input unavailable, report no IME for that environment, basic keyboard path remains genuine. No substitute X11 stack.
+
+12.3 AT-SPI adapter
+
+Implement actual GDBus AT-SPI provider, interface XML and object translation owned by platform/linux/atspi. Obtain accessibility bus correctly, register via documented Socket.Embed, stable accessible object paths and references with correct application root, identity and lifecycle. Verify correct signatures against actual runtime introspection; GetState returns the protocol's required array type, not the historical incorrect tuple. Implement required accessible properties/parent/children, role/state, component bounds/focus, action/value/text/editable interfaces as applicable to supported semantic roles, events/state/focus/text/value updates and deregistration. Do not advertise interfaces or actions that are nonfunctional. Validate IDs and action requests and route through runtime; respect sensitive text limits and coordinate limitations in Wayland. Serve actual GDBus calls and owner-thread-safe mutation, never block UI waiting on own bus. Handle accessibility service absence/restart/removal without crash; no fake native support.
+
+Independent validation in isolated desktop/bus environment: a separate AT-SPI client enumerates app/root/children, queries roles/states/names and supported interface types, subscribes to semantic focus/state changes, invokes valid actions, receives updates and can no longer act on removed nodes. Assert actual method signatures and bus registration behavior, not just mocks. Test cleanup and absence. Screen-reader trial (e.g. suitable installed Orca with actual native session) follows Phase 7/8 complete controls; verify supported features, document actual limitations. Do not call provider production-ready solely because compilation succeeded.
+
+12.4 Trusted compositor embedding
+
+Implement optional fluido/embedding/dawn.hpp/.cpp and graphics/dawn/shared_texture private bridge per architecture. Drawing remains same Renderer, Frame and material system. Explicitly opt-in pinned WGPU types, retained device/queue reference and native lifecycle compatibility, no leaked backend detail in core headers. Same-device injected host/device target and granted separate backdrop use checked lease descriptors with extent/ROI, format/transfer/alpha, revision, transform, device/resource generation, granted access, synchronization. Require nonaliasing sampled source versus output subresource; deterministic clipping and bounded sample reach, validated sufficient backdrop region plus fallback/error. Seed actual ordered scene from granted backdrop in composited mode, render output replacement in granted region, not blend already-composited backdrop twice. Isolated transparent host path remains separate. Input backdrop stays immutable until lease release, no retention of other application pixels or screen capture.
+
+For external non-Dawn Vulkan producer/consumer, implement only exact supported DMA-BUF import metadata and fence mechanisms proven for selected pin and driver. Actual capabilities query includes allowed format/modifier/plane, usages, fence, device identity, output and alpha convention; check import and render/copy requirements before use. Explicit ownership/dup/transfer of fd handles with clean rollback and close once. Use begin/end access and proper acquire/release synchronization and GPU completion, no CPU busy wait, no guesses at ABI, no unvalidated native Vulkan handle casts. Return actual supported or Unsupported for optional combinations; a required interop path that does not work remains a blocker even if API error handling is correct. Ensure device-loss and cancel/failed validation do not leak resources or return unsafe release fence. Do not use static sample screenshots as evidence of desktop refraction.
+
+Verify with independent native consumer fixture and an outside producer/consumer performing meaningful GPU operations: producer has distinct native resource ownership, writes distinguishable known background and valid acquire signal; Fluido obtains authorized lease and renders known material and foreground to target; consumer verifies returned region, adjacent unchanged bits, composition/alpha, synchronized release. Test changed source revision, clipping, size/format/generation mismatch, alias rejection, sync/lifetime/fd cleanup, failure/cancellation/device loss. Reuse same actual renderer/Scene, not Phase 0 proof program alone. Include same-device and external DMA-BUF routes separately in evidence and don't equate one with another. Actual hardware/driver where independent import is unavailable on CI: deliver reproducible minimal hardware test artifact and record BLOCKED pending owner run. Full production claim waits for required test. With owner-approved exception remaining UI control work can proceed on proven isolated/same-device capability, not declare external support.
+
+12.5 Phase 6 acceptance
+
+Real Wayland multi-window fixture renders and presents via Application with actual library; xdg configure/resize/show/hide/close, frame cadence and multiple independent windows/focus; transparent exterior over controlled fixture; native popup anchor/dismissal/focus, layer-panel on supporting compositor and explicit unsupported behavior without it; actual scales and resize race; correct display disconnection teardown. Independent external clipboard/drag/drop, native keyboard/pointer and actual IME on supporting compositor; basic fallback test where unavailable. Actual AT-SPI independent enumeration/state/action and events. Native preference support verified where available and honest default documented. Actual same-device embedding with granted source, external independent producer/consumer with synchronization and correct color/order/lease cleanup on supported real native GPU configuration, required unavailable hardware gates remain BLOCKED. CI does not imply broad compatibility. Use focused protocol and render fixtures, not full shell/app. Record actual compositor/driver and capabilities; no claim of layer-shell universal applicability. Native checks that need a capable compositor are not satisfied by source inspection or mocked registry. Push, report, stop.
+
+13. PHASE 7 - REQUIRED CONTROLS AND NATIVE DESIGN VALIDATION
+
+Purpose: complete only the initial component set in architecture and design; use it to demonstrate the complete engine without introducing an unnecessary comprehensive UI library, OS shell or clone of an existing settings screen. Current foundation is reusable; no new component-specific engine abstractions.
+
+Entry: Phase 4-6 and required contracts accepted or owner-approved explicit limited continuation. Revisit relevant public UI behavior guidance and committed design source coverage; use actual original Fluido metrics and recipes, not proprietary visual parity. Build on shared input, text buffer, layout, animation, appearance and renderer. Do not override unrelated kernel/OS behavior.
+
+13.1 Complete initial reusable views and controls
+
+Required public collection (12 concrete views/controls):
+    Label, ImageView, Panel, Stack, Overlay, Divider, ScrollView,
+    Button, Toggle, Slider, TextField, Menu.
+    View, Container, Control are base contracts, not extra test showcase widgets.
+    Application/Window/Popup/PanelSurface are hosting roles, not widget classes.
+
+Review completed Label, Panel, Stack, Overlay and Divider against actual consumer usage, finish any specified behavior not previously exercised. ImageView uses checked Renderer-created image resource, intrinsic size/fitting/clipping/color path and decorative/meaningful semantics; no custom shader or network. Construct actual ScrollView with one logical content root, viewport measurement along enabled axes, clamped model scroll state, independently evaluated presentation scroll physics with nested propagation, continuous/wheel input and focus visibility. Thumb/track sizing and accessible target from DESIGN, no thumb where content fits, persistent visibility option, suitable keyboard scrolling. Correct clipping, out-of-range overscroll policy, content extent/viewport change, cancellation, edge effect based on actual overlap using existing material system. Any rubber-band animation is presentation policy, not corrupted scroll model. No full list virtualization framework before consumer need; implement required scroll behavior and appropriate bounded culling. Preserve position in legitimate size/content changes according to contract. Shared scroll_physics owns math.
+
+Implement Control base state and shared controls/interaction/press and range_mapping owners. Actual press state machine handles valid arm/capture/release exactly once, cancellation, disabled/focus loss and capture removal. Keyboard and semantic actions converge on same action path without duplicate callback; programmatic state changes do not fire user callback by default. Button uses typed role, content and focus style; text/icon labels accessible. Toggle has persistent bool and distinct visual knob, tap/drag resolve intended value once with geometry/state/direction and interruptible animation. Slider validates finite range/min/max/step, uses actual track geometry, clamps/snaps mapping, direct drag follows actual pointer/model with no long spring lag, keyboard/accessibility use same value logic, appropriate callbacks distinguish user's value changes vs programmatic and settle. Shared PressInteraction and RangeMapping prevent duplicate algorithms. Focus ring independent of state and legible at all contrast levels. No control-level raw backend access or arbitrary per-widget timing/color.
+
+TextField implements editing model integration (not a duplicate TextBuffer): native key/selection/caret/IME clipboard commands and composition, shaped hit test, horizontal scroll/caret visible, blink only while active editable focused; exact width/line metrics, selection/inactive/error/placeholder/password behavior and privacy, correct native caret rect. Actual focus cancellation and undo/redo. Accessibility names and edit/value actions consistent with provider, no sensitive leaks. The semantic field is same text model and typed actions, not a separate text copy.
+Menu is reusable content view/model, item column alignment, labeling/checked/disabled states, command actions, keyboard navigation and escape, focus scope/dismissal through owning host contract, actual native Popup where intended. No one menu surface per row, no menu-specific backdrop renderer. Native popup anchoring managed by application not Menu. Test exactly-once action and correct focus restoration.
+
+For all views, implement initial design density, visual states, text roles, material recipes and motion presets; no additional features beyond explicit scope. Support stable logical geometry, inactive/focus/enabled, direction, relevant resize/text scaling and contrast/transparency preferences. Use proper names, source file owners, shared appearance and behavior rather than importing sibling implementation. Any change to established default metric/recipe must follow design tuning procedure, with owner-approved amendment where needed.
+
+13.2 One native playground and headless fixtures
+
+Build one native playground program with a small coherent original layout for the four laboratories in DESIGN.txt section 13. It is a practical consumer of public Fluido API, using no private graphics workaround or special shader path. Show actual material types over known original backgrounds, contrast and fallback, overlapping and grouped shapes, live interaction states and interruptible animations, scale and typography, actual controls, popup and separate window, optional PanelSurface where supported. Native and headless use shared reusable fixture content/data through legitimate test/consumer seams, not two layout engines or a browser. No entire OS apps, dock, file manager, control center or launcher. No decorative sample clutter if it doesn't help check the toolkit. Use original licensed fonts/assets and icons or simple paths. Label fixture modes only to identify what is being tested, no filler.
+
+Use deterministic scripted events/times for the headless captures and native playground interactions for human review. Material lab tests bright/dark gradient/checker, complex edge patterns, moving backdrop, overlap and known authorized backdrop; visual diff includes partial/full. Interaction lab tests rest/hover/press/release, drag/step, focus, hidden/disabled during capture, key/semantic actions, popup dismiss, editing/multiple windows, animation interrupt. Appearance/accessibility lab tests light/dark, density, text scale and scale at 1/1.25/1.5/2, increase contrast, emphasized borders, reduced transparency/motion, accent variation, RTL and locale expansion. Surface lab uses actual native roles and trusted host capability; explicit fallback on unsupported context. Render actual images and deterministic sequences, compare original accepted Fluido baselines only, not Apple pixels. Programmatically check layout, bounds, pixel/contrast, action count, timing and stable states where appropriate. Actual scale and display adaptation must have both core math and native integration evidence when supported.
+
+13.3 Phase 7 acceptance
+
+- All 12 documented views/controls implemented in real target, public usage examples build and run (including architecture's intended Application/Stack/Label/Button/Slider example as actual code or equivalent matching final declarations). No hidden uncompiled widget files or placeholder actions. All shared behaviors at correct owners.
+- Focused interaction tests per required state with tap/drag/keyboard/accessibility, cancellation and programmatic changes; valid callback count and value boundaries, reentrant mutation and stale handles, layout/paint/semantic consistency. TextField actual editing behavior incl IME/clipboard where supported and privacy. Scroll bounds/clip/path and menu native focus. No unnecessary smoke test for each file.
+- Native playground usable and visually reviewed from real generated captures/actual native review. Include complete light/dark relevant states, material examples and animation time sequences, fractional scale and text scale and accessibility recipes. Verify design token metrics and shared color/contrast, focus and clipping; document actual review limitations. Do not present a single cherry-picked static image as conformance. Unreviewed visuals remain pending; owner can assess provided artifacts.
+- Actual AT-SPI semantic queries/actions with finished controls and human screen-reader check on real supported session if available. If no feasible real assistive session, mark that gate blocked with clear owner procedure; protocol tests still required.
+- CI passes for code and applicable tests, artifacts and research amendments committed; no false full-stack readiness if earlier gates unresolved. Commit, push, report, STOP.
+
+14. PHASE 8 - END-TO-END PRODUCTION VALIDATION, PERFORMANCE AND PACKAGE
+
+Purpose: validate the actual framework as a coherent installed native product, including all required boundaries. This is not a phase to expand widget catalog or rewrite working components for aesthetic code preference. Close real defects and blocked gates; do not hide them with status wording. No automatic merge, tag or public release.
+
+Entry: previous phases accepted or explicitly unresolved hardware gates identified for closure, owner approval. Re-read specs and TASKS, verify actual next code revision, pin, dependency closure, source provenance and scope. All unresolved mandatory capability checks must be completed to declare full phase acceptance and production readiness.
+
+14.1 Reliability and actual integration
+
+Run full necessary CPU, GPU, runtime, host, embedding, controls and semantic checks using one CI code SHA. Ensure source/header dependency graph, build targets and exported symbols correct; actual C++23 API in installed consumer. Audit source tree for obsolete code, duplicate state/design logic, generic utility bag, stale legacy references, illegal upward edges, uncompiled source, unreachable fallback paths, accidental protected assets and hidden dependencies. Remove only genuinely unused obsolete code; no destructive public contract change without authorization. Verify license and NOTICE against incorporated algorithm/test/shader/protocol ancestry and redistributed dependencies. Check default paths, configuration and no proprietary fonts or runtime downloads, no secret files.
+
+Exercise realistic repeated operation: create/destroy multiple runtime surfaces and native windows/popups, close while callbacks/posts/offers/frames outstanding; layout and appearance changes, changing scale/size repeatedly, hidden/suspend/resume, rapid pointer/scroll/key/text edits, interruption, background revision updates, texture/resource replacement under queue load. Verify bounded queues and caches, resource retirement, no leak/dangling ID or long-running pending tasks, no invalidated frames submitted, no unhandled Dawn errors, and no unexpected UI/GPU work at settled idle. Test invalid inputs, incompatible target and loss/cancel recovery/do-not-use stale resources. Test recovery by actual supported failure injection/controlled device destroy where possible, distinguish from physical device-loss case; require explicit unsupported/error path when recovery impossible instead of silently creating inconsistent state. Use ASan/UBSan focused native CPU/lifecycle/text/host tests when supported by selected toolchain/deps, with meaningful failure diagnostics. Do not paper over a driver-specific sanitizer incompatibility by disabling all relevant tests; report exact scope and separate unsanitized full render tests. Avoid heavyweight unrelated formal verification/fuzzing projects; bounded representative adversarial inputs where necessary.
+
+Real Linux testing: close mandatory hardware/interoperability and native reader gates with suitable target GPU/driver and compositor(s) by running prepared test artifacts on actual hardware. Use available owner hardware (e.g. MSI Alder Lake/Iris Xe) if authorized and available; never assume it is accessible to GLM or that one device proves all drivers. Verify actual supported external memory/fence path with independent producer/consumer, transparent presentation/scale, real input/IME and clipboard, optional layer-shell where advertised, native AT-SPI and screen reader. Use actual output and record exact versions/capabilities. Distinguish hardware driver limitations, verified combinations, unsupported optional features, and untested combinations. Do not manufacture run claims or use CPU screenshot as optical interop. If owner can't run required hardware check now, produce reviewable development artifacts and mark phase BLOCKED, stop. A known supported capability in one environment can be stated precisely; broad "works on all Linux" and production readiness claims prohibited absent evidence.
+
+14.2 Performance and bounded-resource verification
+
+Measure only meaningful workloads on actual built library. Use deterministic benchmark fixtures from the native playground/headless path and real native presentation where relevant. scripts/benchmark.sh takes reproducible scenario, resolution/scale, iteration/warmup, quality and output path; uses monotonic timing, actual GPU completion/timestamps when supported, actual presentation feedback when available. Explicitly separate CPU layout/recording/submission time, GPU duration and end-to-end display interval; no guessed conversion of a hardware timestamp period. Never treat timing a queued submit as GPU execution or physical presentation. Use adequate warmup, stable test config, sample count and summary median/p95/p99; record actual adapter/driver, CPU, resolution, refresh, scale, scene complexity, build, version and available timing method. Software Vulkan useful for deterministic regression comparison, never a physical GPU FPS estimate.
+
+Workloads:
+- settled static native window or generic surface, no new events, animation or caret blinking: observe schedule, CPU wakeups and GPU submits over an explicit interval; expected no unnecessary render submissions after settling, do not claim literally zero CPU usage for OS process;
+- single dirty local property and text edit, measure invalidated layout/paint/semantic portions, damaged pixels, uploads and GPU work vs full redraw; unaffected views stable, compare identical output;
+- moderate representative native scene at 1920x1080 output, original text and controls, several ordered material shapes including overlap/movement and scrolling, continuous interaction with known parameters; measure CPU/GPU and actual display cadence;
+- resizing and scale change, multi-window/generic surface use, repeated image/font/clipboard and popup creation/destruction as applicable, verify bounded peak/steady memory, scratch pool, atlas, pending posts, submissions and external lease/fd counts;
+- backdrop revision-only update and overlapping/complex optical workloads, compare quality tiers with identical geometry and readable semantics. Don't hide expensive material cost by replacing it with solid without reporting the mode.
+
+Provisional engineering target (not measured or a guaranteed requirement derived from Apple): for a capable hardware target comparable to the owner's Iris Xe at 1080p/60 Hz, aim for sustained interactive presentation within the 16.67 ms frame period on the moderate scenario, with p95 CPU/GPU work and presented intervals reported separately; target no recurring missed deadlines under that measured scenario. Actual timing constraints depend on refresh, driver and complexity. Define scenario content and quality before timing. If it misses, profile the actual bottleneck (layout rebuilds, batches/capture reach, pass order, uploads/allocator, sync stalls, GPU shader cost) and fix at semantic owner. Prefer correct cache, partial invalidation and bounded quality adaptation. No changes that compromise specified shape, contrast, text quality, action behavior or authorization boundary. Owner must approve any revised budget or capability tradeoff. Software-only CI may validate counts/relative regression and bounded allocation, not assert the hardware target met.
+
+Set explicit bounded resource defaults and overflow behavior consistent with architecture, actual feature limits and measured working set; expose meaningful configuration where specified. Confirm bounded posts/history/frames, texture budgets and cache eviction under repeated workloads, resource counters return to baseline or documented stable warm-cache budget. Compare observed peak and steady memory with configured budgets, not arbitrary invented megabyte results. Avoid overengineering a monitoring subsystem; counters and existing profiling tools suffice. Report available measurements, missing hardware observations and why. Freeze reviewed original capture baseline/metadata for regression; avoid large generated asset commits, keep selected small original fixture inputs and essential baseline hashes/settings plus Actions links.
+
+14.3 Full install and package closure
+
+Build actual release-configured native shared libfluido.so with versioned SONAME and declared ABI, all required completed domains compiled/linked, established symbol visibility. Verify actual exports and dynamic/runtime dependency closure on supported Debian ABI, no build-tree paths, no developer home absolute RPATH or hidden missing Dawn dependencies. Use private reproducible PIC Dawn linkage or explicit matching redistributed runtime dependency, not old foundation-only export. Verify CMake package config find_dependency and imported targets resolve correct actual link closure from clean install. Normal consumer target fluido::fluido has clean high-level headers; optional fluido::dawn_embedding is correctly installed with matching pin/link headers and opt-in ABI contract, no backend types leak into the normal consumer. Shader/protocol generation produces required private embedded sources or installed data as designed; no build-time generators necessary at runtime. Include versioned public headers, library and symlinks/config where appropriate, NOTICE/license obligations, concise actual public examples/README, required runtime asset/dependency declarations. Exclude research, reference checkouts, proprietary assets, development caches, hidden agent docs from distributable binary payload (project specs and research remain in Git). No machine-specific build environment embedded in package.
+
+scripts/package.sh stages into clean directory/prefix, validates package contents, produces reproducible development archive/installable Linux artifact appropriate to declared packaging contract, includes checksums and source SHA/toolchain metadata. Do not invent a second package ecosystem or distribution ISO. Validate unpack/installation in fresh compatible container/session with no source/build checkout visible. Build independent ordinary C++23 consumer using find_package(Fluido CONFIG REQUIRED) and target fluido::fluido; compile public headers first, instantiate actual View/Runtime and headless, render/check actual known pixels + text/material interaction. Build conventional native Application consumer against package, actually present to controlled Wayland compositor and exercise a real event/close path. Optional explicit embedding consumer compiles against fluido::dawn_embedding and executes available supported same-device/external route as appropriate; validate link isolation and optional support declarations, report actual blocked capability. Test running with intended runtime libraries only; inspect exported links and dynamic loader. Installation should not accidentally use source checkout, CI build cache or hidden dependency .so path. Check version resolution, missing dependency diagnostic, clean uninstall/stage removal as appropriate to artifact. Packaging result must include real feature closure; no "foundation package passes" substituted for this gate.
+
+14.4 Final acceptance and delivery
+
+All preceding required acceptance criteria verified or deliberately amended by owner with explicit revised scope in authoritative documents. Current tests and selected original baseline captures complete, actual hardware/reader and independent compositor integration proven for declared supported combinations, performance budgets measured/accepted, full installed consumer tests passing, source and license/provenance correct, scripts and docs accurately match implementation. Confirm Git-tracked research records include all relevant findings, actual source revisions and rights, no missing essential evidence. Documentation uses concise professional project language and actual supported behavior, installation and API usage, capability detection and limitations. No claims that Fluido implements private Apple algorithms or exact visuals. No speculative "fully production grade" label before acceptance.
+
+Provide:
+- exact remote next commit and tested SHA, status of main preserved;
+- successful CI run links and validation environment summary;
+- artifact links, checksums, install/consumer run instructions and scope;
+- meaningful benchmark numbers and device/quality/mode, visual capture artifacts and review outcome;
+- supported vs optional unsupported and genuinely pending limitations, including any hardware-only gate still open;
+- final tracker status, any approved amendments and remaining future work only as scope deferred in architecture.
+
+An interrupted or blocked phase yields development artifacts only, with honest scope and reproduction steps. Do not set the project's release readiness solely from passing software CI, source count, visual screenshots, static APIs or a green partial install. Owner acceptance is separate from GLM reporting. Stop at the end of Phase 8. Wait for explicit owner instructions before creating a release/tag, changing metadata, promoting branch, publishing to package repositories or starting OS integration. Do not merge or force-push. Keep main historical as directed.
+
+15. GLOBAL ACCEPTANCE AND NON-GOALS
+
+Final check against the three authoritative product specs:
+- one native Linux toolkit, not a full OS, no web build even for testing;
+- retained View ownership tree with explicit downward dependency graph, deterministic layout/current presentation input, one renderer, one text system, central appearance/material/motion and separate semantics;
+- standalone headless, optional conventional Wayland host and trusted embedding use same actual rendering path; native role ownership belongs to host;
+- correct ordered local/authorized backdrop optics, premultiplied linear composition and explicit output, no screen-capture workaround, actual interop on declared devices;
+- deliberate original visual system and compact initial control collection, documented and tested accessibility/interaction, no exact proprietary UI/asset reproduction;
+- complete source, C++ package and meaningful CI evidence, pinned build path and shell-script authority, no false status or guessed private APIs;
+- all source and study material versioned and durable, owner-controlled approval boundaries and fresh-session recovery.
+
+Defer everything outside ARCHITECTURE.txt section 13. Do not treat phase completion as permission to expand system scope. Real correctness may require small responsibilities already implicit in the specified API. Implement them at the owning subsystem, explain nontrivial choices with evidence, and obtain approval for an actual architecture change. Never resolve a problem by layering duplicate logic over the broken owner. Do not substitute more tests about a hypothetical architecture for actual implementation once its prerequisites are proved. Test implemented behavior. No test result, undocumented default, screenshot, API capability or performance figure may be invented.
+
+End of implementation specification.

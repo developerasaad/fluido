@@ -1,0 +1,58 @@
+FLUIDO - TASKS
+
+Copyright (c) 2026 Asaad Khan.
+
+Repository: https://github.com/developerasaad/fluido
+Development branch: next (intended; remote state not verified at intake)
+Historical branch: main (preserve without rewriting history)
+Current authorization: Awaiting explicit Phase 0 execution instruction.
+Status: NOT STARTED. Planning documents prepared; no implementation results recorded.
+
+AUTHORITATIVE DOCUMENTS
+
+ARCHITECTURE.txt
+DESIGN.txt
+IMPLEMENTATION.txt
+RULES.md
+
+Record the committed specification revision and digests after intake on next. All four documents must be read in full. This tracker is not a second implementation plan. Phase details and acceptance criteria remain in IMPLEMENTATION.txt.
+
+REFERENCES
+
+Old Fluido audited revision: 7f943ad201422d5dbe260bfeb7bc05cf88c55979
+rust-glass reference pin: 92ca11a5902f4804cac4dda4d287b0f44c18914d
+Actual next base / remote HEAD: Pending verification at intake.
+
+PHASE STATUS
+
+Phase 0 - NOT STARTED: Intake, licensing, research, dependency and native feasibility.
+Phase 1 - NOT STARTED: Foundation and enforced module boundaries.
+Phase 2 - NOT STARTED: Graphics engine and GPU composition.
+Phase 3 - NOT STARTED: Material optics, appearance and animation.
+Phase 4 - NOT STARTED: Text, retained view system and runtime.
+Phase 5 - NOT STARTED: Editing, semantics and host service contracts.
+Phase 6 - NOT STARTED: Wayland application, native services and embedding.
+Phase 7 - NOT STARTED: Required controls and native design validation.
+Phase 8 - NOT STARTED: End-to-end production validation, performance and package.
+
+CURRENT CHECKPOINT
+
+Committed specification revision: Not yet established.
+Implemented work: None recorded for the new framework.
+Tested code SHA / remote checkpoint SHA: Not yet established.
+CI runs / results / artifacts: None for the new implementation.
+Research source IDs and coverage: Pending Phase 0 research; source indexes in the specifications are starting points, not proof of completed research.
+Native hardware / compositor / assistive validation: Not yet verified.
+Sync mechanism status: Pending environment inspection.
+Approved specification amendments / phase exceptions: None recorded in Git.
+Outstanding owner decision: Confirm the first-party license's commercial redistribution and other unresolved grant terms, then approve the actual license text. Preserve upstream rights and establish licensing before new production code.
+
+NEXT ACTION
+
+On explicit owner approval, begin Phase 0 only. Verify repository state, preserve main, create or resume next, establish the licensing structure and track the authoritative documents. Complete the research and technical prerequisite gates specified in IMPLEMENTATION.txt.
+
+TRACKER MAINTENANCE
+
+Replace the current checkpoint with actual durable results as work progresses. Keep one concise status per phase and a short record of unresolved gates, verified CI links and approved exceptions. Preserve previous details in Git history and research notes, not an ever-growing list of minor tasks. Use NOT STARTED, IN_PROGRESS, BLOCKED or ACCEPTED as appropriate. A blocked hardware gate remains blocked unless actually verified or the owner explicitly amends the requirement. Do not equate a phase-level exception with acceptance.
+
+After an authorized phase is completed and its acceptance evidence is recorded, commit and push, verify the remote checkpoint, report results and stop. Wait for explicit owner permission before starting the next phase. On interruption, inspect the current remote and working-tree state and resume only the incomplete authorized work.

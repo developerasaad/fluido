@@ -1,0 +1,904 @@
+FLUIDO - DESIGN
+
+Owner: Asaad Khan
+Target: Native Linux desktop, Wayland
+Specification: Visual system, materials, interaction and motion
+Architecture authority: ARCHITECTURE.txt
+Reference study: macOS 27 Golden Gate (primary), macOS 26 Tahoe (historical comparison), rust-glass and the previous Fluido implementation (engineering reference only).
+
+1. PURPOSE AND AUTHORITY
+
+Fluido is a native desktop UI toolkit, not a desktop theme, web framework or dedicated clone of an existing desktop. Its design system must be coherent enough that applications, system utilities and compositor-hosted interfaces built on it feel like parts of the same platform. The library provides the visual language, reusable controls, appearance, geometry, material and interaction mechanics. It does not implement a file manager, shell, dock, menu-bar service, notification service, operating system settings application or window-management policy.
+
+The visual objective is a compact, highly legible, refined desktop interface with controlled depth, genuinely dynamic GPU materials, precise typography, restrained interruptible motion and consistent behavior under different backgrounds, device scales and user preferences. The functional layer is visually distinguishable from the content layer. Glass is an optical rendering material with spatial purpose, not a translucent gray fill placed on every element. Fluido must have its own recognizable design identity, original component composition and licensed assets. Use public Apple documentation and the supplied design resources to study principles, states, context-specific behavior and engineering expectations. Do not reproduce proprietary Apple interfaces pixel for pixel, copy the design kit's component vectors, textures, application icons, typography files, wallpapers or Apple branding, or claim that Fluido implements Apple's internal rendering algorithm.
+
+ARCHITECTURE.txt defines subsystem boundaries, ownership, rendering contracts and platform capabilities. This file specifies how those capabilities are expressed visually. The implementation plan defines the actual engineering sequence, readiness gates and benchmark procedures. RULES.md defines coding and research rules. Do not replace this design specification with speculative source code, an independent theme engine, per-widget constants or a second library.
+
+1.1 Scope of the first implementation
+
+The initial control set is exactly the architectural baseline: Label, ImageView, Panel, Stack, Overlay, Divider, ScrollView, Button, Toggle, Slider, TextField and basic Menu content. Application Window, Popup, PanelSurface and generic compositor/headless Surface are host or surface concepts, not additional widget implementations. The material laboratory and native playground may compose these primitives to exercise every required capability. They are not production desktop applications and must not expand the widget catalog.
+
+This file specifies general recipes for future toolbar, sidebar, alert, selection, menu, scroll-edge and floating surfaces because the appearance and renderer need to support these semantic contexts from the start. That does not authorize new toolbar, sidebar, settings, notification, file manager, docking, rich editor, segmented-control or full desktop shell frameworks in the first milestone. A later component should consume the same resolved appearance and shared behavior; do not add code merely because a reference kit contains that component.
+
+1.2 Evidence classifications
+
+Use the following classification whenever a source influences a design decision:
+
+DOCUMENTED: A specific, verifiable statement in a public primary source. Identify title, canonical URL, applicable platform/version and the relevant section or video timestamp. A public API contract is evidence about externally described behavior, not proof of its private implementation.
+
+OBSERVED: An aspect visible in a reference screenshot, video frame, Figma node or supplied static design asset. Identify exact reference revision and artifact/node. A still image cannot show motion timing, actual compositor input, runtime shader sampling, dynamic adaptation, final glyph rasterization or GPU resource ownership. A design tool's effect setting may be a simulation rather than the operating system value.
+
+FLUIDO DECISION: A design value, policy, recipe, formula, token or behavior selected for Fluido itself. Values in sections 4-12 below are original Fluido baseline decisions unless explicitly marked otherwise. They are not guessed or extracted Apple constants. They are commissioning defaults to be verified against Fluido's visual and accessibility criteria; they have not been visually validated in a running implementation in this planning turn.
+
+OPEN: A fact or requirement that cannot be verified from available public evidence or depends on real runtime capability. Do not invent an answer. Preserve the uncertainty and verify the relevant source, device or actual rendered behavior. If the fact concerns a private Apple implementation, do not make its discovery a prerequisite to Fluido's independent renderer. Establish a documented Fluido design choice instead.
+
+A claim that "Apple uses X" requires DOCUMENTED evidence, or must be explicitly limited to the OBSERVED artifact and version. An original algorithm may be designed to meet the same class of visual problem, but it must be labeled FLUIDO DECISION. Do not confuse mathematical plausibility, a reference kit parameter or a shader from rust-glass with verified facts about Apple's private implementation. All public claims should be independently understandable without comparison to Apple.
+
+2. REFERENCE RESEARCH AND REQUIRED GLM WORK
+
+2.1 Evidence established in the planning study
+
+The primary official macOS 27 evidence is Apple's WWDC26 Platforms State of the Union, design-update portion, and Modernize your AppKit app, design-update portion beginning at approximately 14:09. The transcripts were consulted for this specification. They describe changes relative to macOS 26: more effective diffusion of visually complex backdrop content, stronger optical separation through darker edging and more prominent highlights, user control over material appearance, adaptation to accessibility preferences including the macOS 27 show-borders environment value, updated sidebar structure and selected-state emphasis, more consistent window corner treatment, and clearer toolbar/scroll-edge separation. The AppKit session describes a restrained response to clicks on interactive glass, not a directive to animate every surface. It discusses geometry relating to the surrounding container. These describe visible design behavior, not the constants or shader algorithms.
+
+The WWDC25 Meet Liquid Glass and Get to know the new design system sessions establish the original material concept: optics combined with dynamic interaction, adjustment to surroundings, functional hierarchy and consistency over content. The WWDC25 AppKit design session is historical guidance for native Mac context. It is not authority for a changed macOS 27 behavior when a newer platform-specific source disagrees.
+
+The public SwiftUI custom-glass documentation describes configurable shapes, tinting, interaction, composition of related glass shapes and morph transitions. The publicly named Glass variants include regular, clear and identity, with identity representing no material effect. The Materials HIG discusses regular and clear variants and reserves clear for suitable visually rich content contexts, with appearance affected by personalization and accessibility. Fluido uses its own Solid/Frost/Glass types and recipes rather than copying these platform API names or their undocumented parameter values. GlassEffectContainer and glassEffectID describe grouping and identity-related transitions. AppKit NSGlassEffectView and NSGlassEffectContainerView provide corresponding public concepts for native Mac content, including a configurable proximity for merging eligible descendants. These sources show that grouping is an explicit semantic relationship and can permit efficient rendering. They do not establish that the Apple implementation uses a specific signed-distance formula, filter kernel, GPU API or blur-pyramid layout.
+
+The AppKit NSVisualEffectView blending-mode documentation explicitly distinguishes content within a window from content behind a window. The distinction is relevant to Fluido's compositor boundary. It does not grant an ordinary Wayland client access to other windows. The authorized target and backdrop lease architecture remains governed by ARCHITECTURE.txt.
+
+The SwiftUI scroll-edge effect documentation distinguishes a stronger boundary used when pinned controls need separation and a softer blurred transition. The macOS 27 AppKit session specifically discusses the stronger style where text floats over scrolling content. Fluido will implement its own controlled equivalent design principle as a visual recipe over a ScrollView, not adopt another platform's private visual constants.
+
+The Human Interface Guidelines materials and motion pages distinguish functional/elevated elements from standard content material, emphasize context and legibility, and describe adapting motion to accessibility and input method. The practical consequence for Fluido is that optical glass, especially clear glass, is reserved and only used when it improves interaction or establishes hierarchy. Dense settings/forms/content remain calm and primarily solid.
+
+The public spring animation documentation describes continuity of velocity when compatible spring animations replace one another. The archived Core Animation guide explains model and presentation concepts that are useful independent engineering references. Neither proves exact macOS 27 control spring constants. The old Fluido/rust-glass source contains a mathematical spring implementation to study and reuse under its license if suitable.
+
+Important distinction: Apple developer sessions describe material customization in the platform releases; Apple Support appearance pages can describe settings with more specific scopes (including icon appearance), varying by release and locale. Do not infer that one published settings slider controls every native view in exactly the same manner. Fluido's own material preference applies according to this specification.
+
+No verified public source consulted here provides complete macOS 27 glass shader code, per-component blur support radii, refractive displacement coefficients, chromatic channel offsets, luminance thresholds, exact timing/damping constants, compositor render order, actual render-target formats or complete internal design token tables.
+
+2.2 Static reference audit and revision control
+
+Supplied resource: Apple macOS 27 UI Kit.zip. The local archive was inspected as a static design resource. It contains 157 files: 113 PNG resources, 41 JSON files, two font binaries without ordinary extensions and one PDF. JSON pages have structured component names and layers. The material page includes light and dark material collections and glass over both light and dark backdrops. The Kit page includes separate hard scroll-edge examples for light and dark, a soft edge example without text and table references. Other inspected pages include window states, sidebar examples, titlebars/toolbars, buttons, sliders, switches, checkbox/radio states, text fields/search fields, segmented controls, menus, popovers, alerts, dialogs, forms, scrollbars and progress indicators. Their existence establishes relevant visual-state coverage, not an instruction to implement all of them or copy their exact layouts.
+
+Relevant page IDs in the supplied archive:
+- Materials: 30B009B3-7877-4F25-855E-6336E39C1CBE.json.
+- Kit: 8BB9E8C9-93C3-4F9B-915A-9E053AA6CC05.json.
+- Windows: 27A9276F-4D9C-49A8-847E-ACE72B14FD49.json.
+- Titlebars and Toolbars: 65A28DF2-E58D-4FE1-A895-15CCC0BF817C.json.
+- Forms: FBEC33FE-F369-4BDD-BB22-C7CD70651D5B.json.
+- Change Log: 3D034C55-C963-4AAA-8FB2-ECA245F42D90.json.
+
+The earlier Figma read-only study inspected page lists and selected Golden Gate structural pages, with a version 27.0.2 changelog visible there. The local archive's Change Log has entries for 27.0.0 (June 8, 2026), 27.0.1 (June 23), 27.0.2 (October 16) and 27.0.3 (October 28). This is a material reference revision difference. Do not merge values, screenshots or measurements from those revisions as though identical. The archive is an exported static kit, not a dump of operating-system design tokens. No asset or font shipment authorization was established by having access to the archive. The two font binaries, PNG/PDF artwork and vectors are research-only, not runtime resources.
+
+Figma reference links, study only:
+    Golden Gate:
+    https://www.figma.com/design/Ypw0WmWx8VFdca81v60nWg/macOS-27--Community-?node-id=131-8996
+    Tahoe:
+    https://www.figma.com/design/nI1waTIekxM0Xf87uWSuBn/macOS-26--Community-
+
+The original community file and user-provided copy may differ in revision and coverage; retain this distinction. Golden Gate is primary for researching publicly documented macOS 27 behavior, Tahoe is historical reference. Do not conflate iOS touch-first guidance with Mac desktop behavior.
+
+2.3 Mandatory GLM research procedure
+
+Before implementing the appearance/material/motion subsystem, GLM MUST perform its own web research against current official Apple sources, using the indexed sources in section 15 as the starting set. It must collect all relevant publicly accessible Apple documentation for Liquid Glass and the macOS 27 design updates across the official technology overview, AppKit and SwiftUI references, Human Interface Guidelines, versioned release notes, WWDC26 sessions and associated sample/documentation links. Also consult the foundational WWDC25 sessions and older spring/Core Animation references where their semantics remain relevant. This is a completeness requirement for the subject, not a claim that an unindexed or private document exists or can be retrieved. Do not stop at a few generic search snippets. Prioritize the exact 27 release or SDK, then cross-check against 26 when needed.
+
+Research sequence:
+1. Identify the platform/version and publication/revision of the source. Prefer the macOS-specific documentation and WWDC26 transcript over older or mobile-only guidance for changed Mac behavior.
+2. Read the relevant official page, linked public API description and relevant caption/transcript segment. Follow related API and design-resource links until the topic is covered. Retrieve or read the actual documentation text, not merely a search result summary. If a dynamic documentation page fails to render, try an authorized browser, official transcript, official generated API reference or SDK interface matching the version. Record inaccessible items; never create counterfeit citations.
+3. For materials research: identify documented material variants, where/how they are used, what qualifies as interactive glass, adaptable contrast/tint, grouping/shape identity, morphing, scroll-edge treatment, content versus functional layers, accessibility, scale and platform differences. Identify the explicit absence of private shader definitions and numeric values.
+4. For native Mac design research: identify the public behavior of titlebars/toolbars, sidebars, menu/popover context, forms, control states, corner relationships, overlays, inactive state, contrast, pointer/trackpad input and window states. Study principles, not a blueprint for replicating Apple layouts. Verify whether a change is introduced in 27 or inherited from 26.
+5. For motion: read public spring/transaction APIs and official design guidance; separate documented continuity and interaction response from unknown private response curves. Inspect the actual old Fluido and rust-glass spring implementation contract and tests, math assumptions, accuracy and license. Do not merely substitute memorized spring equations without validating them.
+6. Inspect the supplied reference kit only as static evidence with its revision, page, semantic role and context. If no archive is available in the GLM environment, ask for it or use the accessible authorized Figma references and record the limitation. Do not create fabricated reference measurements or claim that a screenshot can identify shader uniforms, motion parameters or blending algorithms.
+7. Cross-check the proposed behavior against the finalized Fluido architecture. For rendering research additionally use the pinned Dawn API/source/tests and applicable WGSL specification; for native backdrop/surface capabilities use Wayland/compositor protocol and GPU interop evidence. Apple API semantics cannot establish that Linux has an analogous capability.
+8. Build a compact research evidence inventory of URLs, relevant section/timestamp, version, documented or observed claim, and consequence for Fluido. Keep a short checkpoint in TASKS.txt containing evidence IDs/URLs, coverage and unresolved items; put substantial new verified evidence in the source appendix of this file only when appropriate, not a bloated progress tracker. No sprawling new design-document hierarchy. Cache necessary read-only references outside production source where allowed and license-safe. Do not commit scraped documentation, video files or proprietary design resources. Save concise paraphrases and source links, not long verbatim reproductions.
+9. If official sources conflict, are incomplete or an SDK feature is version-gated, preserve the exact difference and uncertainty. Do not arbitrarily pick a value and label it an Apple specification. For Fluido behavior, use the independent baseline in this file, measure and tune it against the defined criteria. Record the reason when a changed default is supported by evidence or actual visual/performance validation.
+10. Retain a checked source list and unresolved technical questions at the relevant milestone. The research gate is not satisfied by stating that a web search occurred. It is satisfied by actual coverage of the material, motion, interaction, layout and accessibility areas and by recognizing what remains undocumented or unverified.
+
+The exact visual results and proprietary resources of Apple's OS are not acceptance targets. The acceptance targets are Fluido's design recipes, original mock scenes and observable usability/rendering qualities defined below. Where a private value is not publicly documented, that uncertainty is not permission to invent an Apple value. This specification gives GLM original values to implement, test and refine transparently.
+
+3. VISUAL LANGUAGE
+
+3.1 Identity and hierarchy
+
+Fluido's own visual character is cool, quiet and precise: graphite-like dark surfaces, subdued mineral-gray light surfaces, an indigo action accent, closely spaced functional controls and disciplined optical effects. Rounded rectangles are the default geometry, with visibly structured corners and selective capsules for stateful controls. Maintain a distinct composition, accent, type choices and corner treatment throughout. Do not use identical macOS window decoration arrangements, system glyphs, icons or application screen layouts. The visual identity is not formed by importing another desktop's assets.
+
+Three visual strata:
+
+    Interaction layer
+        focused indicators, pressed/dragged visual feedback,
+        selected handle or explicitly related morph group
+                    |
+    Functional layer
+        floating commands, active navigation, popovers,
+        anchored controls needing visual separation
+                    |
+    Content layer
+        text, imagery, editors, forms, tables, primary canvas
+
+A material's elevation is semantic, not a count of arbitrary z-index values. Foreground text in a material-bearing surface is drawn as foreground, not part of the blurred backdrop of its own surface. Controls that are simply inside a form should use solid or standard content surfaces. A content area's imagery is allowed to provide color and depth to a functional surface above it only when the actual rendering/authorization contract allows sampling it.
+
+Keep toolbars and interfaces focused on actions; do not invent decorative labels, oversized visual headings or explanations that repeat visible state. Clearly distinguish user-manipulated content from the chrome used to manipulate it. Use spacing, alignment, color role and shape hierarchy as the first tools; use shadows, blur, chromatic effects and movement only where necessary.
+
+3.2 Stable interface geometry
+
+The layout should remain stable across hover, press, focus, selection, enabled/disabled, and pointer entry/exit. Changing a state must not change intrinsic text metrics, padding, arranged bounds or hit region unless deliberate content or layout change requires it. No animation of widget height to compensate for a layout calculation error. No state-specific border stroke that shifts other content. Reserve focus and outline space or draw outside/clipped deliberately; focus rings must not cause reflow.
+
+Resize, font scale, locale and legitimate content changes remeasure the affected views using the actual current constraints. Text and image placeholder states retain meaningful sizing when the content dimensions are known. In narrow windows, trade unused space, reduce optional decoration or wrap according to the container's semantic policy; do not compress text to unreadability or hide necessary actions arbitrarily.
+
+3.3 Desktop input first
+
+A desktop UI is used through a precise pointer, keyboard, trackpad and possibly touch. Default density is compact enough for a desktop but not chosen from unverified platform pixel measurements. Pointer hover and subtle press feedback are distinct from touch feedback. Keyboard focus is never subordinate to hover. An interactive element is a real layout/semantic target, not just a decorative lens. No touch-first oversized controls throughout the desktop merely to imitate a mobile screenshot. A comfortable option improves access without forcing a separate UI codebase.
+
+4. APPEARANCE MODEL
+
+4.1 One resolved appearance source
+
+The architecture's AppearanceSnapshot is immutable per resolved generation. Preferences and semantic role resolution produce all visible style values. The view/control consumes the resolved values; the renderer receives only numeric material and paint data. The material engine never independently reads OS theme preferences. Widget-specific paint code must not contain a competing global palette, blur table, font choice or spring preset.
+
+    Host preferences + explicit application/window choices
+                       |
+                       v
+    Effective appearance preferences
+                       |
+                       v
+    Semantic tokens and role/state recipes
+            |          |           |
+        layout      paint      animation
+            |          |           |
+            +----------+-----------+
+                       |
+              View/scene snapshot
+                       |
+                  Renderer
+
+Use existing appearance/tokens, appearance/material_recipes, appearance/preferences, graphics/material and animation contracts from ARCHITECTURE.txt. Do not introduce a second ThemeManager, styling markup language, hidden CSS system or static theme singleton. Tokens are declared once in the source domain that owns them, consumed through typed roles. These names are the semantic design contract; concrete C++ field/member names should follow the architectural API conventions.
+
+4.2 Effective preference dimensions
+
+- Color appearance: Linux/system default, light, dark. System preference may change while a surface exists; deterministic fallback is light when no source provides a preference. An explicit window/app override is supported by the host contract.
+- Accent: use system or application-supplied accent when valid, otherwise Fluido's default indigo. Resolve valid foreground and focus contrast rather than copying arbitrary system accent values to every text role.
+- Density: Compact, Regular, Comfortable. Regular is the default; user/app can request compact or comfortable. Resolve from one metrics table. Density is independent of display scale and text scale.
+- Text scale: follows accessible configured size policy. No assumed fixed DPI or physical pixel height. Font scale and device scale are separate.
+- Contrast: standard or increased. A preference increases legibility; it does not change layout or control selection semantics.
+- Transparency: standard, reduced. Reduced transparency replaces sampling/translucency with a legible solid material recipe. It is not just a cosmetic increase in blur.
+- Optical appearance strength: normalized choice 0..1 from a clear-biased look to a more solid tinted look. Default 0.55. This is Fluido's original preference, not a documented exact Apple value. It affects eligible functional materials only, not content color or window opacity as a whole. Contrast/reduced-transparency overrides have priority.
+- Motion: standard or reduced. Affects spatial transition magnitude and spring use, not timing of business actions, keyboard behavior or data state.
+- Borders: standard or emphasized structural boundaries. This is independent of increased contrast but commonly used together. The design must work when borders are requested or forced for legibility.
+- Activity: active/inactive native window or surface where host reports a legitimate activation state. Inactive state cannot disable unrelated controls or strip accessible values.
+- Direction/language: derive from effective locale and text bidi shaping. Use leading/trailing roles, not hard-coded left/right placement except for physical phenomena such as a stable light direction.
+
+Priority: explicit accessibility need and safe material capability override optical strength, visual enhancement and state embellishment. System accessibility preferences are not undone by a window's decorative style choice. Explicit appearance changes must be applied atomically at the next committed generation, with proper layout/semantic invalidation where needed. If only color changes, avoid unnecessary layout. Re-resolve resource generation and effective font scale when typography metrics change.
+
+4.3 Palette
+
+The following are authored Fluido sRGB colors, encoded 8-bit RGB notation. Decode to linear RGB before GPU filtering/composition. Hex values are not Apple colors or reference-kit extracts. Keep RGB conversion, premultiplication and output format handling in the graphics/foundation layer.
+
+Role                         Light       Dark
+Canvas                       #F3F5F8     #161B24
+Surface                      #FFFFFF     #1D2430
+RaisedContent                #E8ECF2     #283140
+Field                        #FFFFFF     #202836
+TextPrimary                  #202634     #F1F4FA
+TextSecondary                #49566A     #BFCADE
+TextMuted                    #5D687A     #A2AFC3
+BorderInteractive            #717E91     #8593A9
+SeparatorDecorative          #CFD6E1     #3F4B60
+Accent                       #3F51B5     #A5B1FF
+TextOnAccent                 #FFFFFF     #19234F
+Selection                    #DCE3FF     #35487C
+TextOnSelection              #283778     #EEF1FF
+Destructive                  #A72C3F     #FF9DA9
+Success                      #216C51     #82D9B5
+Warning                      #855616     #F0C17B
+Focus                        #3C4EBA     #A5B1FF
+DisabledText                 #5A6678     #A8B5C9
+DisabledFill                 #E4E8EE     #303949
+ControlHover                 #E5EAF1     #323D4E
+ControlPressed               #D5DDE8     #414E63
+Track                        #717E91     #74839A
+Knob                         #FFFFFF     #EAF0F8
+
+TextMuted is supplementary information and must remain readable; do not use it on arbitrary darkened overlays without resolving contrast. SeparatorDecorative is visual grouping only and is not a mandatory 3:1 interaction boundary. BorderInteractive distinguishes a meaningful input boundary. Contrast-sensitive structural boundaries use the stronger border role or a resolved higher-contrast variant. A control can omit a border only if its meaningful shape and states remain unambiguous, including under reduced transparency.
+
+Accent rules:
+- Primary action uses Accent fill and TextOnAccent resolved as a legible pair.
+- Selected list/menu/content regions use Selection and TextOnSelection rather than a block of saturated accent everywhere.
+- Accent icon or focus ring belongs to a meaningful state or action, not every decorative icon.
+- For arbitrary custom accent, derive tonal variants in a stable perceptual or luminance-aware transformation. A chosen on-accent foreground must pass contrast on the final fill; if neither intended white nor dark foreground is sufficient, adjust the fill/foreground pair. Do not multiply a random RGB by a magic constant separately in each widget.
+- Accent changes do not change metrics, typography, hit bounds or accessibility role.
+- Destructive meaning uses the correct label/icon or confirmation where necessary, not color alone. Avoid using destructive accent for ordinary dismiss actions.
+
+Primary action hover/pressed fills are derived from Accent by a centralized mix with a contrasting semantic color. As baseline: light accent may darken by 6% and 12% toward the dark primary color on hover/press; dark accent may lighten 4% on hover and darken 8% toward its dark on-accent color on press. These are original mix weights in linear color unless a shared perceptual-color function is intentionally chosen. Always re-evaluate TextOnAccent and state boundary contrast. If a derived variant fails, adjust the variant centrally. No per-control overrides to conceal an invalid palette.
+
+Inactive state changes emphasis rather than blindly reducing alpha across the whole view. Keep text legible, use neutral selection/hover recipes with selected state carried by structure, and do not alter control dimensions. Disabled state uses DisabledFill/DisabledText with no click callback, press effect or pointer capture. The disabled state is explicitly visible through semantics as well as appearance. Do not dim all descendants via whole-group alpha where it damages readable labels unnecessarily.
+
+4.4 Contrast and accessibility visual thresholds
+
+Use the public W3C contrast ratio definition as a measurable design target for this native toolkit, not a claim of legal or site-level WCAG conformance. Target at least 4.5:1 for ordinary enabled foreground text (including controls and captions), 3:1 for essential non-text control boundaries, indicators and focus cues. Large headings may use the lower 3:1 threshold only when clearly classified and tested; the palette should generally exceed it. Increased contrast aims for at least 7:1 for primary text where practical and stronger structural cues, without changing meaning or layout. Avoid relying on color alone; combine labels, selection shapes, checkmarks, outlines or state communication.
+
+Reference arithmetic for the chosen opaque palette: light TextPrimary on Canvas is about 13.85:1; light TextSecondary on Surface about 7.44:1; light TextOnAccent on Accent about 6.87:1; dark TextPrimary on Canvas about 15.67:1; dark TextOnAccent on Accent about 7.41:1. These ratios were calculated using the encoded colors converted to relative luminance, not captured rendered frames. They do not establish contrast over glass or arbitrary custom colors.
+
+For each material that contains potentially low-contrast content:
+1. Resolve candidate foreground and optical recipe for the effective surface/active state.
+2. Estimate or obtain bounded local backdrop luminance after the actual intended diffusion/tint; avoid relying on wallpaper average or a single global pixel. A GPU statistic may be asynchronously available if supported. The previous safe appearance, a conservative default, or a solid fallback is used while unknown.
+3. Choose stable foreground (dark or light) and adjust a neutral/tinted protective layer until required contrast is achieved. If worst-case local complexity or unknown backdrop prevents a valid optical state, use denser frost or opaque fallback. Never sacrifice text readability to preserve transparency.
+4. Apply hysteresis / asymmetric enter-exit thresholds for automatic foreground switching so minor backdrop changes do not cause flashing. The contrast safety bound takes priority over hysteresis; do not knowingly leave illegible text while waiting for a transition. When primary foreground changes, transition via a protective background or switch atomically if crossfade would violate contrast.
+5. Test the final composited pixels on representative difficult backgrounds, not merely source hex codes. Text and icon coverage is evaluated using appropriate full-coverage glyph regions plus actual visual inspection; antialiased edge pixels alone do not define the nominal contrast ratio. Use conservative bounding of representative background samples. When required information is unavailable, report uncertainty and avoid an unsafe material.
+
+For reduced transparency, all semantic functional surfaces map to opaque, legible solid backgrounds; transparency surrounding the actual shape may still be necessary for a popup's transparent outer margins. Reduced motion preferences never remove focus, text cursor or action result cues. Increase contrast and show borders must work together with light/dark, custom accent and inactive state; do not make them one mutually exclusive theme flag.
+
+5. TYPOGRAPHY AND ICONOGRAPHY
+
+5.1 Font selection
+
+Fluido does not ship Apple's proprietary San Francisco or SF Symbols files from the supplied archive. Use the installed Linux system font preference through Fontconfig. For a stable original look, the reference preference is Inter if available and the user does not explicitly choose another family, then Noto Sans or system sans-serif; choose locale-compatible fallback fonts based on actual script and glyph coverage. System monospace or an appropriately licensed configured monospace font is the code/value role. Use system color emoji where supported. Fonts are selected by the existing TextSystem and Fontconfig, not by a file path hard-coded in every component. Bundled font downloads require verified license, attribution and exact release; avoid a mandatory bundle for runtime. For deterministic captures, choose and record a specific legitimately licensed fixture font and actual version. Do not assert pixel identity across different system font sets.
+
+Font fallback follows script, language, glyph coverage and shaping needs; do not force Latin fallback on multilingual text. Avoid manually computing text widths using character count. HarfBuzz/FreeType/ICU metrics (as specified in ARCHITECTURE.txt) determine actual glyph advances, line breaking, ascent, descent, caret and selection layout. Layout should use logical text metrics consistently with painting. Typography must support mixed scripts and bidirectional content; never reverse strings manually.
+
+5.2 Text roles and baseline metrics
+
+All sizes below are original logical-unit design defaults, not Apple points or exact pixels. The text system maps logical font size to shaped line metrics and raster scale. Values are regular text scale. Line-height targets are minimum nominal design line heights; if real font metrics, combining marks, emoji or scripts exceed them, expand rather than clip.
+
+Role                Size LU    Weight       Nominal line height LU
+Heading             21         600          28
+SectionHeading      16         600          22
+Body                14         400          20
+Secondary           13         400          19
+Control             13         500          18
+Caption             12         400          17
+Monospace           13         400          19
+
+Use Tabular figures for rapidly changing numeric columns where the selected font supports them. Font weights are requested semantic weights; if unavailable, use the nearest supported real weight or documented system fallback rather than arbitrary faux bold everywhere. Do not increase text weight in hover/pressed states if it causes reflow. Selection emphasis that calls for a semibold role must reserve dimensions, use the same metrics where possible, or explicitly remeasure only when appropriate. A tool label is not a heading. A section heading is not introduced if grouping already makes meaning clear.
+
+Default text truncation policy is explicit per control/content. Short control labels fit or use defined ellipsis with accessible full value; content text may wrap. Critical warning/error/value text never silently disappears behind truncation; expose full meaning, reflow or use accessible alternate affordance. TextField scrolls its horizontal editing viewport to show the caret; its text remains actual shaped text, not a clipped bitmap placeholder.
+
+TextScale applies to font sizes and enough vertical/horizontal metrics to accommodate expanded content; check common values 1.0, 1.25, 1.5 and 2.0, and locale-expanded strings. Device scale affects rasterization, not the semantic font scale. Alignment is by glyph metrics and baseline, not matching rectangle heights by hand. Keep icon and text baselines/centering consistent for multiline content.
+
+5.3 Icon and cursor design
+
+Use original geometric icons or a compatible licensed icon family (for example audited Lucide or Tabler assets where appropriate). If used, use one consistent stroke/weight family, with verified license and NOTICE. Do not ship a broad icon collection simply because it exists; the initial control set requires only common check, directional, dismiss, selection, search/clear where the control needs it. Do not copy Apple glyphs or use Apple system application icons. Use standard Linux cursor resources or native cursor protocol integration; no custom cursor skin needed.
+
+Baseline icon canvas 16 LU, compact 14 LU, comfortable 20 LU. Use a consistent optical stroke around 1.5 to 2 LU at regular size, adjusted only for the chosen vector family's actual geometry. Meaningful small icons require adequate contrast; inactive icons do not become unreadable noise. Make icons direction-sensitive where the meaning is leading/trailing; leave physically meaningful up/down or invariant symbols unchanged. Never implement every icon as a special shader. Icon-only controls require an accessible label and discoverable meaning (tooltip/content where appropriate). Hit targets are control bounds, not the drawn glyph's nontransparent pixels.
+
+6. GEOMETRY, LAYOUT AND DENSITY
+
+6.1 Logical space
+
+All design measurements use LU (Fluido logical units). LU are not claimed to match macOS points or physical pixels. At scale 1, nominal raster mapping is one buffer pixel per LU where the host metrics permit; at fractional or integer scale, use actual SurfaceMetrics and the presentation transform. Do not scale the entire UI bitmap after rendering; text and geometry are rendered at target scale. Layout resolves in logical coordinates, then pixel snapping is used for thin strokes and eligible alignment at rasterization. Parent/child coordinate transforms and hit testing follow the architecture.
+
+Use axis start/end, cross-axis baseline/center, leading/trailing padding, measured intrinsic widths, and explicit constraints. Prevent asynchronous font discovery or first material probe from moving geometry without a legitimate metric change. Layout should be identical across light/dark, motion/transparency toggles and ordinary control states.
+
+6.2 Original spacing scale
+
+Define one spacing token family, in LU:
+    none 0
+    hair 2
+    tight 4
+    small 6
+    adjacent 8
+    group 12
+    inset 16
+    section 20
+    major 24
+    generous 32
+
+Use 4 to 8 for related elements such as icon and label, 8 to 12 between independent controls, 12 to 16 for ordinary inner padding, and 20 to 24 between semantic sections where separation matters. This is a semantic scale, not a mandate to pad every container. A list of commands is dense; a large editor view can use the whole space. Avoid nested padding that produces unintended blank strips. In a standard form row, alignment and relation between label, control and help text remain consistent without arbitrary repeated headings or card wrappers.
+
+6.3 Density tokens (minimums at default text scale)
+
+Metric                       Compact    Regular    Comfortable
+ControlHeight                28         32         38
+ControlPaddingInline         9          11         14
+ControlPaddingBlock          4          6          8
+ControlIconSize              14         16         20
+ControlIconGap               6          8          8
+IconOnlyTargetMinimum        28         32         38
+MenuItemHeightMinimum        26         30         36
+SidebarRowHeightMinimum      28         32         38
+FieldHeightMinimum           28         32         38
+FormRowHeightMinimum         32         36         42
+GroupGap                     8          12         16
+PanelContentInset            12         16         20
+ToolbarBandMinimum           40         44         50
+ScrollThumbVisibleWidth      5          6          8
+ScrollThumbHitWidth          12         14         18
+
+ControlHeight is a lower bound, not a fixed clipping rectangle. The content must fit measured text, inset and state indicators. If actual font or scale needs greater size, layout grows. Minimum icon-only target is for pointer/keyboard desktop use; touch-oriented hosts may choose a suitable larger access metric voluntarily without a separate component design. Hover can expand visual hit cues, but pointer hit geometry should already be stable and generously enough sized. Do not silently use different padding for selected or active variants. Width is intrinsic to content plus inset/indicator requirements or assigned by the container. No fixed application-specific widths in shared widgets.
+
+6.4 Shape family and nested corners
+
+Fluido's original corners emphasize structured rounded rectangles rather than making every small action or window into a capsule.
+
+Role                         Baseline radius LU
+Small indicator              4
+Control                      7
+Field                        7
+ControlGroup                 9
+Selection                    8
+RaisedContent                10
+Popup/Menu                   12
+FloatingPanel                16
+ClientDecoration outline     12, only if host permits
+Capsule                      min(width, height) / 2
+
+Use the same shape in normal/hover/press/focus; focus contour derives from actual shape. A switch track, knob or progress handle may be capsule/ellipse where shape communicates its behavior. A compact rectangular text button keeps its modest Control radius. Do not round tiny separators, checkmarks, plain text background or an entire content pane merely because optical glass exists. Do not impose a native outer radius where the host/compositor owns decorations.
+
+Nested-corner relation: when an inner rounded boundary is intended to visually follow a parent outline at inset d, use radius_inner = max(0, radius_outer - d), clamped to half the smaller dimension of the inner shape. This is a geometric construction chosen for Fluido, not an undocumented Apple corner formula. Use only for intentionally related contours; unrelated child controls use their semantic role radius. Rounded-rectangle coverage must be antialiased at fractional scales. A continuous-corner option is an independently verified geometry type; if its approximation is unsupported initially, use the documented standard rounded rectangle, not a distorted per-component Bézier copy.
+
+Borders: default 1 LU interactive border where needed, emphasized outline 1.5 LU or one/two crisp device-pixel equivalents as appropriate for scale; focus ring 2 LU with 2 LU separation from the actual control boundary, reserve/clip correctly. Decorative divider is 1 device pixel where practical, contrast chosen by semantic role; its logical layout slot does not depend on GPU samples. Shape, clip, input region and semantics are consistent with displayed geometry.
+
+7. MATERIAL SYSTEM
+
+7.1 Material hierarchy
+
+Use exactly the architectural material descriptions SolidMaterial, FrostMaterial and GlassMaterial. Appearance recipes map semantic SurfaceRole and effective state onto one of these types. Avoid implementing a "glass button shader", "dock shader", "menu blur shader" and independent "sidebar effect" with duplicated sampling and tint logic. A shape is the draw geometry; a material describes appearance. The same Material can be applied to a different allowed shape without a separate native control class.
+
+    Resolved appearance + SurfaceRole + interaction state
+                           |
+                           v
+         Material recipe (Solid / Frost / Glass)
+                           |
+                  geometry + clip/group
+                           |
+                           v
+         Painter -> RenderFrame -> RenderPlan -> GPU
+
+Solid: opaque color or explicitly premultiplied simple fill and optional structural outline. Content, Fields, dense rows, panels that must read clearly, and unavailable optical sources use Solid. A decorative alpha fill is not automatically glass.
+
+Frost: standard backdrop diffusion with a neutral/color tint and controlled edge/shadow treatment. It does not refract across a lens. Use for secondary functional surfaces and overlays when legibility/contrast is dominant. Avoid interpreting every frost surface as a floating piece of material.
+
+Glass: authorized preceding backdrop sampled through a local optical edge/bevel and bounded displacement, with diffusion, protective tint, subtle reflective highlight and separation. Eligible functional surfaces and transient interactive highlights use it when it serves hierarchy or feedback. It is not just a transparent card, saturated border, noise texture, gradient or static painted fake reflection. Actual effect varies as the supplied backdrop changes. It must remain coherent without visible backing content; if no legitimate source exists, resolve to a legible Frost or Solid fallback that does not falsely claim cross-window refraction.
+
+7.2 Role-to-recipe map
+
+Content: solid Canvas/Surface. No full-area glass effect behind paragraphs, document canvases or editing content just for decoration.
+RaisedContent: solid RaisedContent or Surface, optional border/quiet shadow if elevation meaningful. An ordinary grouped form is not a floating glass card.
+Navigation: a functional rail/band over content; solid when part of ordinary structure, Frost when content legitimately moves underneath and privacy/capability allow it, Glass only when expressly presented as a floating functional surface and contrast passes. Navigation remains visually subordinate to content.
+FloatingPanel: Frost by default for dense labels or menus; Glass for an explicitly opted-in low-density floating functional shape when authorized source and legibility allow. Panel boundary is legible. Glass is not applied recursively to every child.
+Overlay: protective solid/scrim and legible dialog/menu surface; Frost optionally in the actual overlay boundary with appropriate backdrop. Modal scrim is not an optical lens. Preserve modal scope, dismissal, readable foreground.
+Control: standard solid fill/outline, unfilled quiet action, semantic accent/selection. Reserve optical effect for a functional group or transient state. Disabled controls use opaque/deemphasized state, no active distortion.
+InteractiveHighlight: local lens-like emphasis where useful for drag/press/selection of an eligible optical control; a temporary effect linked to actual interaction. When not interactive or material unsupported, resolve to a visibly meaningful solid tint/highlight rather than an invisible shape.
+
+Ordinary in-window surface and authorized compositor-provided backdrop are distinct. For a Glass or Frost draw, the source policy is explicit and constrained by host mode:
+- Isolated opaque: own preceding scene only.
+- Isolated transparent: own preceding scene only, outside coverage stays transparent. Do not sample unrelated windows.
+- Compositor-integrated: trusted authorized backdrop plus already composed local content, with correct ordering, mapping and synchronization.
+All styles use the same logical layout in each mode. A missing external backdrop results in solid optical substitute with the correct semantic boundary, not a fabricated wallpaper screenshot. A backdrop lease is not a design asset. The renderer's contract determines whether the final output replaces a region or represents an isolated transparent layer; do not double composite the captured backdrop.
+
+7.3 Original material commissioning parameters
+
+These numeric parameters are independent Fluido baseline tuning targets. They define visual behavior to implement and calibrate; they are not measurements from Golden Gate, Apple's shader uniforms, or claims of exact OS results.
+
+The blur parameter below describes the target diffusion as an approximate effective Gaussian standard deviation (sigma, LU) of the interior at scale 1. A mip-pyramid or other validated finite filter can approximate that frequency attenuation; its actual mip level count, filter taps and support are implementation details. The actual kernel support in target pixels must be derived or conservatively measured, not treated as equal to sigma or copied from an arbitrary reference screenshot. For a Gaussian approximation, conservative 3*sigma support plus the transform, displacement, shadow and AA extents is an initial planning model; the actual implemented filter reach is authoritative for damage and capture correctness. No private Apple kernel is asserted.
+
+Recipe                     sigma LU    tint weight light/dark    optical edge width LU   max offset LU
+FrostQuiet                   5          0.68 / 0.76                 0                     0
+FrostPanel                   9          0.76 / 0.83                 0                     0
+GlassFunctional              8          0.48 / 0.60                 4                     2.0
+GlassInteractive             5          0.27 / 0.36                 3                     1.6
+
+Tint color is effective Surface or RaisedContent depending on role, with optional semantic accent contribution no greater than 0.12 of tint mix by default when explicitly selected. Tint weight is a linear-light mix of the diffused optical background and the resolved tint color, not a second opacity of the already-composited full surface. Above weights are baseline at default appearance strength, and are overridden by contrast or solid fallback. A Material recipe has one explicit coverage/alpha convention determined by render mode. Do not implement tint via double-premultiplication or screen-space darkening of foreground content.
+
+Optical appearance strength p is clamped 0..1, default p0=0.55. For an eligible glass recipe with default tint weight a0, choose a bounded tint function such as:
+    p <= p0: a = a0 - 0.18 * (p0-p)/p0
+    p >  p0: a = a0 + (0.94-a0) * (p-p0)/(1-p0)
+    clamp a to [0.12, 0.94] before contrast adaptation.
+At larger p, diminish displacement gradually toward zero at p=1, reduce highlight intensity if differentiation is no longer visually useful, and keep geometry/semantic appearance consistent. More opacity does not have to mean more blur. For Frost use a narrower change (at most 0.08 below a0 toward the clear end) because its functional purpose is diffusion/protection, not optical novelty. If reduced transparency is on, use Solid regardless of p. In increased contrast, choose a sufficient protective tint or Solid regardless of p. Reading a newer upstream design doc can justify revisiting this Fluido preference, but does not authorize passing off an Apple implementation parameter as ours.
+
+Stable shadow baseline, where such elevation is meaningful:
+    raised content: offset y 1 LU, effective blur sigma 3 LU, max alpha 0.12 light / 0.22 dark.
+    floating panel: offset y 5 LU, sigma 10 LU, max alpha 0.18 light / 0.34 dark.
+    pressed interactive shape: reduce elevation shadow by up to half as it seats toward the surface; no size or position reflow.
+Shadows originate from actual shape coverage, are clipped/isolated correctly and use neutral darkened tones. These are original values; calibrate with actual pixel captures and avoid thick black borders from excessive overlapping shadow. Do not render a shadow for every flat content item. For a modal overlay use a separate original scrim role (light 0.28 black-equivalent mix, dark 0.42), applied to background only; raise as needed for visual separation and accessibility, never to obscure required modal content.
+
+Optical separation uses an asymmetric, restrained highlight and darkened edge derived from shape normal and a fixed scene-light direction, not wallpaper-independent white stroke everywhere. Baseline direction is upper-left in local surface coordinate orientation (-0.6,-0.8 normalized) for consistent hierarchy. Peak outer highlight contribution is limited to approximately 0.18 light / 0.22 dark of white-equivalent mix and darker edge contribution to 0.10 light / 0.16 dark of neutral dark mix before contrast adjustments, distributed within optical edge band. This is an authored reference appearance, not a claimed physically calibrated light model. Use gradual smooth falloff with no hard split at corners. Do not paint universal circular bright rims that resemble glossy buttons when the rest of the panel is flat. Foreground content remains unaffected.
+
+Chromatic dispersion is an optional optical detail, disabled by default in dense navigation, text controls and general surfaces. The renderer may demonstrate an independently designed dispersion variant in a focused material fixture; maximum separation across channels at the edge is 0.35 LU initially, zero in reduced-transparency/increased-contrast modes and outside eligible optical region. No color fringing on foreground text or glyphs. Dispersion is not a mandatory signal that glass exists; displacement, diffusion, tint, contrast, edge and real-time backdrop change are more important.
+
+7.4 Rendering behavior of the original optical material
+
+For the visual requirement, the renderer must execute a genuine backdrop-dependent draw. The numerical implementation is owned by the graphics subsystem and must satisfy architecture invariants.
+
+    authorized preceding scene
+                |
+                v
+    capture ROI including filter and optical reach
+                |
+          +-----+------+
+          |            |
+       diffuse       bounded edge sampling
+          |            |
+          +-----+------+
+                |
+       tint/protect contrast
+                |
+       darkened edge + restrained highlight
+                |
+        material coverage + shadow
+                |
+     foreground text/icons and later content
+
+A possible original approach uses an analytic SDF for supported rounded rectangular/elliptical primitives or their checked masks. Let d be signed distance in LU with negative inside, n the normalized outward gradient where stable, and t = clamp(1 + d/w, 0, 1) inside an edge band of width w. Choose a smooth envelope e(t) (for example a bounded cubic smoothstep shape), and sample a coordinate displaced by a bounded function of e and the local normal. Choose sign and envelope based on demonstrated lens appearance on a checker/line fixture; this is an implementation design variable, not a claim about optical constants inside Apple OS. If distance/gradient is nonfinite or normal is indeterminate, use zero displacement. Interior outside the optical band approximates a diffuse material. The actual implementation must handle transforms and target pixel mapping consistently, analytic coverage, corner continuity, optional channels and source bounds without texture read/write aliasing. The declared max offset is a real bound included in material reach. Sampling from an uninitialized/unauthorized region is forbidden.
+
+For each effect:
+- Clip according to actual shape; sample a sufficient preceding-scene region outside the shape only where authorized. Don't erroneously blur the clip edge by cropping the source to the exact final shape.
+- Preserve full coverage in the interior and proper AA on boundaries. Do not generate transparent fringes with straight-alpha filtering.
+- Tint and shading operate in linear light. Alpha/coverage is applied exactly once. For a composited external source use the architectural replace-region contract, not a second blend on top of the same external backdrop.
+- Use actual luminance/complexity to adapt protection, not randomized effect intensity or unverified background color heuristics.
+- Isolate shadow/coverage and grouping in the right ordering. Do not capture the control's own foreground label, later layers, or stale content where updated damage affects the effect.
+- No permanent blurred screenshots, pre-baked wallpaper blur, CPU readback per frame or programmatic capture of unrelated windows as a workaround.
+- Prefer stable lower quality filter approximations over changing visible metrics or dropping contrast. Test all recipes at fractional scale, with clipping and overlapped materials. A performance tier may simplify sampling and decorative optics before affecting material boundary semantics.
+- If no valid backdrop or device feature exists, the centralized Material recipe selects a predictable Solid or Frost form in the same shape. This is a supported capability-dependent design state, not an exact fake of glass.
+
+The render plan, blur implementation, shader names, color formats, target leases, damage propagation and synchronization are defined by ARCHITECTURE.txt. Do not create another compositing engine just to implement these visual recipes.
+
+7.5 Grouping and morphing
+
+Related interactive glass shapes can be grouped explicitly when they represent a single logical functional cluster. Grouping does not mean all nearby controls blend automatically. Default merge eligibility is off; the ordinary renderer may still batch independent compatible shapes without fusing their geometry. In a deliberately grouped transition, use stable identity, shape correspondence and bounded proximity to perform a visual merge or split. The model's authoritative layout, event targets and semantic identities remain independent. A merged paint region does not invent a combined click target.
+
+Commissioning merge distance threshold is 8 LU for a purpose-built fixture, tunable in the explicit group and no greater than the group spacing/interaction design requires. When two shapes are far apart, union behaves as separate material shapes. When near, use a smooth SDF union or equivalent bounded mask construction that preserves coverage and geometry continuity. A polynomial smooth-min is one possible independent algorithm; validate its extent and continuity. Bound its influence so unrelated content, neighboring controls and shadow do not fuse. Do not move actual controls into different positions or reflow them because a visual transition fuses shapes.
+
+If a selected element or popup transitions between locations, use a stable matched pair with compatible shapes. If identity/shape correspondence cannot be proved, crossfade or a bounded transform instead of guessing a continuous morph. A removed view's visual exit snapshot cannot receive input or accessibility actions. No arbitrary vector-path morphing is required by this phase. A large morph, squeeze or bounce must be reduced/skipped when accessibility requires it.
+
+7.6 Scroll-edge treatment
+
+The public Mac design sources describe legibility when content scrolls beneath pinned controls. Fluido's own recipe is driven by actual overlap/occlusion of a ScrollView's content behind a declared functional band, not merely scroll offset > 0 or the presence of a scrollbar.
+
+Modes:
+- None: content does not extend underneath, or pinned band is already opaque and provides separation.
+- Soft: content/imagery only overlaps a non-text or lightly separated functional region; a gradual Frost transition over 14 LU nominal transition depth (up to 24 LU in comfortable layouts) with neutral tint, no extra decorative divider.
+- Defined: overlap beneath a band with interactive labels or free-floating text requires a clearly protective, near-opaque band. Use FrostPanel/solid resolved surface with one meaningful boundary line where needed, transition depth about 8 LU along the content side. Keep top label luminance stable. This is named Defined in Fluido, not Apple's hard-edge API.
+
+Where content reaches a pinned toolbar/band, the protective fill becomes a continuous band across its actual functional width; do not draw independent high-cost blurred pills over every pixel or double blur a background already frosted by its parent. Use current geometry and effective role; activation depends on intersection of scrolling content with the overlap zone. If the scroll returns to its unobstructed end, restore normal recipe. Animate visual opacity/tint smoothly only if it preserves contrast and does not alter arranged size or hit region. Reduced transparency maps to a solid defined band and divider. Empty or non-dependent content must not introduce a fictitious scroll-edge overlay.
+
+This is a reusable recipe/paint behavior driven by ScrollView and composition roles, not a mandate for a full Toolbar class in the initial baseline.
+
+8. INTERACTION STATE MODEL
+
+8.1 State resolution
+
+A shared controls/state policy determines presentation from actual model, focus, pointer capture, enablement, active surface and accessibility preferences. Do not maintain separate independent booleans in every widget that can get out of sync with input routing. Role-specific recipes consume the state; event dispatch and RangeMapping/PressInteraction provide the behavior.
+
+States and their meaning:
+    Resting       eligible for input, not hovered/pressed
+    Hover         pointer is actually over a hit-testable control
+    Pressed       active primary press/capture or legitimate keyboard press
+    Selected      model value/selection indicates selected
+    Checked       Boolean model state on
+    FocusVisible  keyboard focus cue, independent of hover/selection
+    Disabled      model disables action; no pressed or hover feedback
+    Inactive      host surface not active; does not imply disabled
+
+FocusVisible is an overlay/outline independent of color fill. Selected and Checked are semantic states independent of press/hover; a pressed selected button remains selected until the action changes model value. Render state precedence:
+    effective disabled
+        -> neutral disabled recipe, no active interaction
+    otherwise base role and model selection/check/active state
+        -> hover treatment
+        -> active press/capture treatment takes precedence over hover
+        -> focus cue remains visible where valid
+        -> contrast/transparency/motion/borders enforce safe final recipe
+
+Losing focus, native cancellation, reparenting/removal, hidden/disabled state or modal-scope change ends active capture/press and cleans up transient effects. Input sequence must be legitimate: press arms a button, release inside valid target activates once; pointer cancellation or release outside policy cancels. Keyboard Space/Enter behavior uses normal focus/command policy, not forced pointer simulation. Menus, sliders and text fields have their own semantic action patterns but share focus/cancel rules. Do not dispatch duplicate actions from both animation completion and input.
+
+8.2 Visual treatments
+
+Resting:
+- Quiet action on content may have transparent background with clear label/icon.
+- Ordinary outlined/filled control uses Solid or its resolved appearance, not arbitrary glass on every button.
+- Stateful switch and slider show their actual current value at rest.
+
+Hover:
+- Quiet action gains a soft ControlHover fill or appropriate neutral outline where needed.
+- Filled action shifts tone centrally; no abrupt geometry expansion or reflow.
+- Do not invent ripple animations as universal desktop hover. Feedback is deliberate, local and fast.
+
+Press:
+- Use ControlPressed tone, modest elevation reduction and optional brief property motion on a meaningful interactive element when animation enabled.
+- Optical press can emphasize lens/edge locally where the material is already eligible. It should not make an entire functional panel bounce just because a child control is clicked.
+- Keep the hit region consistent during a visual transform; use committed presentation mapping where the visual actually changes geometry. Do not make pointer interaction more difficult by moving the target under the pointer.
+- On release, retarget from current presentation state; do not snap to a prior animation start or double scale.
+
+Selection:
+- Use selection background and readable foreground; accent used for meaningful selection markers.
+- Selection persists independent of hover and active pointer. Inactive selection remains identifiable through structure and semantics, not saturated color.
+- Focus ring is distinct from selected state. Do not confuse selected with focus or checked.
+
+Disabled:
+- Use the disabled pair (not an arbitrary 20% alpha) and adequate structural clarity.
+- No input or animation triggered from an attempted disabled press. Preserve layout and accessible state. Do not present an unavailable action as enabled under a material's automatic contrast switch.
+- Tooltips or accessible explanation for unavailable action may be a future consumer behavior if needed, not extra initial controls.
+
+Focus:
+- 2 LU outline using Focus role, offset 2 LU as feasible with shape-relative contour; two-tone/opaque backing if contrast on changing glass cannot be guaranteed.
+- Focus must not be conveyed solely by a one-pixel color difference. Ensure it is visible on hover, selected, accent and high-contrast materials. Keyboard focus follows actual focus scope, not mouse hover.
+
+9. INITIAL COMPONENT RECIPES
+
+All components in this section consume existing central typography, spacing, appearance, input, text, semantic and animation contracts. Geometry values are original Fluido defaults; intrinsic content and increased text scale may expand them. No direct GPU calls, protocol imports or independent blur constants in a view implementation.
+
+9.1 Label
+
+One conceptual primitive serving body, heading, caption and secondary roles rather than separate title widgets for every visual size. Layout is measured using TextLayout under actual constraints; content may be single line, explicit wrap or truncation with full semantic name/value. Text roles inherit effective appearance; enabled/disabled and inactive styling reflects semantic context without automatic meaningless opacity. Baseline alignment to other labels and controls. Default Label is non-focusable and non-interactive; consumer controls selectable/editable or action text through their appropriate roles. Painting uses true shaped text and existing glyph atlas. No draw-text-in-every-widget utility duplication.
+
+9.2 ImageView
+
+Use one decoded/uploaded Image resource with explicit color encoding, actual intrinsic size and fitting policy. Contain, Cover or explicit stretch only where requested; preserve aspect ratio normally. Specify clipping and corner role as appropriate. A decorative image is not automatically accessibility text; meaningful imagery has a supplied name/description. A missing/loading image preserves expected layout if size known and uses a restrained neutral placeholder only while necessary, not an elaborate skeleton framework in this initial implementation. ImageView must not fetch network data or own a custom shader. No incorrect stretch during window resizing.
+
+9.3 Stack and Overlay
+
+Stack owns and arranges child views horizontally or vertically; spacing/padding, cross alignment and flexible growth follow the geometry tokens and actual Constraints. No automatic background, shadow, inset or card styling. Overlay arranges explicitly overlapping content and pinned functional elements with known order; use it for material fixture, badge-like cue or layering only when overlap has meaning. Overlay does not implicitly make its full area glass. Input routes to topmost eligible visible child with proper clipping/transparent region policy. Layout geometry stays stable when children change interaction state.
+
+9.4 Panel
+
+Panel is generic content container with a SurfaceRole, content inset and shape. A standard RaisedContent panel uses a restrained solid background or subtle separator; not every section needs a panel. FloatingPanel context can resolve to FrostPanel or eligible GlassFunctional as defined in section 7, drawn once as the panel's material before its content. Use PanelContentInset based on density, no redundant extra nested card padding. Shadow only when actual elevation exists. Radius follows role and intentional nested edges. Empty panel has no unnecessary headings or filler status. Panel receives input only via legitimate child or assigned view semantics; decorative material alone should not steal clicks.
+
+9.5 Divider
+
+Decorative structural line using SeparatorDecorative where a line adds meaning; optional stronger semantic boundary if needed to identify interaction. Uses current scale for crisp edge; no fixed physical-pixel gaps accumulated through layout. Divider by default is noninteractive and excluded from accessibility unless semantic separator is meaningful to a collection. No separate gradient for this component. Where stronger contrast mode requires boundary, resolve centrally.
+
+9.6 ScrollView
+
+Scrollable content has one logical content root and viewport; clip correct content and optical layering. Vertical/horizontal scrolling follows actual axis policy, continuous trackpad deltas, discrete wheel input and nested scroll propagation. Scroll position remains exact model state, with presentation easing/overscroll only by explicit physics. Preserve expected position/caret during content changes where feasible. Visible scrollbar thumb size proportional to viewport/content with minimum visible length 24 LU, visible width/hit width from density tokens. If content fits, no useless thumb. Prefer quiet overlay visibility during active scroll/hover/focus where platform/consumer policy permits; always allow explicit persistent visibility for accessibility. Thumb and track are recognizable, with 3:1 meaningful cue against actual surrounding background, and hit track is wider than thin visual shape. No pointer capture after scroll ends. Shift/keyboard/page/home/end/wheel follow meaningful axis and focus. Scroll edge recipes from 7.6 depend on actual overlap; do not fabricate a scroll position to make an effect appear.
+
+9.7 Button
+
+Content-width control with minimum ControlHeight; default inline padding, gap and icon sizes from density. Rectangular Control shape radius 7 LU; icon-only square-ish control uses IconOnlyTargetMinimum and clear accessible label. Text label uses TextRole::Control; center when lone action, leading alignment in explicit container/action list. Default ordinary appearance quiet solid/outlined according to context, prominent action uses Accent/TextOnAccent, destructive uses Destructive and verified foreground, quiet action uses transparent fill until interaction. Role/density selects recipe, not the button's caller hand-coding colors.
+
+Resting: distinct readable label and meaningful fill/outline if needed.
+Hover: ControlHover or derived accent tone.
+Pressed: ControlPressed or resolved accent tone; local press feedback and optional optical emphasis if explicitly eligible.
+Focus: independent focus ring.
+Disabled: neutral disabled recipe; no action dispatch.
+Action: armed primary press and valid release activates once. Keyboard and accessibility activation follow same action callback. No action in paint or animation completion. If action changes hierarchy, safely defer mutation as the architecture requires.
+A toolbar group may place multiple Button views on a shared functional panel; the button does not independently create backdrop capture per child merely to appear glassy. If a single floating optical button is explicitly styled, it uses the same Material system and PressInteraction logic as the rest of the toolkit.
+
+9.8 Toggle
+
+Boolean control with persistent on/off model, shared PressInteraction, semantic checked state and keyboard activation. Regular baseline track 38 x 22 LU, compact 34 x 20, comfortable 44 x 26; knob diameter 16, 14, 20 respectively; remaining inset symmetric. The target width/height may be greater than the visual track, with minimum regular target height ControlHeight and a meaningful label in consumer row where applicable. Track capsule and circular knob are deliberate state geometry; they are not copied measured platform assets.
+
+Off track uses Track, with Knob and clear outline as necessary. On track uses Accent, with on-state knob foreground pair resolved against actual track. In dark appearance on track may be light indigo; a dark on-accent knob or clearly outlined knob provides actual contrast. The thumb position at logical leading/trailing distinguishes off/on, respecting direction and explicit control semantics. Color alone must not be the state cue. Press/drag if supported for the same control state machine; tap/release toggles once, drag resolves intended value according to threshold and release/cancel. Do not toggle repeatedly while dragging. Programmatic set_value updates visual/semantic state without firing on-change as user input. Dragged highlight may use GlassInteractive if actual backdrop and contrast permit; otherwise solid highlight. Knob spring returns to target from its current presentation state, not by layout shifting track. Reduced motion snaps or near-immediate transitions.
+
+9.9 Slider
+
+One-dimensional bounded range control with shared RangeMapping. Content viewport and actual knob center define range mapping, not raw outer width. Regular track thickness 5 LU, compact 4, comfortable 6. Regular knob visual diameter 18 LU, compact 16, comfortable 22. Input target at least ControlHeight with enough inline room for knob radius and endpoints. Minimum usable logical width 96 LU before flexible layout/explicit constraints; if tighter, adapt safely or make the assigned container reflow rather than produce invalid mapping. Geometry clamps at zero or empty range; validate finite min/max/step and clamp values. Quantized values map deterministically (tick marks only if exposed by model); accessible value/step uses same range.
+
+Inactive track uses Track, filled progress uses Accent. Knob is a clear visual position marker with contrast against track and accent; where accent and track alone are insufficient to distinguish segments, knob, outline/tick or structural separation conveys actual range state. Do not rely solely on color difference. Hover and held state can add an outline/brief material response while stable knob target remains clear. During direct drag, map value immediately from current pointer motion; visual thumb follows real pointer/model with no long lagging spring. Optional minor lens/edge activity is independent of the actual committed value and input position. On release, settle only residual visual feedback; never silently change actual value via spring overshoot. Arrow keys use documented step, Page/Home/End where appropriate; accessibility adjustment routes through same value mapping and notifications. Focus ring covers the meaningful track/knob focus cue without obscuring current value.
+
+9.10 TextField
+
+Use Field fill and BorderInteractive or a clear structural field boundary, FieldHeightMinimum, Field radius and regular ControlPaddingInline with TextRole::Control or Body as appropriate. Placeholder uses TextMuted only as secondary hint, never replaces accessible name; input value uses TextPrimary. No unnecessary glass backdrop within dense data entry. TextField's background and outline are resolved through appearance and actual focus state; focus does not move text. Error state, if caller supplies it, uses Destructive boundary plus meaningful error label or semantic description outside the core field where needed; color not sole cue. Do not elaborate a separate validation framework within the toolkit.
+
+TextBuffer is the authoritative editing model. Correct grapheme-safe selection/caret, shaped text hit-testing, horizontal scrolling, undo/redo, clipboard and IME composition follow architecture. Caret baseline standard 1-2 device pixels, visible height according to actual line metrics; caret blink budget follows system/default cadence, baseline 530 ms on/off interval, only while active editable focus, reset on actual edit/move. Respect preference to reduce/disable blink where available; do not animate caret positions while IME or direct editing requires exact location. Selection uses Selection/TextOnSelection, inactive selection remains distinguishable, composition marked with a suitable readable underline or selection region. Never use blurred text as a visual password masking method; use proper obscured shaping and privacy behavior. Password and other sensitive text use architecture's privacy contract. Text input does not depend on a native Window to construct the model, although IME integration is host-dependent.
+
+9.11 Menu content and Popup host
+
+A Menu is a content view/model for a native Popup or generic embedded surface; it does not itself own a Wayland role. Standard density MenuItemHeightMinimum and insets; use a compact consistent item layout: leading optional icon/check slot, label, optional trailing shortcut/value/arrow. Reserve shared columns only when the model has those elements; do not add an icon to every row as decoration. Align secondary shortcut labels, truncate intelligently and keep action names legible. Use selection fill/foreground or ControlHover inside a FrostPanel or solid Popup surface. Radius Popup/Menu 12 LU, inset about 6 LU, divider only between real logical groups. Menu items do not need individual glass lenses. Disabled item is visibly unavailable; selection/checked state is structurally indicated. Keyboard arrows/Home/End as applicable, Enter/Space activation, Escape dismissal, explicit focus scope/restore, outside-click behavior with native authority. Menu activation dispatches exactly one intended command. Native popup parent/anchor/positioner/constraints and dismissal are managed by Application/host, not by the Material system. If positioning must flip or shift within work area, preserve content and semantics, animate subtle appearance only if correct anchoring remains clear. The initial menu fixture is small; complex menu bar, nested system menus and desktop service integration are outside scope.
+
+10. SURFACE AND COMPOSITION RECIPES FOR FUTURE CONSUMERS
+
+This section gives semantic composition guidance for generic surfaces and future platform consumers using the same toolkit. It is not a mandate to implement these specialized control classes or a desktop UI suite now.
+
+10.1 Native windows and client decoration
+
+Ordinary application content uses an opaque neutral root with a structured top functional band when appropriate. Standard title/command area and content have clearly distinguished roles and sufficient text contrast. Use existing Window host role for native move/resize/maximize/fullscreen/close actions; decoration request handling follows Wayland and compositor ownership. If compositor draws decorations, do not overlay duplicate controls. If client-drawn, a minimal original arrangement of line-icon controls and a title/drag region verifies native actions, not Apple's exact traffic-light arrangement. Distinct appearance in inactive window keeps actions readable and active selection accountable. Outer corner 12 LU is an independently designed preference only where the host actually owns the mask; actual native window extent and surface alpha come from legitimate capabilities. No shadow or grip renders outside the host-authorized region.
+
+10.2 Functional rail/sidebar
+
+Use a calm structural rail aligned to the content edge, with deliberate row spacing, leading/trailing direction, readable label/optional icon and clear selected indicator. The default rail may be a solid RaisedContent or FrostQuiet if actual content behind and contrast allow. Selection is Selection/TextOnSelection, optional accent icon/marker for meaningful items. To make Fluido visually distinct, use modest rounded selection blocks with a small leading indicator or well-defined selection background, rather than copying another OS's exact sidebar hierarchy/glyph/padding. Data model, navigation destinations, sidebar width preferences and content composition belong to applications.
+
+10.3 Pinned action band
+
+Use Stack/Overlay and a functional Navigation Panel to group a limited number of relevant commands with alignment and a consistent band. A band may appear optically elevated if actual preceding content and authorized backdrop support it; when content scrolls underneath text, use Defined scroll-edge recipe. No fake glass behind unrelated static content. Ordinary compact buttons inside the band use Control recipes. Related actions can be visually grouped by spacing and a common material surface; only explicitly grouped transitions use shape merging. A toolbar or band should not be a collection of unrelated floating glass capsules. Future consumer code can choose actual arrangement without expanding toolkit scope to an application replica.
+
+10.4 Floating panels and host panels
+
+A floating control surface preserves legibility over visually complex backgrounds. Use rounded FloatingPanel geometry, protective FrostPanel or authorized GlassFunctional, explicit boundary and stable foreground. A generic layer-shell PanelSurface can host a distinct original test strip using local controls. Anchoring, keyboard interactivity, output selection and reserved screen space belong to the host's capability contract; they do not dictate a particular shell, dock placement, menu-bar arrangement or desktop spacing. No exact Dock, Control Center or notification center composition in the toolkit baseline. Externally changing backdrop triggers correct material invalidation, not a polling screenshot loop. If a compositor cannot supply actual desktop backdrop, use the same logical panel in an honest fallback.
+
+10.5 Presentation/alerts
+
+An overlay/popup/dialog communicates relationship to the initiating control or content, provides a readable surface, clear action hierarchy, focus modality and appropriate dismissal. Standard menu is transient non-modal or scoped according to host; modal alert content is structurally separate with a clear focus trap if actually modal. Future dialogs may use solid Panel with heading/body/action group and distinguish primary, secondary and destructive commands. Do not make every alert a glass lens or clone another OS's window sheets. Baseline fixtures need only generic panel and popup enough to test focus/dismissal/material separation; no additional alert/window-management class automatically required. Reduced motion honors the state result and does not disable accessibility/focus restoration.
+
+11. MOTION SYSTEM AND BEHAVIOR
+
+11.1 Principles
+
+Motion communicates state, continuity, focus or physical connection. An interface should be comprehensible on a static frame, and motion should make the event easier to follow, not make normal pointer use feel slow. No perpetual idle wiggle, automatic decorative pulse, unnecessary bouncing of unrelated views, or animated background behind all applications. Motion is evaluated on the architecture's monotonic clock, independent of monitor refresh rate. The design framework must preserve a user's sense of direct manipulation and intent even when an animation is interrupted.
+
+The motion engine owns mathematics; Appearance provides original semantic presets; concrete widgets choose the preset appropriate to behavior. Shared spring sampling, property channels and animation transactions from ARCHITECTURE.txt are the only foundation. Do not create separate click spring solvers, slider springs or menu easing loops in each view. Model state determines truth; presentation smooths the display.
+
+    event / model update
+            |
+       model target
+            |
+       transaction spec
+            |
+    current presentation + velocity + clock
+            |
+       sampled presentation
+            |
+    layout (only if necessary) / scene update
+            |
+       render / finish / retarget
+
+When a compatible spring target changes, use the current presentation value and velocity, rather than re-starting from the previous initial value. Duration curve interruption starts from current presentation value; a spring property uses actual carried velocity where meaningful. Clamp inherently bounded material/opacity/color properties safely and avoid visible overshoot for them; spatial presentation may allow a small deliberate overshoot. Validate finite values, elapsed time, cancellation and settling. Do not equate Apple SwiftUI bounce/duration parameters with Fluido damping ratios. Any conversion requires a documented mathematical relationship, not guessed constants.
+
+11.2 Original motion presets
+
+Use damping ratio zeta and undamped natural frequency omega_n = 2*pi/T for the architecture spring's response/period parameter T, after verifying the existing solver uses that exact convention. If its API means something else, convert explicitly. T below is the desired natural-response period in seconds, NOT a hard animation duration or a measured macOS timing. The chosen spring damping constants are Fluido's initial design presets. They should be calibrated against the actual continuous solver and viewed at different frame rates; never lock their progress to frame count.
+
+Preset          Type/parameters                Purpose
+Immediate       no transition                   programmatic instant/reduced cases
+Responsive      T=0.18 s, zeta=0.90             small pointer press/toggle feedback
+Standard        T=0.30 s, zeta=0.94             ordinary property/layout transitions
+Emphasized      T=0.36 s, zeta=0.78             explicit meaningful shape/selection movement
+Settle          T=0.25 s, zeta=1.0              release/return, near-critical settling
+
+Duration-based curves (original design settings):
+    Hover tone transition: 90 ms into hover, 110 ms out, ease-out/ease-in-out as appropriate.
+    Fade/ordinary visibility: 130 ms show, 110 ms hide, gentle ease-out/in; immediate when interaction or contrast requires it.
+    Material/tint protection changes: 120-180 ms if all intermediate states pass contrast; otherwise switch/protect immediately before motion.
+    Global appearance change: short 160 ms color/material transition only where safe and useful, layout/semantic state committed without delay; no full-screen capture/snapshot effect. With reduced motion/transparency apply deterministic stable result.
+    Focus indicator: at most 80 ms introduction while actually focused, usable immediately and not lost under transition.
+    ReducedMotion: default Immediate for scale/position/morph/bounce; optional 70-100 ms simple opacity/color feedback only when it aids orientation and preference permits it.
+
+Duration curve choices should share checked curve definitions (for example monotonic ease-out for action feedback, ease-in-out for gradual tone changes). Do not invent separate magic cubic Bezier tuples for every control. A spring stops once position and velocity tolerances imply visually negligible remaining movement; exact stopping tolerance chosen per property and validated against the existing implementation. Animated size/position tolerance initially about 0.1 LU and remaining velocity 0.2 LU/s, opacity/tint about 0.002 and 0.004 per second where meaningful. Safety limits must not produce visible snaps on ordinary transitions. A final settled state equals the actual model target.
+
+11.3 Gesture-linked motion
+
+Pointer press uses small immediate tone response and, where beneficial, minor visual compression (baseline scale 0.98 about the actual interaction center) or reduction in elevation. The intended range is small enough to preserve desktop target stability. Use no scale for text editing, dense table-like actions, menu items or controls where it makes reading or precise position harder. On release, retarget the visual property using Responsive or Settle spring; never dispatch action at spring end. For explicitly interactive optical control, light deformation can be driven by press/drag and current velocity, bounded by shape/offset values. The deformation should be less pronounced for trackpad/pointer than direct touch; use actual input metadata if supported, default restrained desktop behavior if source unknown. Do not guess that a mouse event is touch.
+
+A directly dragged slider knob or scroll content tracks actual user input without lagging. A spring may govern a residual decorative highlight, not the meaningful dragged value. Use actual release velocity for inertia when defined; cancellation immediately ends capture and returns presentation consistently. A selected knob moving after a discrete click can use Standard or Responsive spring but model state is committed immediately. Morphs across explicitly linked elements use Emphasized only if spatial connection is meaningful; otherwise use Standard or simple opacity transition.
+
+11.4 Scrolling and overscroll
+
+Scroll interaction consumes real trackpad delta, wheel increments and phase where available. Use shared ScrollPhysics and input routing; do not layer arbitrary smoothing on precise touchpad deltas. Discrete wheel motion may be eased slightly when it helps, but must not eat steps. If host provides momentum phases, do not duplicate native momentum physics. For independently computed kinetic scrolling, use a bounded time-based deceleration model validated for actual input; no invented platform deceleration constant described as an Apple fact. A small overscroll excursion is allowed only as presentation feedback and returns with Settle, without modifying the clamped model offset or triggering actions outside content. It is optional for initial dense desktop lists; under reduced motion, clamp without overscroll excursion. Nested scrolling propagates unconsumed delta to appropriate parent according to input and layout. When user begins a new input/capture, interrupt inertia promptly; do not require waiting until an animation stops.
+
+11.5 App/window/overlay transitions
+
+Popup appearance should relate to its anchor via small opacity/transform treatment (baseline start scale 0.98, origin near actual anchor, at most 4 LU spatial displacement for a valid origin). Start fully usable once the host confirms surface readiness; no late invalidation causing a flash from the wrong background or wrong size. Dismissal completes semantic/focus dismissal immediately; any retained exit frame is noninteractive and bounded. Do not animate native window positioning or scaling contrary to compositor policy. For native transitions supplied by compositor, Fluido should animate only its content/property scope if useful and not stack competing effects. Modal attention should be stable, not bouncing indefinitely.
+
+12. ADAPTIVITY, ACCESSIBILITY AND FAILURE STATES
+
+12.1 Background and material adaptation
+
+Recognize actual background availability, composition order and size, not a generic "dark wallpaper means dark theme" heuristic. Light/dark appearance is chosen through preferences. Within that appearance, material-local protection, edge and foreground contrast adapt to actual sampled content. On dark and bright backdrops and on high-frequency textured backdrops the foreground remains readable and the silhouette remains differentiated. Avoid frequent state inversion as content scrolls. Dynamic material is allowed to shift perception, not to invent a different semantic palette for every pixel.
+
+The original 0..1 optical appearance strength, reduced-transparency mode, contrast and border preference must operate globally through AppearanceSnapshot. A system preference change affects existing views and external-hosted surfaces through the same resolved system. Do not build separate "settings version" and "popup version" of the glass shader. If source, GPU feature, capability or resource is unavailable, use an honest supported fallback. Distinguish visual quality simplification (same semantics, reduced sampling) from denied/unavailable backdrop (no false material effect). A low-quality state does not justify unreadable text, altered click target or stale UI.
+
+12.2 Accessibility design
+
+Each eligible control has a semantic name and role or meaningful content, correct state, supported actions and discernible focus. Do not expose invisible decorative optical gradients as extra accessible nodes. Control-state visual cues and exposed state must agree. Touch/pointer-independent accessibility activation uses the same action logic; focus changes are visible when intentional, and hidden/deleted/disabled targets do not retain active cues. Never make an action discoverable only through hover, color or motion. Use keyboard navigation in appropriate logical order and explicit scope under nested/popup/modal context. The visible focus outline remains within an intelligible spatial relationship to the actual focused view.
+
+Large text remains usable: content adapts, controls expand or wrap/reflow, scroll enables overflow where appropriate, no aggressive scaling of whole scene to preserve exact original dimensions. Test multilingual expansion, combining marks, emoji, RTL, numerals and long labels. Do not derive label size from a fixed screenshot character count. Ensure color differences have structural cues. Increased contrast raises essential outlines and foreground protection centrally; reduced transparency uses solid surfaces rather than changing entire window opacity; reduced motion preserves user understanding without large displacements. Native assistive technologies must receive real semantics; visual success alone is not accessibility success. Exact protocol implementation is architecture/implementation responsibility.
+
+12.3 Layout/capture stability
+
+Test integer and fractional device scales with same logical constraints. A shape's AA boundary and stroke maintain actual line weight; text remains crisp, not a scaled previous raster bitmap. Test at default density plus compact and comfortable levels. Material edge treatment must follow shape when size changes and not drift offset when scale changes. A resize does not flash stale-size GPU output; it shows a consistent appropriate cleared/fallback result while capability/reconfiguration resolves according to host architecture. On device/host failure retain legitimate model state and report/fallback; do not draw stale input cues over a replacement scene.
+
+12.4 Design failure signals
+
+Reject:
+- A bright border floating independently of the shape, an unexplained hard corner kink, clipping of edge diffusion or a blur that samples the wrong scene.
+- Color fringes on foreground glyphs, incorrect optical alpha, duplicate backdrop, halo around transparent image edges, or opaque rectangle around a translucent shaped popup.
+- Glass that remains unchanged when the authorized background visibly changes, or appears to sample wallpaper when external backdrop is unavailable.
+- Contrast failure, flickering foreground, unreadable selected/disabled states, missing focus cue or semantics inconsistent with painted control.
+- Unnecessary nested glass, giant roundness, unrelated background cards, decorative headings or exaggerated release animations that interfere with desktop input.
+- Layout shift on normal state changes, action fired after animation rather than actual event, pointer lag in direct manipulation, or menu/scroll control state not cancelling on focus loss.
+- A fallback implemented by drawing reference screenshots, tinting another OS resource or introducing independent shader variants per widget.
+- An "Apple exactness" claim based on reference kit values, still images, speculative formulas or source code of a separate open-source project.
+
+13. DESIGN VALIDATION FIXTURES
+
+These specify the visual evidence required to judge implementation; the execution plan defines concrete test jobs, performance gates and artifacts. Do not implement a large separate test application framework, one browser viewer or web export. A single native playground plus headless capture harness using the same Runtime/Surface/Renderer is sufficient. Test scenes use original geometric/typographic content and licensed resources, not screenshots of proprietary UI as expected output. Compare a deterministic Fluido baseline to a later verified implementation, not pixel parity with macOS.
+
+13.1 Material laboratory
+
+Surface grid of original shapes/material roles: Solid, FrostQuiet, FrostPanel, GlassFunctional, GlassInteractive, and explicit unsupported-backdrop/opaque fallback. Draw over:
+- uniform pale and dark neutral backgrounds;
+- broad original gradient (indigo/green/warm gray tones);
+- high-frequency checker/grid pattern and line pattern;
+- mixed active foreground text and image-like original shapes;
+- adjacent and overlapping shapes with known scene order;
+- actual host-provided authorized backdrop where available.
+
+Use high-resolution close crops only for inspecting coverage/refraction errors. Include a moving known underlying content animation and paused/static test. Demonstrate that diffuse complex content is not amplified into distracting ringing, edge displacement is bounded, optical cue survives light/dark background without fake white glare, shapes retain crisp meaningful silhouettes, foreground glyphs are unaffected and a missing backdrop switches to an honest opaque or Frost fallback. Show raw input background beside or in a separate fixture from resulting material for inspection of actual behavior; no proprietary background assets needed.
+
+Measure original authored parameter support and resulting diffusion in pixels at each scale. Check constant-color preservation under blur, correct source coverage, alpha handling and max sample reach. Verify an overlapping draw reads only its preceding scene and persistent partial damage output agrees with full redraw within the implementation's declared tolerance. Motion fixture uses explicit time/scene rather than dependent wallpaper video.
+
+13.2 Interaction laboratory
+
+Build a small actual UI using the initial controls. Include normal, hover, pressed, focused, selected/checked, disabled, inactive, error (TextField caller supplies), icon-only where meaningful and both color themes. Use a composite original layout: content area for settings-like sample controls and a separately grouped functional region, no copied system settings screen. Exercise keyboard, pointer and supported native input/IME. Record a sequence or deterministic frame times:
+    rest -> hover -> press/drag -> release -> settle
+    press -> cancel
+    new target during previous spring
+    focus -> open popup -> dismiss -> focus restore
+    disabled/hidden while focused or captured
+    direct slider drag including endpoints/quantized steps
+    toggle model changes, multiple windows with independent focus
+    text edit/selection including multilingual and long content
+
+Material and geometry are not accepted merely because a single resting screenshot looks appealing. Check rendered control hit bounds against actual input and semantic bounds, including animations, resize and fractional scale. Verify control dimensions and line baselines across all states. Verify the default control collection appears deliberate and cohesive without overuse of optical materials.
+
+13.3 Appearance/accessibility laboratory
+
+Render the same original layout for light/dark, custom colors including low-contrast accent candidates, standard/increased contrast, reduced transparency, emphasized borders, normal/reduced motion, Compact/Regular/Comfortable, text scale 1/1.25/1.5/2, and relevant combinations. Stress bright and dark/checker backgrounds. Include selected and inactive states and meaningful non-text boundaries. Use contrast calculations on opaque role pairs and final material pixels; inspect spatial worst cases. Measure target bounds and line metrics, no duplicated/hidden content. Test RTL/leading-trailing direction and locale expansion. Verify font fallback and consistent semantic names with real screen-reader trial as set out in implementation. A user preference that cannot be obtained from host defaults explicitly rather than falsely reporting system support.
+
+13.4 Surface laboratory
+
+One native window, optional second independent window, a legitimate anchored popup and one generic layer-panel fixture where supported. Test unconfigured/zero size, resize, movement between scales, transparent outside shape, correct parent-child popup focus relation, actual composition within surface and explicitly authorized external backdrop in a trusted host. Avoid implying cross-window refraction from isolated transparency. Use the same appearance/material/animation services across headless, conventional and embedded modes. Confirm fallback visual and behavior under unsupported layer-shell or backdrop capabilities. No permanent system panel or compositor integration change beyond required fixture contracts.
+
+13.5 Baseline review and tuning protocol
+
+First use original values in this file as a coherent baseline, not random UI numbers per component. Render the required fixtures and gather actual captures/short sequences at deterministic times. Evaluate geometry, contrast, stability, optical separation, filter support, input behavior and performance. If a choice fails:
+1. identify root cause (layout, appearance, material optics, alpha, resource/order, input, timing, scale or source availability);
+2. correct the owning subsystem, verify with a relevant test/fixture, avoid per-control overrides;
+3. if a design default itself needs tuning, change the shared token/recipe and document the before/after value, rendered evidence and rationale. Keep original Fluido identity and accessibility, and update this file intentionally; do not arbitrarily tune to match proprietary pixels.
+4. capture all affected states and both appearances, check regressions and record the accepted baseline/revision. Do not claim production visual readiness until actual native/hardware tests meet the implementation gates.
+
+The authored baseline is therefore a real design target, with explicit metrics and recipes, rather than unsupported "looks like Golden Gate" wording. Actual shader tuning, font selection, device behavior and cross-compositor capability remain to be proved by implementation and tests.
+
+14. DELIBERATE EXCLUSIONS
+
+No copied Apple fonts, symbols, icons, wallpapers, SF Symbol vectors, proprietary static layers, exact control/window composition or brand likeness. No exact proprietary pixel reference requirement; no reverse-engineered Apple shaders or fabricated platform design values. No external screen capture workaround. No browser renderer, web viewer, CSS system, generic shader editor, sprawling theme plugin framework or independent test rendering engine. No comprehensive catalog of every design-kit component, separate mobile/tablet layout system or complete shell/application suite. No extra arbitrary style variants until a meaningful consumer need exists. No visual feature that compromises text legibility, native accessibility, correct GPU composition or secure host boundaries merely to display a glass effect.
+
+15. PRIMARY SOURCE INDEX AND REQUIRED FOLLOW-UP
+
+Research basis as of the December 19, 2026 planning context. Canonical URLs are provided where established. Some official documentation URLs are rendered dynamically and carry version/language parameters; navigate to the actual page and confirm the platform and SDK availability before relying on API details. GLM must read the applicable full descriptions and follow related official links per section 2.3. The sources indexed here are relevant starting points; they do not imply all Apple documentation was exhaustively retrieved in this planning turn or that APIs with similar names have identical availability across platforms.
+
+15.1 Verified platform/version-specific starting points
+
+Apple WWDC26, Platforms State of the Union.
+https://developer.apple.com/videos/play/wwdc2026/102/
+Design update segment, transcript paragraphs explaining 27-release material diffusion, edge separation, personalization, accessibility, window/sidebar and pinned-bar refinements. Supports the publicly described design direction, not numeric shader or corner values.
+
+Apple WWDC26, Modernize your AppKit app.
+https://developer.apple.com/videos/play/wwdc2026/289/
+14:09 onward (design updates); approximately 14:24 Liquid Glass changes and subsequent concentricity discussion. Direct primary Mac-specific evidence for scroll edge style, sidebar structure and subtle interaction response. Read input/keyboard sections as relevant to native interaction and focus. Follow its Resources and Related Videos.
+
+Apple WWDC26 Keynote.
+https://developer.apple.com/videos/play/wwdc2026/101/
+Product-level Mac visual refinements; context only, not API specification. Confirm relevant Mac chapter and don't infer shader internals from rendered video.
+
+Apple developer release notes: locate actual macOS 27 SDK release notes and related AppKit/SwiftUI changes through the official documentation entry:
+https://developer.apple.com/documentation/macos-release-notes
+GLM must resolve the actual macOS 27 release/version and any changed design APIs; do not assume current generic documentation is specifically 27, and do not invent a version-specific page path.
+
+15.2 Foundational material/design studies, established official references
+
+Liquid Glass technology overview:
+https://developer.apple.com/documentation/technologyoverviews/liquid-glass
+Index to design, adoption and custom effect docs. Follow all relevant Mac/AppKit/SwiftUI links.
+
+Adopting Liquid Glass:
+https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass
+Public guidance on standard components and adapting hierarchy, content and navigation.
+
+WWDC25 Meet Liquid Glass:
+https://developer.apple.com/videos/play/wwdc2025/219/
+Dynamics 1:29, Adaptivity 6:00, Principles 10:31. Historical foundation; do not use 26-specific defaults when 27 changed behavior.
+
+WWDC25 Get to know the new design system:
+https://developer.apple.com/videos/play/wwdc2025/356/
+Design Language 2:06, Structure 6:16, Continuity 13:34. Understand relationship of functional layers and content, context, sizing and consistency; not a blueprint for a copied interface.
+
+WWDC25 Build an AppKit app with the new design:
+https://developer.apple.com/videos/play/wwdc2025/310/
+Native context for views, bars, presentations, split views, search and controls. Historical platform reference.
+
+Human Interface Guidelines, Materials:
+https://developer.apple.com/design/human-interface-guidelines/materials
+Functional vs content materials, context of adaptive variants and appropriate use. Read current material descriptions and Mac applicability.
+
+Human Interface Guidelines, Motion:
+https://developer.apple.com/design/human-interface-guidelines/motion
+Intentional feedback, accessibility and input-specific motion.
+
+Human Interface Guidelines, Layout:
+https://developer.apple.com/design/human-interface-guidelines/layout
+Structured hierarchy, adaptation and layout context.
+
+Human Interface Guidelines, Color:
+https://developer.apple.com/design/human-interface-guidelines/color
+Semantic color and accent context, accessibility.
+
+Human Interface Guidelines, Typography:
+https://developer.apple.com/design/human-interface-guidelines/typography
+Text hierarchy, system typography guidance, document version and native context.
+
+Human Interface Guidelines index:
+https://developer.apple.com/design/human-interface-guidelines/
+Mandatory follow-up: locate current Mac platform, accessibility, buttons, toggles, sliders, text fields, scroll views, menus, toolbars, sidebars, windows, popovers, alerts, focus and icons guidance relevant to the initial controls and generic surface roles. Use actual canonical pages, read platform applicability, and distinguish principles from proprietary appearance. Do not invent URLs or numerical measurements if unavailable.
+
+Apple Design Resources:
+https://developer.apple.com/design/resources/
+Inspect available current macOS design resources and their applicable license. The supplied local kit is reference evidence only; program source and package must not include protected fonts, vectors or artwork.
+
+15.3 Public material and animation API concepts
+
+Applying Liquid Glass to custom views:
+https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views
+Shape customization, tint, interactive variation, composition, identity and transitions. Read linked Glass configurations and modifier docs; verify available platforms and 27 changes. Do not assume the SwiftUI implementation is identical to AppKit or that a parameter value reveals the underlying shader.
+
+Glass material configuration:
+https://developer.apple.com/documentation/swiftui/glass
+Public regular, clear, identity, tint and interactive configuration concepts. Confirm platform availability and linked descriptions.
+
+GlassEffectContainer:
+https://developer.apple.com/documentation/swiftui/glasseffectcontainer
+Explicit grouping and interaction of eligible shapes. Public conceptual behavior only.
+
+glassEffectID(_:in:):
+https://developer.apple.com/documentation/swiftui/view/glasseffectid%28_%3Ain%3A%29
+Identity linking for morph transitions. Follow linked union/transition and interaction configuration docs when applicable.
+
+NSGlassEffectView:
+https://developer.apple.com/documentation/appkit/nsglasseffectview
+Public AppKit glass effect, appearance/style/content/interaction properties. Check complete referenced type docs and SDK availability.
+
+NSGlassEffectContainerView:
+https://developer.apple.com/documentation/appkit/nsglasseffectcontainerview
+https://developer.apple.com/documentation/appkit/nsglasseffectcontainerview/spacing
+Explicit proximity grouping and performance behavior. GLM must inspect linked configuration and latest native APIs.
+
+NSVisualEffectView blending modes:
+https://developer.apple.com/documentation/appkit/nsvisualeffectview/blendingmode-swift.enum/behindwindow
+https://developer.apple.com/documentation/appkit/nsvisualeffectview/blendingmode-swift.enum/withinwindow
+Within-window versus behind-window source behavior. Applies to the documented API; don't infer Linux permissions or every glass renderer detail.
+
+Scroll-edge style:
+https://developer.apple.com/documentation/appkit/nsscrolledgeeffectstyle
+https://developer.apple.com/documentation/swiftui/scrolledgeeffectstyle
+https://developer.apple.com/documentation/swiftui/scrolledgeeffectstyle/hard
+Read automatic/soft/stronger style semantics and the Mac-specific update in WWDC26; do not import its geometry tokens wholesale.
+
+SwiftUI Spring:
+https://developer.apple.com/documentation/swiftui/spring
+https://developer.apple.com/documentation/swiftui/animation/spring%28duration%3Abounce%3Ablendduration%3A%29
+Public timing control/velocity continuity. The exact conversion to the Fluido solver and chosen independent presets must be verified with math and tests.
+
+WWDC23 Animate with springs:
+https://developer.apple.com/videos/play/wwdc2023/10158/
+Public motion and spring concepts; useful for interruptible motion. Read actual transcript, compare the reference spring source, not assumed settings.
+
+Core Animation Programming Guide and Basics:
+https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/CoreAnimation_guide/index.html
+https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/CoreAnimation_guide/CoreAnimationBasics/CoreAnimationBasics.html
+Model/presentation and compositing concepts. Archived design reference, not macOS 27 implementation disclosure.
+
+15.4 User-facing platform capability and accessibility reference
+
+Mac User Guide, Change Appearance settings:
+https://support.apple.com/en-euro/guide/mac-help/mchlp1225/27/mac/27
+Check exact release and scope of material/accent/theme options. Do not generalize icon-specific descriptions to all glass controls.
+
+Mac User Guide, accessibility display settings:
+https://support.apple.com/en-ie/guide/mac-help/unac089/27/mac/27
+Reduce transparency and related user accessibility options. Fluido's corresponding design is an independent accessibility policy driven by supported Linux/application preferences.
+
+W3C contrast guidance (adopted as a measurable design reference, not a claim of web conformance):
+https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum
+https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast
+Read current guidance and verify the actual contrast formula and meaningful UI cues. Apply to Fluido's final role pairs and composited surfaces.
+
+15.5 Independent engineering sources
+
+Reference code:
+https://github.com/MasterKPG/rust-glass/tree/92ca11a5902f4804cac4dda4d287b0f44c18914d
+https://github.com/developerasaad/fluido/tree/7f943ad201422d5dbe260bfeb7bc05cf88c55979
+Read the actual pinned shader, material, spring, render planner and test files. Reuse only sound, appropriately licensed algorithms. Old visual recipe values are not Apple specifications and not authoritative defaults for the new design.
+
+SDF geometry research (independent public math):
+https://iquilezles.org/articles/distfunctions2d/
+Read original mathematical definitions and use a documented chosen algorithm with correct license/attribution where applicable. Smooth union or bounded SDF optics is an independently selected technique, not established Apple internals.
+
+WGSL:
+https://www.w3.org/TR/WGSL/
+Dawn:
+https://dawn.googlesource.com/dawn/
+Vulkan:
+https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html
+Validate actual pinned backend semantics, color, external textures, fences and required capabilities. GLM must research implementation details against the chosen dependency pin, not a guessed or moving branch API.
+
+Host/system and typography source indexes are maintained in ARCHITECTURE.txt. Consult relevant official Wayland, AT-SPI, Fontconfig, HarfBuzz, FreeType and ICU documentation for implementation-specific contracts. No Apple documentation can replace Linux protocol or GPU driver evidence.
+
+End of design specification.

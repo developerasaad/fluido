@@ -1,0 +1,813 @@
+FLUIDO - ARCHITECTURE
+
+Specification: New retained-mode framework
+Owner: Asaad Khan
+Target: Native Linux desktop, Wayland, C++23
+Reference snapshots: Fluido 7f943ad201422d5dbe260bfeb7bc05cf88c55979; rust-glass 92ca11a5902f4804cac4dda4d287b0f44c18914d.
+
+1. Product and scope
+
+Fluido is a native UI framework and GPU rendering engine for Linux desktop applications and desktop environments. A compositor, shell or ordinary application must be able to use the same view, layout, material, text, input and animation systems without changing their semantics. The toolkit owns the visual interface and its behavior; it does not own the desktop session, application processes, window management policy, system settings services or the kernel.
+
+The engine is independent of native windows. The Linux host is an included, optional way to run it. A headless surface and an embedded compositor surface must exercise the same rendering path as a conventional application window. There is no browser, WebAssembly, WebGPU browser runtime, CSS, HTML, Qt, GTK, Skia, Rust runtime, Windows host or macOS host. Dawn Native is used as a GPU API on Vulkan, not as a web platform. No X11 backend for the first release. Native desktop means Wayland-first, not arbitrary access to display hardware or other application windows. SDL3 is not a dependency of this design; the old SDL host remains a reference, not a second platform implementation.
+
+This is a new retained-mode architecture. It does not preserve the previous immediate-mode API, reference widget layouts, showcase or visual parity requirement. The original Rust project and old Fluido source are engineering references. Preserve the provenance and license of any incorporated code, shaders and assets. Public desktop design documentation informs Fluido's independently designed visual system. Do not ship Apple design kit exports, SF fonts, SF Symbols, branded artwork, exact proprietary interface reproductions or claims about Apple's private implementations. Use original or appropriately licensed assets. The product name and public documentation must stand on their own. The macOS 27 Golden Gate and macOS 26 Tahoe design resources supplied in the design study, and Apple's public materials, layout, motion and animation documentation, inform engineering principles such as spatial hierarchy, adaptive materials and interruptible motion. They are not the source of an exact proprietary visual reproduction, font package or private renderer specification. The static design study and behavior of the original rust-glass toolkit do not establish how Apple's internal engine works. No Apple assets or proprietary UI layouts are required in the production library.
+
+Document authority: this file defines the framework structure, API contracts, subsystem ownership and technology decisions. DESIGN.txt will define the original design tokens, material parameters, sizing, interaction details and visual recipes within these contracts. IMPLEMENTATION.txt will define execution order, tests, acceptance gates and the release process. RULES.md will define engineering and research discipline. TASKS.txt is the concise execution tracker, not architecture authority. Do not duplicate any of these documents or redefine their responsibilities. Technical changes to this architecture must be explicit and consistent with the dependent documents.
+
+Initial component scope is intentionally small: enough to demonstrate text, geometry, layout, state, accessibility, input, motion, scrolling, glass effects and native surface roles. The desktop shell, file manager, settings application, notification center, launcher, lock screen and dock are consumers, not components to implement here.
+
+1.1 Baseline and evidence
+
+The existing closed-form spring solver, GPU pass planner, damage tracking, five WGSL shaders, text shaping/rasterization stack and headless captures are candidates for reuse under their respective licenses. The immediate-mode state and hosting architecture is not the new framework's contract.
+
+Observed audit details:
+- The reference Rust library contains 13,808 Rust source lines and 744 WGSL lines. The audited Fluido first-party library contains 21,637 physical source lines, counting include/, src/, and shaders/. Tests and showcase are additional.
+- All five reference WGSL files in the audited port were byte-identical. That is evidence of implementation provenance, not a claim that the shaders reproduce Apple's materials or that they must be retained unchanged.
+- include/fluido/app.hpp, src/platform/host.cpp and src/context.cpp define the previous immediate-mode application/frame lifecycle. src/ui.cpp uses remembered measurements and corrective layout passes; the context uses previous-hit records.
+- include/fluido/widgets/window.hpp describes an in-canvas floating draggable control, not a native Wayland application window.
+- src/rendering/renderer.cpp defines persistent RGB10A2 scene storage and pass planning against src/rendering/gpu_planner.cpp; src/platform/host.cpp uses opaque surface configuration. The GPU renderer accepts an output texture view internally, which is useful reference material, but the high-level API does not yet establish trusted compositor texture ownership or native surface roles.
+- src/accessibility/atspi_adapter.cpp contains a GetState signature mismatch and an application registration mechanism that does not match the documented Socket.Embed handshake. Native accessibility is not established by compilation.
+- scripts/package.sh and .github/workflows/release.yml currently exercise foundation packaging in the published release job, not verified full-stack packaging. Build and Release results must not be misrepresented as evidence for the new framework.
+
+These observations justify a new architecture rather than a wholesale port of the existing source. Preserve the old main history as the historical reference; create the new implementation on a separate development branch (next) without rewriting history. Keep external reference checkouts outside production source compilation, and preserve notices for reused code. The exact checkout and branching operations belong in IMPLEMENTATION.txt.
+
+Nothing in this specification asserts that the proposed compositor import path, GPU performance or native accessibility already works. Those are technical gates in the companion implementation plan; a failure of a prerequisite requires an explicit architectural decision rather than an invented workaround.
+
+2. Architecture law: roots, branches and leaves
+
+There are two distinct hierarchies.
+
+1. Ownership tree: objects have one owner. An application or embedded host owns a runtime; the runtime owns its surfaces and shared resources; each surface owns a view root; the views own their children. A rendering snapshot is produced from that tree, not a second independent UI model.
+2. Dependency hierarchy: source files and modules depend downward on their prerequisites. Formally this is an acyclic directed graph, because multiple legitimate consumers need the same root. Forcing a strict single-parent import tree would duplicate code or introduce needless forwarding. The invariant is one authoritative implementation per concept and no upward dependency or cycle.
+
+Example: Button, Toggle and Slider share a press/drag interaction policy. The policy belongs in a control behavior implementation; it does not belong to Button, and Toggle must not include Button to obtain it. If the same logic is needed for non-control Views, it belongs in the input or view subsystem and both use that lower-level implementation. Geometry belongs in foundation, regardless of how many branches use it. Never move control-specific behavior into foundation merely to eliminate a cycle.
+
+Dependency direction (arrow means "may use", not runtime ownership):
+
+Consumer --> Controls --> UI
+Consumer --> Application --> Linux host --> Runtime --> UI
+Consumer --> Embedding --> Runtime
+                      +--> Graphics --> Text --> Foundation
+
+UI --> Appearance --> Graphics material descriptions
+   |              +--> Text styles
+   |              +--> Animation specs
+   +--> Graphics --> Text
+   +--> Input
+   +--> Animation
+   +--> Accessibility
+
+All low-level value types --------------------------------> Foundation
+
+For clarity, the precise common branches are:
+    UI --> Appearance, Graphics, Text, Input, Animation, Accessibility
+    Appearance --> Graphics descriptions, Text styles, Animation specs
+    Graphics --> Text
+    Input, Animation, Text, Accessibility --> Foundation
+    Graphics, Appearance, UI and host layers --> Foundation as needed
+
+The diagram is conceptual. The normative dependency declaration below specifies the actual allowed imports; appearance consumes graphics descriptions, and graphics never imports appearance. An edge must be declared directly when used. Transitive dependencies and broad umbrella includes are not permission to import other domains.
+
+foundation: Owns: Geometry, transforms, color, duration, errors, IDs; May directly depend on: none.
+input: Owns: Typed events, modifiers, device identity, gesture primitives, command IDs; May directly depend on: foundation.
+animation: Owns: Timing curves, springs, interpolation, timeline, animation transactions; May directly depend on: foundation.
+text: Owns: Font descriptions, discovery, shaping, layout, editing, glyph rasterization; May directly depend on: foundation.
+accessibility: Owns: Semantic roles, state, relations, actions, immutable tree snapshots; May directly depend on: foundation.
+graphics: Owns: Paint types, images, material descriptions, paths, display lists, render scene, GPU execution; May directly depend on: foundation, text.
+appearance: Owns: Semantic design tokens, resolved colors, typography, material/motion recipes; May directly depend on: foundation, text, graphics, animation.
+ui: Owns: Views, hierarchy, layout, input dispatch, focus, local visual state, accessibility derivation; May directly depend on: foundation, input, animation, text, accessibility, graphics, appearance.
+controls: Owns: Concrete reusable views and their private shared behaviors; May directly depend on: ui and required lower domains.
+runtime: Owns: Surface lifecycle, event/animation/frame orchestration, shared services, frame snapshots; May directly depend on: foundation, input, animation, text, accessibility, graphics, appearance, ui.
+platform/linux: Owns: Linux Wayland, clipboard/IME, native surface roles, preference and AT-SPI integration; May directly depend on: runtime and its lower domains; never controls.
+application: Owns: Public convenience host, event loop, native windows and popups; May directly depend on: platform/linux, runtime and lower contracts; never controls.
+embedding: Owns: Trusted external renderer/target integration, Dawn import and leases; May directly depend on: runtime, graphics, foundation.
+tools/tests/consumers: Owns: Playground, examples, benchmarks, test fixtures; May directly depend on: any public contract, designated private seams for internal tests.
+
+Graphics consumes numeric material parameters, not appearance. Text knows nothing about views or device objects. Accessibility definitions do not depend on UI; UI emits semantic data and the Linux adapter consumes it. Animation does not invoke widget methods. Layout does not access Wayland. Runtime does not depend on controls or application code. Application code selects concrete controls. Each module may use lower-level public types directly when they are meaningful to its responsibility. It is not necessary to route a geometry operation through multiple intermediate abstractions merely to mimic a tree. An edge from controls to graphics is limited to public painting/material contracts, not the Dawn implementation. Text consumes foundation types, never a graphics texture. Appearance consumes graphics material descriptions and text styles, never renderer/device implementation. The embedding adapter may access the narrowly declared private backend lease factory but not arbitrary scene internals. Native platform code may access only the private presentation-target creation interface and host services contract. These narrow backend exceptions are declared in the build graph; they do not reverse the direction of dependencies. The renderer does not reach back into the mutable UI tree.
+
+2.1 Shared code rules
+
+- Place a reusable concept at its semantic owner, not the first caller. Give it a meaningful name (PressInteraction, RangeMapping, ScrollPhysics, TextBuffer, DamageRegion), and test it at that layer.
+- Do not copy a nontrivial algorithm, constants table, material recipe, state machine or platform conversion into multiple files. Extract it when real uses share the same semantics. Similar-looking code with different responsibilities does not automatically warrant abstraction.
+- A control may derive from View/Control or compose other views; a control may not import a sibling control to reach its internals. A genuine composite can use another control through its public API, with one-way ownership and no cycle. Common behavior otherwise belongs in its own private controls file. No catch-all utils.hpp, common.hpp, helpers.cpp, global state store, generic event bus, manager-of-managers or nested facade for the same action.
+- A header includes its actual direct type dependencies; forward declarations only where legal and meaningful. Do not rely on transitive includes or use the umbrella in library implementation files. Only fluido/fluido.hpp is the documented convenience umbrella for consumers; it contains no implementations.
+- Public headers cannot include private source headers or platform/backend native types. The explicitly opted-in Dawn embedding header is the sole native GPU exception. Generated Wayland protocol code is private.
+- Build private domain object libraries or equivalent private compile groups with allowed dependency edges and private include roots; link them into the real library. Use a checked module manifest and a small script to validate include edges and cycle-free dependencies, not an invented runtime module framework. System/vendor includes are governed separately. Compile each public header as the first include. A module boundary is not a separate process or shipped binary by default.
+- Separate files by responsibility, not by line count. A closely related value type may share a header. A substantial subsystem implementation belongs in its owning file. Do not generate empty files to fill an architecture diagram.
+
+3. Ownership, lifetime and concurrency
+
+Application (optional) OR trusted embedding host OR headless harness
++- Runtime
+   +- TextSystem (font discovery, layouts, glyph CPU cache)
+   +- Renderer (device/queue, pipelines, GPU resources)
+   +- Appearance snapshot (default; per-surface overrides)
+   +- Surface registry (generation-scoped SurfaceId)
+   |  +- Surface A
+   |  |  +- View root (unique ownership)
+   |  |  |  +- Container
+   |  |  |  |  +- Label
+   |  |  |  |  +- Button
+   |  |  |  +- ScrollView
+   |  |  |     +- Content view
+   |  |  +- InputRouter / FocusScope
+   |  |  +- AnimationTimeline
+   |  |  +- layout and damage state
+   |  |  +- last committed semantic state
+   |  |  +- render target scene cache (renderer-owned, keyed by SurfaceId)
+   |  +- Surface B (independent focus, layout, animation, frame state)
+   +- bounded posted-work queue
+
+The Linux host owns the native connection/surface-role objects, presentation target and window registry; a Window is a facade around an ID and a runtime surface, not another view root. Popups have their own surface and root when native, with an explicit logical parent focus scope. A trusted embedding host owns its compositor resources; Fluido borrows those only through an explicit lease. The host outlives borrowed native objects.
+
+Ownership: std::unique_ptr<View> for owning children, private container storage, non-owning parent pointer managed only by attach/detach. A ViewId combines a slot and generation, scoped to its SurfaceId. No raw owning pointers, shared_ptr cycles or stable raw pointers across asynchronous callbacks. Stable weak identity is a value handle checked by Runtime/Surface. Ordinary synchronous references and pointers are valid only while the containing object remains attached/alive. Shared ownership is reserved for immutable resources (font blobs, image resources, frame data), not the entire view hierarchy. Avoid process-global mutable caches and singleton UI context.
+
+Mutation: attach/detach/reparent validates existing owner, rejects cycles and performs lifecycle callbacks exactly once. Same-surface reparent preserves identity only if atomic and documented; moving to another surface detaches and attaches a new identity. Cancel pointer capture, text composition, focus, scheduled animation and semantic actions on destruction/hide/disable as applicable. During event dispatch or traversal, tree-affecting requests are deferred to the safe mutation boundary; handles become logically unavailable once removal is requested. Unrelated animations cannot access destroyed views. Property changes update model and dirty bits once. No external callbacks during measuring, arranging, painting or GPU encoding. No update-by-redraw side effects.
+
+A runtime service is a real object with an explicit owner and lifetime, not a singleton, service locator or untyped registry. Shared text, image and GPU services are reached through their narrow typed interfaces. A Surface owns its ViewTree, focus/input and timeline; a host owns native role objects outside the tree. If a native role is destroyed or a surface closes, the owner must first invalidate the relevant checked identities, cancel interactions/queued callbacks, and release external leases safely. A popup's native parent is represented by a host-managed relation, not by giving its view root two owning parents.
+
+Frame lifecycle:
+    pending model changes
+        -> prepare a frame for a specific surface/metrics epoch
+        -> acquire target and authorized backdrop lease
+        -> submit renderer work, or cancel with explicit status
+        -> complete prepared frame exactly once
+        -> GPU completion retires resources independently
+        -> later presentation feedback updates timing only
+
+Surface, frame, device and external resource generations are distinct. A prepared frame for an obsolete metrics/device epoch must never be submitted to a mismatched framebuffer. Skipped frames must leave dirty state outstanding. The host owns presentation scheduling; frame preparation cannot implicitly swap buffers or perform native window calls.
+
+Threading: one owner thread for each Runtime, normally the event-loop thread, also submitting GPU commands initially. Public mutation and input dispatch require that thread. A compositor can choose its render thread as owner and forward events into it. post() is the only cross-thread UI entry, wakes the host and runs work at a defined boundary; use checked handles in posted work. No mandatory separate renderer thread, job scheduler or actor system. The owner thread processes events, commits model updates, records an immutable graphics frame, and submits it; GPU execution itself is asynchronous. A caller that posts cross-thread remains responsible for the lifetime of its posting channel. Closing Runtime invalidates/rejects further posts safely; queued closures are cancelled or drained by explicit policy, never executed against destroyed surfaces. Frame data contains immutable values and resource references, never pointers to mutable views. If workers are introduced later for text/image loading, publish results by generation; never mutate live views outside the owner thread. Dawn callbacks are collected safely and processed on the owner thread; do not permit callback re-entry into traversal.
+
+Shutdown: stop accepting posted work, cancel interaction and timers, close native child surfaces before parents, destroy view trees, release frame leases only after GPU completion, retire GPU resources, then destroy device/instance and disconnect native display. Device loss is an explicit state transition, not an endless retry.
+
+4. View, layout and presentation
+
+4.1 Persistent view contract
+
+A View is a long-lived object: identity, parent, children (for containers), intrinsic content, effective visibility/enabled state, layout bounds, appearance role, event hooks and invalidation. The view is not a native window and not a texture. Model state (text, value, target layout, enabled state) is authoritative. Presentation state (current visual transform, opacity, material transition or scroll offset) is evaluated from that model on frame time. Rendering and input use the same committed presentation transforms where the property is hit-testable.
+
+Lifecycle: construct -> attach -> measure -> arrange -> paint/semantic collection -> repeated updates -> detach -> destroy. Not all callbacks run every frame. Painting is a pure recording operation; measure cannot alter externally visible state. A hidden view takes no layout space; an invisible-but-reserved view can retain layout space but is not hit-testable or accessible. Disabled inherits through the hierarchy unless explicitly designed otherwise; no disabled action dispatch. Clipping is inherited, focus order deterministic.
+
+4.2 Layout
+
+Use measure and arrange in logical units. No previous-frame widget measurements as the algorithm; no repeated application callbacks to converge layout. Constraints supplies min/max width and height with defined unbounded maxima, no NaN or negative size. measure(c) returns a finite desired size clamped to constraints; arrange(rect) assigns final children bounds. Intrinsic measurement responds to text/font changes, padding and available width. One engine owns constraint normalization and box-model calculations. Width-dependent text height is computed from the actual handed-down width, not previous-frame guesses. A container measures children according to its layout algorithm, records the resulting layout data and arranges those children using that data; it cannot silently re-enter application logic. Define flex redistribution when space is insufficient and deterministic rounding at pixel boundaries; allow overflow only by explicit clipping/scroll policy. A zero-size or temporarily unconfigured surface produces no render target and safely defers presentation. Cache results by constraints, child/layout generation, scale-dependent metric generation where necessary. Invalidation propagates from child to relevant ancestor, stopping at a known fixed boundary; begin with correctness-first root relayout only when dirty, then optimize measured hotspots.
+
+Initial layout primitives:
+- horizontal or vertical Stack: spacing, padding, main/cross-axis alignment, fixed/auto/flex children and deterministic distribution of remaining space;
+- Overlay: explicit child alignment/aligned insertion order, no magic z values from controls;
+- scroll viewport: measures content independently along enabled axes, clips, clamps, supports content extent and preservation of scroll position;
+- inset/content sizing, minimum/maximum/preferred size via LayoutProperties; optional baseline alignment for labels/controls.
+
+Layout uses logical coordinates (origin top-left, x right, y down). Geometry is float logical units; text indices are typed byte offsets with grapheme-safe navigation; time uses monotonic durations; pixel extent is a checked integer type. Affine transforms map local to parent and inverse for hit tests. Noninvertible transforms cannot be interactive. Pixel snapping is applied only at relevant crisp strokes and final rasterization, not to the whole logical layout on every ancestor. RTL direction comes from the explicit effective appearance/locale; stack start/end are semantic. Fractional scale changes can invalidate raster caches without changing logical layout unless font metrics actually change.
+
+Layout animations use a new target rect and an animated presentation transform/clip where appropriate; relayout on every interpolated value only when changing actual flow is intentional. No duplicate invisible UI tree for animation.
+
+4.3 Invalidation states
+
+Use separate dirty ownership for Layout, Paint, Semantics and Presentation. Layout-affecting model change invalidates the relevant layout boundary and visual/semantic geometry affected by it. Paint-only property changes invalidate local drawing cache and coverage, not intrinsic measurement. An animated transform or opacity invalidates presentation and coverage, not local content unless the affected property changes the recorded paint data. Semantic label or value changes update accessibility without an unnecessary render when visuals are unchanged. A backdrop revision affects dependent material pixels without rebuilding the View tree.
+
+A resolved state carries generations, not a separate catch-all state map. Generations are monotonic for the lifetime of the owner and checked at use. First attachment, detach, all visibility cases, scale/appearance changes, resource restoration and zero-size/hidden states must update dirty reasons. Processing dirty work cannot accidentally clear newer pending work that arrived after the frame snapshot. Layout and paint functions are not callbacks for application side effects.
+
+4.4 Display list and scene
+
+View::paint receives a restricted Painter for the local coordinate space. It emits fills, paths, strokes, images, text, clip/transform scopes, shadows, and material draws. A scoped state helper restores stack balance. Painter cannot submit GPU work, access native windows or change live state.
+
+Scene compilation walks the view order and records display lists. Cache local drawing lists by paint generation; record old and new visual coverage when transforms, clips or material parameters change. Scene nodes retain bounds, order, transform, opacity, clip and material/source dependencies. A logical layer is a composition boundary for grouped opacity, masks, isolation effects or independently cached content, not an instruction to allocate one texture per view. Avoid mirroring every View into a persistent GPU object. Group opacity needs offscreen isolation if children overlap; multiplying alpha independently is incorrect in this case. Detached transition-out content can retain an immutable paint snapshot with no input or accessibility and bounded lifetime.
+
+The immutable Frame snapshot is a runtime envelope containing the graphics-owned RenderFrame plus scheduling/completion metadata. RenderFrame contains only the renderer-facing surface ID, scene generations, timestamp, logical and pixel size, scale, resolved numerical material parameters, display lists with resource leases, damage and backdrop revision. It must not contain appearance objects, UI types or runtime types. Frame adds a frame token, layout/semantic generation and scheduling hints; Frame::render_frame() supplies a const RenderFrame&. This is a deliberate dependency boundary: graphics never imports runtime or UI. No user callbacks or mutable View references. Snapshot ownership is unique/move-only where useful; immutable shared sub-resources are permitted. Runtime will reject stale size/epoch/generation after a resize or device reset. A surface can have at most one outstanding prepared frame in the first implementation; skipped/cancelled frames retain pending damage and never lose input or invalidation.
+
+5. Public C++ API
+
+These are the intended public names and responsibilities. Code examples are contract sketches, not code claimed to compile today; implementation must match the final headers and compile the example as a consumer test. Use C++23, explicit configuration/data structures, RAII, std::expected<T, Error> for fallible external operations, no exceptions for ordinary platform/GPU errors. Allocation failure and programmer misuse are not silently ignored. Use scoped enums, std::span where borrowed ranges are valid, std::string_view only during a call or copy it if retained, std::string for owned text, move-only handles for ownership. Do not use void* as a public resource type or expose backend handles except the opt-in embedding ABI.
+
+Namespace fluido; no blanket using namespace in headers. Public includes use <fluido/...>. Types use PascalCase; functions/members and files use snake_case, private members end in underscore; enum members PascalCase. Acronyms follow consistent spellings (Gpu, Ime, Dpi, Wayland, Utf8). Public names describe the domain, not the implementation language. The outer surface API is C++ types; native C++ ABI is supported for a defined toolchain and release, not promised across arbitrary compilers or libstdc++ versions. Do not export private STL-bearing implementation state unnecessarily. Public classes with nontrivial private dependencies use pimpl only where it provides a real ABI/include boundary, not for every small value struct.
+
+5.1 Packages and stable API perimeter
+
+- #include <fluido/fluido.hpp>: consumer convenience for the core, views, controls and conventional app host. It is permitted to include narrower public headers.
+- <fluido/runtime/runtime.hpp>, <fluido/runtime/surface.hpp>, <fluido/runtime/frame.hpp>: headless and generic hosting.
+- <fluido/application/application.hpp>, <fluido/application/window.hpp>: native app convenience.
+- <fluido/embedding/dawn.hpp>: opt-in pinned native interface. Its extension/API stability is separately versioned, not equivalent to the high-level UI API.
+
+Value types: Point, Size, Rect, Insets, Transform, PixelSize, Scale, Color, ViewId, SurfaceId, Error, ErrorCode, Result<T>. Color has explicit conversion from sRGB, not ambiguous byte/linear constructors. No redundant Vec/Rect aliases throughout branches.
+
+5.2 Runtime and application
+
+// Representative public contract (declarations abbreviated for clarity).
+namespace fluido {
+
+template<class T>
+using Result = std::expected<T, Error>;
+
+// ErrorCode distinguishes InvalidArgument, InvalidState, InvalidHandle,
+// Unsupported, NativeFailure, GpuFailure, DeviceLost, OutOfMemory,
+// IoFailure and Cancelled. Error carries a code and diagnostic message.
+// SurfaceId, WindowId, ViewId and resource identities are distinct
+// opaque value types; invalid/stale identities fail checked lookup.
+
+class Runtime final {
+public:
+    static Result<std::unique_ptr<Runtime>> create(RuntimeOptions options = {});
+    Result<SurfaceId> create_surface(SurfaceOptions options);
+    Surface* find_surface(SurfaceId id) noexcept; // owner-thread borrow
+    Result<void> destroy_surface(SurfaceId id);
+    Result<void> post(std::function<void(Runtime&)> task); // thread-safe, bounded
+    TextSystem& text_system() noexcept;
+    Renderer& renderer() noexcept; // embedding/headless entry, no native GPU handles
+};
+
+class Surface final {
+public:
+    Result<void> set_root(std::unique_ptr<View> root);
+    View* root() noexcept;
+    View* find_view(ViewId id) noexcept;
+    Result<void> resize(SurfaceMetrics metrics);
+    void set_appearance(AppearancePreferences preferences);
+    void dispatch(const InputEvent& event);
+    void dispatch_accessibility(const AccessibilityAction& action);
+    Result<void> animate(const AnimationSpec& spec, std::function<void()> changes);
+    Result<std::optional<Frame>> prepare_frame(const FrameRequest& request);
+    void complete_frame(FrameCompletion completion);
+    FrameSchedule schedule() const;
+};
+
+class Application final {
+public:
+    static Result<std::unique_ptr<Application>> create(ApplicationOptions options = {});
+    Runtime& runtime() noexcept;
+    Result<WindowId> create_window(WindowOptions options);
+    Window* find_window(WindowId id) noexcept;
+    Result<int> run();
+    void quit(int exit_code = 0);
+};
+}
+
+Actual declarations include forward declarations, destructors and noncopyable/move rules. Public Surface exposes generic metrics, input, root, preferences and frame lifecycle; the ordinary Window provides surface() and native actions such as show, hide, close, request activation, maximize/fullscreen and client-decoration move/resize where authorized. Window does not expose arbitrary desktop coordinates, synthesize global input or bypass compositor restrictions. Distinguish requested state from compositor-confirmed state. Close request handler can veto normal user closure; forced native destruction is not vetoable. App can run multiple native windows on one Runtime and one display connection; it may quit when last window closes according to explicit option.
+
+WindowOptions includes initial requested logical size, minimum/maximum, title, app ID, visibility, decoration preference and alpha policy. No host should require a hidden native window in order to instantiate Runtime. The prepared-frame completion contract below separates host submission, GPU resource completion and later presentation feedback.
+
+5.3 Hosting types and frame contracts
+
+RuntimeOptions defines GPU/device preference, resource budgets and default appearance; runtime creation may validate the actual selected adapter before exposing a usable Runtime. Conventional Application may pass native presentation requirements to the private device setup contract before choosing an adapter. Runtime without a window is supported; the adapter/device is not created once per window. If a subsequent surface cannot present on the selected device, return an explicit capability error rather than silently creating a second renderer. Trusted adoption and external imports are the explicit opt-in paths in embedding/dawn.hpp.
+
+SurfaceMetrics: logical Size, actual PixelSize, validated scale, alpha and output format/transfer compatibility information, and metrics epoch. Actual pixel extent is not inferred from a previous frame. Host normalizes coordinate/protocol-specific values before passing them to Runtime. SurfaceOptions specifies the initial metrics or an unconfigured state, default appearance and intended surface opacity/background policy. Surface has no native handle, never establishes a Wayland role and can be used in a headless harness.
+
+FrameRequest: monotonic frame timestamp, expected surface/metrics epoch, backdrop source revision, external backdrop damage where available, and presentation pacing hints. The host supplies current revision and damage before preparation. If the acquired source changes incompatibly afterward, cancel that frame and prepare a new one. Optional backdrop absence is a deliberate value, not an invalid null texture. Runtime prepares no frame while idle unless explicit capture/refresh or a changed target requires one.
+
+Frame: move-only prepared token; access its immutable graphics payload with render_frame(). The graphics payload type RenderFrame belongs to graphics/render_frame.hpp. A prepared frame includes schedule information, surface identity and generations. FrameCompletion identifies the prepared token and outcome (Submitted, Skipped, Outdated, Failed) and relevant diagnostics. Completion is called once after submit or deliberate cancellation, not delayed until physical display. GPU submission and presentation feedback are separate events. Runtime owns pending damage; renderer owns resource retirement. A failed/outdated render preserves damage and does not advance the successful rendered scene generation. If a supplied target cannot be used, the render call returns an Error instead of mutating the UI.
+
+FrameSchedule: idle or a specific next deadline or native presentation readiness requirement, including invalidation-driven work, running animations and explicit timers. A host can arm a timer/poll wait based on schedule, with posted-work wakeup, without continuously asking for a frame. Frame scheduling never assumes a fixed monitor refresh rate.
+
+ApplicationOptions defines default appearance/preferences, quit-on-last-window policy and runtime device selection options; Application remains a convenience host, not owner of the user's domain logic. WindowId is a separate generation-scoped handle from SurfaceId/ViewId. Window owns/wraps its native host role through private application state, borrowing its runtime Surface. Window::surface() returns an owner-thread reference while Window is live. Window::show(), hide(), close(), set_title(), request_maximize(), request_fullscreen(), request_move() and request_resize() return appropriate results about the request, not an assertion that the compositor already committed it. Window show starts the native initial commit/configure cycle; it does not synchronously block before the event loop is running. Actual activation, confirmed size, maximization/fullscreen and output/scale state arrive from native events.
+
+Popup is a distinct application-host surface role: parent Window/Popup identity, anchor rectangle in parent logical coordinates, positioning constraints, optional grab serial, requested size and dismissal action. Menu is ordinary content, not a native role. PanelSurface is an optional layer-shell host role: desired output, layer, anchor/margins, exclusive zone and keyboard interactivity. PanelSurface is not a Dock or notification center. Client-side window decorations may be arbitrary Fluido views; eligible move/resize requests use the native event serial and compositor policy. No global-coordinate placement promise for ordinary Wayland windows.
+
+HeadlessHost creates generic Runtime surfaces and offscreen targets through the same frame contract with a deterministic clock. Its capture API renders/reads back an explicit requested image; fixed time stepping, scripted input and settling are test tools, not a separate renderer or widget engine. It can execute without a Wayland connection but must use the same GPU renderer (software Vulkan acceptable for deterministic CI). A host-specific render target factory is responsible for providing device-compatible leases.
+
+5.4 View and container contracts
+
+class View {
+public:
+    virtual ~View();
+    ViewId id() const noexcept;
+    View* parent() const noexcept; // borrowed
+    Rect bounds() const noexcept;
+    void set_layout(LayoutProperties properties);
+    void set_enabled(bool enabled);
+    void set_visibility(Visibility visibility);
+    void set_transform(Transform transform);
+    void set_opacity(float opacity);
+    void set_accessibility(AccessibilityProperties properties);
+protected:
+    virtual Size measure(const Constraints&, const LayoutContext&) = 0;
+    virtual void arrange(const Rect&, LayoutContext&);
+    virtual void paint(Painter&, const PaintContext&) const = 0;
+    virtual EventResult on_event(const InputEvent&, EventContext&);
+    virtual void describe_accessibility(AccessibilityBuilder&) const;
+    void invalidate_layout();
+    void invalidate_paint();
+    void invalidate_accessibility();
+    // attach/detach hooks; private parent/owner links.
+};
+
+class Container : public View {
+public:
+    Result<void> add(std::unique_ptr<View> child);
+    template<class T, class... Args>
+    T& emplace(Args&&... args); // unattached construction convenience
+    Result<void> remove(ViewId child);
+    // Ownership transfer, insertion and safe reparent APIs follow the
+    // deferred mutation rules; no mutable child vector exposed.
+};
+
+During construction before attachment, IDs are not valid for async use; simple container construction must work with unattached children, so add returns success (or acceptance of deferred insertion), not an ID. An identity is obtained once the new child is attached. A public typed emplace<T>(args...) convenience returns a borrowed T& during synchronous unattached construction; for attached/deferred mutation, use checked insertion and resolve identity at the safe attachment boundary. Owning container storage is authoritative and promises no indefinite lifetime. Container layout helpers measure/arrange child views through the protected layout context, not by calling paint or public events. Concrete views override meaningful operations, never the entire runtime.
+
+Core views: Stack, Overlay, Label, ImageView, Panel, ScrollView, Divider. Core controls: Button, Toggle, Slider, TextField. A simple menu model and popup surface test native anchoring, keyboard handling and focus, not a full menu ecosystem. The Menu view is ordinary content; application/host code creates a native Popup and installs the Menu as its root. Menu itself never imports the native host; its action/dismissal is a consumer callback or typed event result. Public Control is a View base with common accessibility/interaction state, optional focus policy and local action dispatch; avoid inheritance chains for every visual variant. View attributes resolve through typed methods or LayoutProperties, not a dictionary of string CSS properties. Button action uses a callback invoked after local input state is resolved; Toggle and Slider notify with value changes once per actual change; programmatic setters do not emit user actions by default. TextField uses the shared TextBuffer editing state. User handlers may request tree changes through the event context; never execute from paint.
+
+The following lower contracts are intentionally common across every control:
+
+- LayoutContext: measure_child(View&, Constraints) -> Size and arrange_child(View&, Rect), effective direction, text metrics and scale. Child calls are legal only for the receiver's actual subtree. Constraints and arrange rect are expressed in the child's appropriate logical space; local content size is finite and nonnegative. Container layout properties distinguish requested minimum/preferred/maximum sizes, padding/alignment and flex growth/shrink, without arbitrary CSS strings.
+- PaintContext: immutable resolved appearance, logical bounds, scale and text/image resource access sufficient for recording; no native handle, input mutation, GPU commands or application callbacks.
+- EventContext: checked target/phase, handled and default prevention, focus/capture requests, host-service intent, coordinate mapping and deferred mutation. The event router owns propagation and cancellation.
+- AccessibilityBuilder: add semantic role/name/value/state/action and stable local child identity. It does not register D-Bus objects; generation and native transport belong downstream.
+- Control: common eligible-for-focus and enabled interaction state, semantic role and supported action routing. Shared press and range helpers are private to controls/interaction, never copied to Button or Toggle.
+
+Proposed control contracts:
+    Stack(Axis)
+        set_spacing(float), set_padding(Insets), emplace<T>(...)
+        semantic alignment and flex via LayoutProperties.
+    Overlay
+        emplace<T>(...), per-child layout alignment.
+    Label(std::string)
+        set_text(std::string), set_text_role(TextRole), text().
+    ImageView(Image)
+        set_image(Image), set_fit(ImageFit), set_accessibility(...).
+    Panel
+        owns a content view or children; set_surface_role(SurfaceRole).
+    ScrollView
+        owns one logical content root; axis policy, scroll_offset(),
+        scroll_to(Point); shared ScrollPhysics and clipped viewport.
+    Button(std::string)
+        set_title(std::string), set_action(std::function<void()>).
+    Toggle(bool)
+        set_value(bool), value(), set_on_change(std::function<void(bool)>).
+    Slider(Range, double initial)
+        set_range(Range), set_value(double), value(),
+        set_on_change(std::function<void(double)>).
+    TextField
+        set_text(std::string), text(), shared TextBuffer editing contract,
+        selection, placeholder, content type and edit/action callbacks.
+    Menu
+        content/item model with checked command IDs, focus and activation;
+        native parent/popup and dismissal are coordinated by consumer/host.
+
+Each control's public method names and user-action notification semantics must agree with the consumer example. Programmatic changes do not synthesize user actions or duplicate change notifications; distinguish committed value changes from transient presentation. No public state dictionary keyed by arbitrary strings. New controls compose these foundations instead of adding duplicate rendering or input machinery.
+
+5.5 Example consumer intended usage
+
+#include <fluido/fluido.hpp>
+#include <iostream>
+
+int main() {
+    auto app = fluido::Application::create();
+    if (!app) {
+        std::cerr << app.error().message() << '\n';
+        return 1;
+    }
+
+    auto window_id = (*app)->create_window({
+        .title = "Fluido Playground",
+        .initial_size = {720, 480}
+    });
+    if (!window_id) return 1;
+    auto* window = (*app)->find_window(*window_id);
+    if (!window) return 1;
+
+    auto root = std::make_unique<fluido::Stack>(fluido::Axis::Vertical);
+    root->set_spacing(12);
+    root->set_padding({16, 16, 16, 16});
+    root->emplace<fluido::Label>("Material and motion");
+
+    auto& button = root->emplace<fluido::Button>("Apply");
+    button.set_action([] { /* perform the application's command */ });
+    root->emplace<fluido::Slider>(fluido::Range{0.0, 1.0}, 0.5);
+    if (!window->surface().set_root(std::move(root))) return 1;
+    if (!window->show()) return 1;
+    auto result = (*app)->run();
+    return result ? *result : 1;
+}
+
+Implement this as a real consumer fixture rather than treating pseudo-code fragments as evidence. For standalone headless or compositor use: create Runtime, create generic Surface, install root, dispatch typed input, prepare a Frame, render into a host-supplied target, complete the frame. No Application or Window needed. The implementation should provide a documented headless capture utility built on that exact route.
+
+5.6 Graphics API perimeter
+
+Painter offers fill_rect, fill_path, stroke_path, draw_image, draw_text, draw_material, scoped clip/transform/opacity and optional explicit effect grouping. The public path builder provides move/line/quadratic/cubic/close, documented fill rules, stroke style and rounded shape primitives. Generic custom GPU shaders are not a v1 API. The geometry implementation uses analytic coverage for common primitives (rectangle, rounded rectangle, ellipse) and a controlled vector path rasterization/tessellation route for general fills/strokes. Curve flattening/tessellation is bounded by a scale-aware geometric error tolerance, fill rule, transformation and resource limits; test holes, self-intersection, winding, joins/caps, acute miter limits and clipped edges. Do not implement a second ad hoc path rasterizer inside each control. Evaluate a small licensed tessellation implementation if required by correctness, not a whole additional UI/graphics stack. Cache suitable CPU path/mask results by shape and scale where useful; never preallocate a texture per path.
+
+Image loading is a resource operation: decoded size/stride and byte limits are checked before upload, formats and transfer functions are explicit, texture identity is generation-scoped and CPU source or recreation callback retained only when necessary for recovery. Expose a small decoded-pixel upload contract and optional basic image loader for PNG/JPEG as needed by the playground; no multimedia/runtime network stack. The enclosing type and error contract must make invalid, removed or device-obsolete image handles harmless. Image is a checked resource handle with explicit dimensions/color/alpha metadata and is produced by Renderer::create_image(ImagePixels) -> Result<Image> or an authorized asset-loading operation. Ownership and upload scheduling are managed centrally. ImagePixels carries declared dimensions, stride, format, transfer/alpha encoding and a bounded data span consumed/copied during the call; no retained borrowed caller buffer. TextSystem::layout(std::string_view, const TextStyle&, const TextConstraints&) -> Result<TextLayout> returns immutable shaping/layout data backed by valid resources. Cached text data does not retain application string_view references after return. Font, TextStyle, TextLayout are value/immutable types, text layout through TextSystem where needed. Readback and screenshots are explicit headless/debug calls, never part of normal rendering.
+
+Renderer::render(const RenderFrame&, RenderTarget&, const RenderOptions&) -> Result<Submission> consumes the immutable graphics payload of a prepared Frame, checks compatible device/extent/format and submits work. RenderTarget is a typed move-only lease with metadata; application consumers do not construct native targets themselves. Only platform, headless or embedding creates them. Submission includes a token, completion mechanism and diagnostics; success means submission, not display presentation. RenderTarget and borrowed input leases remain valid through GPU completion. Renderer supports cancellation/recovery with explicit errors and no infinite polling loop. RenderOptions conveys composition mode, permitted optional backdrop lease, target/ROI mapping and correctness/quality controls; all are graphics-owned value descriptors independent of the host protocol. TargetMetadata records pixel extent, format, transfer function, alpha convention, device generation and preservation policy. A target is valid only for one acquisition and its documented use; no stale swapchain view. Submission records render token and GPU queue completion, not a window state.
+
+Semantic API perimeter: AccessibilityProperties supplies overrides for role/name/description or decorative state. SemanticId derives from attached ViewId plus an explicit local semantic-part identity for compound controls where needed. Semantic tree root and child order derive from actual view/virtualized content structure. AccessibilityAction names a SemanticId and typed action/value; native bridge actions are validated against the current snapshot and translated into the view's supported action, never into fabricated coordinates. Runtime publishes a committed snapshot and focus delta through a host adapter interface. The adapter is a transport, not a second source of semantic UI state. Define readback as asynchronous or blocking only in headless; no blocking UI/compositor waits for per-frame timing or backdrop analysis.
+
+6. Input, text and accessibility contracts
+
+6.1 Input and focus
+
+Host normalizes events into typed InputEvent variants. Preserve event ordering, monotonic timestamp, seat/pointer identity, surface ID and serial where a native operation requires it. Key events carry physical key, logical key, up/down/repeat and modifiers; text insertion and IME are distinct from key presses. Scroll events preserve axis/delta units, source, phase where available, discrete notches and continuous deltas. Primary/secondary/middle buttons, extra buttons, cancel, leave, focus, scale and resize must be representable. Touch support may be minimal where not in initial hardware scope, but pointer model cannot hard-code a single implicit global mouse. Native serials are opaque host-issued event data, not fabricated by controls.
+
+Routing uses the committed presentation geometry and inverse transforms, clips and z order. If a mutation invalidates input geometry, process the pending layout before dispatch at the next safe event boundary, not by stale previous-frame hit lists. Event path: capture ancestors -> target -> bubble; handled/default-prevented semantics explicit. Native handlers run only after toolkit default decisions. Capture associates pointer/seat with a checked ViewId; release/cancel on focus loss, removal, modal change or native cancellation. Hover is recomputed after geometry changes even with stationary pointer. Focus is per surface and scope; Tab/Shift-Tab visit eligible controls in deterministic order, skipping hidden/disabled views. Popup/modal temporarily scopes focus, restores valid prior focus or falls back to the next valid target. Keyboard shortcuts dispatch through a focused view, its ancestors, window and application command handlers with clear precedence; do not intercept text composition incorrectly. Wayland-global hotkeys are compositor/shell policy, not Fluido.
+
+Gestures are small state machines rather than one gesture framework per control: PressInteraction shared by Button/Toggle; drag and range mapping shared where semantically applicable; scroll physics consumes all axes and nested scroll offers remaining delta to parent. Use platform drag and drop/clipboard with typed MIME negotiation, lifetime and cancellation; an intra-view drag must not masquerade as an operating-system drag. Native drag starts only with the required serial. No direct device reads or privileged input injection.
+
+6.2 Text
+
+Fontconfig discovers installed fonts, FreeType rasterizes and HarfBuzz shapes at documented logical metrics; ICU handles Unicode grapheme/word/line segmentation and bidi. The TextSystem owns font faces by stable resource identity, supports fallback by script/language and glyph coverage, and records shaping cluster relationships. TextLayout contains lines, runs, glyph positions and source clusters, direction and metrics. Use logical metrics for layout, pixel scale and raster mode for glyph cache; glyph keys include face, glyph, size, render mode, subpixel variant where used. Never store stale atlas UVs in retained view paint cache; renderer resolves stable glyph keys at encode time. Support grayscale AA, color glyphs where system font stack supports them, no LCD subpixel AA on translucent/moving surfaces unless independently justified. Handle font reload and missing glyphs predictably.
+
+TextBuffer owns UTF-8 storage, selection/caret, undo/redo, edits, preedit composition and source-index conversions. Keep public offsets explicit (byte-based with valid UTF-8/grapheme boundaries); AT-SPI character offsets and platform offsets are translated centrally. Support grapheme-aware deletion, visual/logical navigation, selection, wrapping, bidi caret behavior, clipboard cut/copy/paste, undo transaction coalescing and IME preedit/commit/delete-surrounding semantics. IME candidate rect maps caret through presentation transform into surface coordinates. Password mode suppresses surrounding-text exposure, copy and sensitive accessibility/logging according to policy. Editable text does not store its model inside the renderer or a generic ID dictionary. No browser-like rich text editing initially.
+
+6.3 Accessibility
+
+Semantic information is derived from committed Views, not inferred by image recognition or by draw-command order. A semantic node has stable ID, role, name/description, state, enabled/focusable/selected/expanded, value/range, relationships, bounds and action set. Exclude hidden and purely decorative elements; preserve semantic grouping, reading order and real hierarchy. Native bridge diffs semantic snapshots, emits focus/state/value/text events, processes checked actions through Runtime on the owner thread and translates logical coordinates to supported native coordinate spaces. Do not guess global Wayland positions if not available; implement protocol-appropriate semantics and document constraints.
+
+Linux provider uses GDBus and official AT-SPI interface definitions. Register through registry Socket.Embed with Application root, correct signatures (Accessible.GetState returns au), object paths, action and component interfaces, Value and Text/EditableText where applicable, events and teardown. Use introspection/official definitions and an independent client contract test, plus a real screen reader trial. Do not port the previous adapter's incorrect registration or tuple signature. No AI- or toolkit-specific accessibility protocol. Accessibility works in reduced-transparency and ordinary modes, and metadata must be consistent with actual actions.
+
+7. GPU rendering and composition
+
+7.1 Backend decision
+
+Use Dawn Native with the Vulkan backend explicitly selected and verified. Pin a known working Dawn revision (old Fluido pinned 94b908eb8ace645d6589704360824206c007b98c; validate before adopting it). Use its C API through private C++ RAII wrappers; do not write a generic GPU API abstraction for future hypothetical backends. Check actual features/limits, require only those needed, log adapter and capability set once. Validation and error callbacks must be active in development; capture errors and route device loss correctly. Timestamp query is optional, report unavailable rather than inventing a period. Verify native timestamp units for the selected Dawn revision; measure presented frame time through the host when available, separate CPU and GPU measurements.
+
+One device/queue per Runtime, shared across its surfaces. Keep persistent pipelines, static buffers, glyph/image caches, scratch textures and persistent per-surface scene. Use bounded growable buffers and resource budgets, avoid per-frame allocations and dynamic pipeline compilation after warmup; use explicit generations when resources are rebuilt. Dawn dependencies are private, no browser or JS. Linux driver support, external memory compatibility and Dawn build integration are subject to the validation gate; if they do not meet a hard requirement, revise the backend decision openly instead of adding a parallel renderer or disguising missing support.
+
+7.2 Render target and backdrop modes
+
+The renderer must distinguish these modes, which are not interchangeable.
+
+Isolated opaque: Target: App/headless output; Backdrop source: Previously rendered scene within surface; Meaning: Native ordinary window; alpha output opaque.
+Isolated transparent: Target: Premultiplied-alpha surface; Backdrop source: Previously rendered scene within surface; Meaning: Shell/popup surface transparency; cannot see arbitrary windows.
+Compositor-integrated: Target: Trusted compositor destination/region; Backdrop source: Explicit authorized compositor backdrop snapshot and own preceding draws; Meaning: Render the effect over the real desktop, with host-controlled ordering.
+
+Normal Wayland clients cannot read unrelated surfaces at will. Do not use screen capture, portals or CPU screenshots to simulate compositor integration. For a trusted host, the compositor supplies the complete source ROI including blur/refraction reach, target or output region, coordinates/transform, color/alpha metadata, revision, device identity and acquire/release synchronization. A backdrop must be immutable for the duration of its read lease; it must not alias a destination subresource being sampled while rendered. Clip/edge sampling behavior explicit, no reads outside granted region. The host controls which content is beneath the glass, and the library does not obtain or retain other application pixels beyond that lease.
+
+For the composited mode, seed the render scene from the authorized backdrop with correct coordinate mapping, then render Fluido content. The affected region is final composited color to replace in the compositor's ordered destination or equivalent host composition operation; do not alpha-blend an already-composited backdrop a second time. Alternatively host can render its own backdrop effect from a mask in a later integration design, but that is not the primary contract here. Isolated transparent surfaces output only their own premultiplied color/alpha and use a documented material fallback when behind-window content is unavailable. Transparency is not refraction of an invisible external image.
+
+7.3 Trusted embedding API
+
+Native integration resides in the optional fluido/embedding/dawn.hpp header and implementation; high-level users never see a WGPU type. Provide:
+- adoption of a compatible Dawn-native device/queue through documented retained-reference semantics, with exact build/ABI compatibility and lifetime ownership;
+- a target lease and backdrop lease using same-device WGPU textures/views when the host uses the same Dawn implementation;
+- a Linux external texture import route for a non-Dawn Vulkan compositor, only where pinned Dawn and driver expose compatible DMA-BUF format/modifier/plane metadata and supported shared-fence mechanism. File descriptors have documented owned/borrowed/dup rules and are closed once. Acquire and release fences, access begin/end, synchronization and device scope are tested. Same underlying GPU does not imply device compatibility.
+- capability query that names supported import formats/modifiers, fence types, render usage, alpha and color conventions; clean Unsupported error where not available.
+
+GPU resources in a lease remain alive until completion. No CPU waits in normal frame flow, no Vulkan private-handle assumptions, no guessed structures, no silently swapped backend. A normal Wayland host uses Dawn's supported surface path when compatible; if the swapchain path cannot provide a required transparency or fractional-scale contract, validate a shared buffer presentation route before implementing it. Do not create two production presentation paths without evidence one is necessary. Real interop with an independent GPU producer/consumer, not just a same-device texture test, is mandatory before claiming support for existing external compositors.
+
+7.4 Color, alpha and render quality
+
+Define internal RGB in linear light, premultiplied alpha. For the baseline, persistent scene and temporary compositing/blur use RGBA16Float where device capabilities permit. This avoids the old RGB10A2 scene's two-bit alpha limitation when transparent or grouped content is required. Color input is converted explicitly from declared color space; the first release supports SDR sRGB. Image uploads declare encoded color space and whether pixels are straight or premultiplied; convert before filtering/compositing. For text use glyph coverage applied to the premultiplied linear color. Internal over blend: source + destination * (1 - source alpha). Transparent pixels have zero RGB; avoid fringe/halo and double premultiplication.
+
+At output convert to target transfer function and alpha convention exactly once. With opaque sRGB output, encode or use the sRGB attachment conversion, not both. For encoded premultiplied targets, correctly unassociate/encode/reassociate RGB as needed; confirm compositor/swapchain agreement. Target descriptor specifies format, transfer and alpha, including whether a compositor expects encoded premultiplication. Out-of-range and near-zero alpha handled. HDR, ICC-wide-gamut pipeline and arbitrary color management are not required initially, but metadata must not pretend all imported images are linear or same-space. Do not tune shader color constants to conceal a wrong transfer function.
+
+Quality is bounded policy: preserve glyph sharpness, geometry and semantic contrast at all quality levels. Lower blur sampling resolution or dispersion complexity if necessary with predictable tiers and hysteresis. Do not change metrics or interaction hit areas. Half-resolution interiors can be adopted after correctness and visual tests, not by defaulting every effect to low quality.
+
+7.5 Frame pipeline
+
+1. Host events / committed native metrics / posted work
+2. Safe mutations and input routing
+3. Resolve effective appearance and semantic/model changes
+4. Evaluate timeline at one monotonic time
+5. Measure + arrange dirty subtree; update presentation transforms
+6. Build/reuse local drawing lists and semantic snapshot
+7. Compile ordered scene; compute damage and dependency propagation
+8. Acquire compatible output target and optional authorized backdrop
+9. Prepare glyphs/images, upload changed resources, ensure capacity
+10. Render ordered passes into persistent scene
+    a. establish background/clear for the dirty region
+    b. draw ordinary geometry, text and images
+    c. capture correct preceding scene at glass/isolation dependency
+    d. run downsample / blur chain in bounded ROI
+    e. shade material (refraction, tint, optical rim, optional shadow)
+    f. draw foreground content; continue later ordered layers
+    g. composite isolated opacity/clip groups exactly once
+11. Encode output color/alpha, submit GPU work, present or return lease
+12. Complete frame; retire resources by GPU completion; schedule next work
+
+Frame scheduling is driven by changes, animation deadlines, caret blink, protocol callbacks, presentation and host backdrop damage. No continuous redraw at idle. Native Wayland frame callbacks gate presenting; no arbitrary sleep polling at 60 Hz. Use presentation feedback when supported. If a compositor backdrop revision changes, redraw dependent glass even if local view state did not change. Coalesce event storms and resize without dropping release/cancel or text events. Time is seconds/durations derived from monotonic clock; never assume fixed frame rate. An application that is hidden, suspended or occluded may stop presentation and apply an explicit resume timeline policy. A failed/outdated acquisition reschedules or waits for fresh config, not busy-spins.
+
+7.6 Pass planning and damage
+
+Painter records ordered operations. Scene compiler computes pixel-space visual bounds including strokes, masks, shadows and filter support. Render planner constructs ordered dependencies; adjacent nonoverlapping compatible work may batch only if no ordering, blend, clip or backdrop semantic changes. Render glass from the already rendered content behind it, never from future content or its own foreground. Group isolation boundaries allow blur or opacity to operate on the specified subtree; snapshot only affected rectangles expanded by sampling kernel/refraction reach. Overlapping glass requires pass order or fresh capture when earlier glass becomes the later glass's backdrop. Reuse mips for compatible captures only.
+
+Damage includes old and new bounds of changed/moved/removed nodes, clip/opacity changes, texture generations, material extents and external backdrop changes. Expand downstream damage through effect read dependencies until fixed point or conservative full redraw. If cannot prove safety, perform full redraw. Repaint the damaged region from the correct background and all ordered contributing draws, not merely from the changed object. A persistent offscreen scene is the source of truth for undamaged pixels; acquired swapchain images are not assumed preserved. Resolve/present complete output unless the platform explicitly promises preserved buffers/damage semantics. Headless differential tests compare partial redraw to full redraw on the same deterministic scene, including glass stacks, movement and removal. Tile/hash optimization comes after correctness; do not hash uninitialized struct padding. Keep frame statistics including visible damaged pixels, pass count, resource uploads, CPU/GPU time availability, target extent and quality tier.
+
+8. Appearance, materials and animation
+
+8.1 One appearance source
+
+Appearance resolves immutable AppearanceSnapshot from system/default preferences, per-window override and explicit per-view role, plus effective contrast/transparency/motion/direction. Accent, foreground, secondary text, separator, destructive, selection, content backgrounds, focus ring, control metrics, radii, spacing, typography and motion presets are semantic design tokens. A single canonical token definition in appearance, not hard-coded in each component, backed by original design references and measurement fixtures. Use system font families with documented licensed defaults; bundled fonts only after license audit. Design in logical units; compact desktop metric and touch targets are chosen from usability and original design decisions, not copied platform measurements. The library exposes the resolved tokens; consumers can override semantic values intentionally, not fork the rendering logic.
+
+Theme changes invalidate only affected state (visual recipes, text/layout when metrics change) with a monotonic generation. Linux system preference discovery through supported desktop settings/portal where available, explicit app override and documented deterministic default. No dependence on a particular compositor's setting service in the core. Dark/light, increased contrast, reduced transparency and reduced motion are complete modes, not special-case widgets. No appearance inference from wallpaper alone. Backdrop brightness may adapt foreground within bounded semantic contrast policy, with hysteresis and a stable fallback.
+
+Materials are graphics descriptions; appearance maps SurfaceRole and control state into one. Example roles: Content, RaisedContent, Navigation, FloatingPanel, Overlay, Control, InteractiveHighlight. Text roles: Body, Secondary, Caption, Heading, Control, Monospace. Control states: Enabled, Hovered, Pressed, Focused, Selected, Disabled, ActiveWindow; use a typed flags/state structure, not magic combinations. Root/background and content typically use solid or standard materials. Optical glass is used deliberately for functional/elevated surfaces or transient interaction. Do not put expensive refraction on every view.
+
+8.2 Material recipes and shader families
+
+Material is a discriminated immutable value description: SolidMaterial (color); FrostMaterial (backdrop blur radius, tint, opacity); GlassMaterial (Frost base plus optical edge parameters, shape/corner, optional dispersion, rim and shadow). The value type Material represents these supported alternatives. Use a small checked variant or equivalent explicit tagged value, not an extensible string property graph. SurfaceRole is an appearance semantic, not a fourth GPU material kind. Size/shape placement is supplied by the draw operation, not baked into every reusable recipe. Shape and CornerStyle distinguish rectangle, rounded rectangle, ellipse, continuous-corner approximation and path mask as supported by each operation. Morph groups explicitly specify compatible SDF primitives and transition/blend parameter; arbitrary path blending is not promised. Painter supplies geometry and transforms; appearance supplies the recipe; the backend compiles/materializes it. Do not mix screen sampling coordinates in a control's interaction code. Distinguish material geometry in logical units from sampling reach in target pixels. Material parameters carry checked finite range, radius, tint/alpha and authorized backdrop source policy; a drawing operation may explicitly select fusing/isolation scope but cannot implicitly fuse unrelated controls. The numeric settings and role-to-recipe selections are DESIGN.txt's responsibility. The engine's material contracts, validation and composition order remain here.
+
+Proposed shader stages:
+- shape.wgsl: analytic shape/vector-mesh coverage, image/glyph variants as appropriate.
+- blur.wgsl: normalized downsample/upsample or mip-chain filter, fixed kernels validated against constant-color preservation and edge cases.
+- glass.wgsl: SDF edge and normal estimate; bounded sample displacement/refraction; controlled dispersion; tint and rim; shadow where ordering permits; smooth shape union for morph group.
+- luminance.wgsl: optional asynchronous small-area contrast analysis when required; never a blocking readback.
+- composite.wgsl: isolated layer blending/output transfer; shared numeric math only in common.wgsl incorporated at shader build.
+
+Use the existing WGSL and planner as licensed algorithm references, not mandatory visual output. Explicitly define per-effect bounds, premultiplied math, numerically safe near-zero distances/normals, max radii/displacement, clip/mask order, no unsupported texture read/write aliasing. A regular non-glass fallback retains a clear boundary and legible foreground under high contrast, unsupported backdrop or reduced transparency. Optical parameters do not participate in layout or accessibility.
+
+8.3 Animation model
+
+Animation is an independent time domain, not per-widget interpolation loops. Closed-form damped spring position and velocity supports underdamped, critically damped and overdamped regimes with finite validated parameters; duration curves support linear/ease in/out/cubic Bézier with bounded solve. Preserve velocity when retargeting compatible spring properties. Model target becomes authoritative on mutation; presentation samples continuous motion at monotonic frame time. Timeline tracks typed property channels by checked target generation. Completion/cancellation callback executes at a safe UI mutation boundary, at most once. Detached/hidden/disabled views cannot keep active input capture and loops alive; transition-out paint snapshot is noninteractive. A spring stops with a property-specific position/velocity tolerance that bounds remaining visible motion; if a safety deadline is imposed it must be explicit, consistent with the chosen curve and never snap visibly during ordinary motion. Time-step sampling must be stable at variable intervals and handle zero, resumed and long elapsed times; do not accumulate a fixed-timestep simulation error for property springs.
+
+AnimationSpec expresses spring (response/damping) or duration curve; AnimationTransaction groups model changes with a chosen default motion, completion and reduced-motion resolution. API example: surface.animate(AnimationSpec::spring(...), [&] { panel.set_opacity(...); }); or explicit property transition. This names the intended transaction API; implement it consistently with Surface's methods and test consumer usage. No effect callback modifies view state during animation evaluation. Allow animation of transform, opacity, position, size/arranged transition, color, radius, blur and eligible material parameters. Geometry transitions changing layout execute actual layout only if flow requires it; presentation translation/scale otherwise. ScrollPhysics is a UI-owned behavior built from independent animation math; spring implementation remains one source of truth.
+
+Motion presets are semantic (Immediate, Standard, Responsive, Emphasized, Settle); tuning lives in appearance. AnimationSpec::spring(...) and duration(...) return checked specifications, with a documented default spring for the ergonomic example. Transactions may nest only with explicit precedence (inner explicit spec overrides outer default for its own property changes); coalesce multiple changes to the same property into the final model target at commit while carrying the current presentation velocity. Zero-duration or reduced-motion resolutions still complete and invalidate consistently. Do not expose callbacks that allow arbitrary side effects during mathematical sampling. Reduced motion drops or shortens large spatial/morph/spring movements, preserves necessary state/focus feedback, cancels ongoing affected animations and snaps to consistent model targets when appropriate. Distinct pointer/touch/trackpad intensity where actual input information exists. No uncontrolled perpetual decorative animation. Design motion for user intent, not to demonstrate every GPU effect.
+
+9. Host boundary and native Linux integration
+
+9.1 Runtime/host boundary
+
+An application does not expose a native device handle to every control. The host is the adapter between OS events and a generic Runtime. Host-owned operations are requested through a typed, narrow contract from the event/surface boundary (clipboard data, IME caret and content type, native move/resize in response to a valid event, popup requests/dismissal, scheduling/wake, surface close). They are not performed by layout, paint, animation or text modules. A headless host implements the required deterministic behavior or returns Unsupported for genuinely native operations; a compositor host can bind the same generic surface without pretending to be xdg-shell. Do not create separate versions of Control, Surface or Renderer for each host.
+
+The renderer owns GPU submissions and textures, the presentation adapter owns acquire/present/reconfiguration, and the native role owns Wayland commit semantics. A presentation contract explicitly assigns who calls surface configure/attach/commit/present so a second layer does not commit the same buffer. For WSI, use the supported Dawn surface path and its required native lifecycle; for an external surface buffer path, the owner is the explicit presentation adapter. Host supplies actual pixel extent and transfer/alpha metadata rather than allowing renderer to guess from logical window size.
+
+The OS boundary is strict: system applications or shell consumers own Wi-Fi, Bluetooth, brightness, audio, notification, file, process, power, app launch, wallpaper decode and settings services. They may use Fluido's generic views and commands, but service-specific data fetching, IPC policy and process state remain outside Fluido. Fluido is not a compositor, window manager, session manager or complete desktop environment. A compositor may choose policy and integrate an authorized renderer; Fluido's native role APIs do not grant global input, screenshot authority or unrestricted inter-process texture access.
+
+9.2 Wayland host
+
+Wayland is a separate native host, not the foundation of View. Use libwayland-client, wayland-protocols generated bindings, and libxkbcommon. One display connection/event loop and per-seat input state. Correct prepare/read/dispatch/flush sequence and wake mechanism; handle disconnect, removed globals and surface destruction; never block forever waiting for frame callbacks. Protocol version negotiation and capability checking required.
+
+- xdg_wm_base, xdg_toplevel, xdg_popup: distinct roles; initial configure before attaching a buffer; acknowledge configure serials, apply confirmed state and close/dismiss; popup positioner with constraints, parent and valid input serial if grabbing. Native popup reposition where supported. Server decoration negotiation if supported; minimal client-side decoration test for compositor-delegated move/resize/close, no custom window manager.
+- Layer shell: optional zwlr_layer_shell_v1 where advertised, for testing a panel surface (anchor, margins, exclusive zone, keyboard interactivity, output selection). This is not a universal Wayland protocol; no workaround by repeatedly placing an xdg window at global coordinates. If unsupported, report capability; trusted host can embed a generic surface outside layer-shell.
+- wl_surface uses a role exactly once. Configure/ack and commit follow protocol and Dawn presentation ownership; avoid accidentally attaching via both renderer and host. Scale from outputs, fractional-scale and viewporter when supported, correct logical-to-buffer conversion and scale change on output moves; test at 1, 1.25, 1.5 and 2. Use proper input and opaque region, especially rounded/translucent panels. Do not set full opaque region for alpha content. Frame callback and optional presentation-time feedback drive pacing.
+- Seat/pointer/keyboard xkb keymap and modifiers, cursor, repeat timers, clipboard data-device and drag-and-drop lifecycle. text-input-v3 where advertised: enable/disable with focus, send content type/caret/surrounding text, apply preedit/commit/delete on done in protocol order. Provide safe basic keyboard input where text-input absent; explicitly report unsupported composition. No parallel X11 path in v1.
+- Accessibility and preference integration through GDBus; no coupling to one desktop environment. Host-specific coordinate limitations are documented. No system tray implementation, global menus, lock/session management or service APIs in initial library. Clipboard and drag/drop exchange external MIME data asynchronously, with bounded payload transfer, fd cleanup and cancellation on owner or seat disappearance; source data must remain available only for its valid offer lifetime. A text/control consumer requests a clipboard or IME operation through the host contract rather than importing protocol headers. Generic compositor embedding is the seam for system UI; shell policy belongs to consumers.
+
+10. Source organization and naming
+
+The following is the planned source inventory for this scope. It is not permission to create empty placeholders. Add each named unit when its phase implements it; a warranted split is documented in architecture before introducing new responsibilities. Closely related trivial values may be defined together. Each public header listed below has one corresponding owner; source halves use the same name when non-inline implementation exists.
+
+fluido/
++- CMakeLists.txt
++- CMakePresets.json
++- README.md
++- LICENSE-MIT
++- LICENSE-APACHE
++- NOTICE
++- ARCHITECTURE.txt
++- DESIGN.txt
++- IMPLEMENTATION.txt
++- RULES.md
++- TASKS.txt
++- include/fluido/
+|  +- fluido.hpp
+|  +- version.hpp
+|  +- foundation/
+|  |  +- geometry.hpp           # Point, Size, Rect, Insets, PixelSize, Scale
+|  |  +- transform.hpp
+|  |  +- color.hpp
+|  |  +- time.hpp
+|  |  +- identity.hpp
+|  |  +- error.hpp
+|  +- input/
+|  |  +- event.hpp
+|  |  +- command.hpp
+|  +- animation/
+|  |  +- spring.hpp
+|  |  +- curve.hpp
+|  |  +- animation.hpp          # AnimationSpec, motion transactions
+|  +- text/
+|  |  +- font.hpp
+|  |  +- text_style.hpp
+|  |  +- text_layout.hpp
+|  |  +- text_system.hpp
+|  |  +- text_buffer.hpp
+|  +- accessibility/
+|  |  +- semantics.hpp
+|  +- graphics/
+|  |  +- path.hpp
+|  |  +- shape.hpp
+|  |  +- image.hpp
+|  |  +- material.hpp
+|  |  +- painter.hpp
+|  |  +- render_frame.hpp       # immutable graphics-only frame payload
+|  |  +- renderer.hpp
+|  +- appearance/
+|  |  +- preferences.hpp
+|  |  +- appearance.hpp
+|  +- ui/
+|  |  +- view.hpp
+|  |  +- container.hpp
+|  |  +- layout.hpp
+|  |  +- event_context.hpp
+|  |  +- stack.hpp
+|  |  +- overlay.hpp
+|  |  +- label.hpp
+|  |  +- image_view.hpp
+|  |  +- panel.hpp
+|  |  +- divider.hpp
+|  |  +- scroll_view.hpp
+|  +- controls/
+|  |  +- control.hpp
+|  |  +- button.hpp
+|  |  +- toggle.hpp
+|  |  +- slider.hpp
+|  |  +- text_field.hpp
+|  |  +- menu.hpp
+|  +- runtime/
+|  |  +- runtime.hpp
+|  |  +- surface.hpp
+|  |  +- frame.hpp
+|  |  +- headless.hpp
+|  +- application/
+|  |  +- application.hpp
+|  |  +- window.hpp
+|  |  +- popup.hpp
+|  |  +- panel_surface.hpp
+|  +- embedding/
+|     +- dawn.hpp
++- src/
+|  +- foundation/
+|  |  +- geometry.cpp
+|  |  +- transform.cpp
+|  |  +- color.cpp
+|  +- input/
+|  |  +- event.cpp
+|  +- animation/
+|  |  +- spring.cpp
+|  |  +- curve.cpp
+|  |  +- timeline.hpp / timeline.cpp
+|  |  +- transaction.hpp / transaction.cpp
+|  +- text/
+|  |  +- text_system.cpp
+|  |  +- font_database.hpp / font_database.cpp
+|  |  +- font_face.hpp / font_face.cpp
+|  |  +- fontconfig_source.cpp
+|  |  +- shaper.hpp / shaper.cpp
+|  |  +- text_layout.cpp
+|  |  +- unicode.hpp / unicode.cpp
+|  |  +- glyph_rasterizer.hpp / glyph_rasterizer.cpp
+|  |  +- text_buffer.cpp
+|  |  +- undo_history.hpp / undo_history.cpp
+|  +- accessibility/
+|  |  +- semantics.cpp
+|  +- graphics/
+|  |  +- path.cpp
+|  |  +- shape.cpp
+|  |  +- image.cpp
+|  |  +- material.cpp
+|  |  +- painter.cpp
+|  |  +- display_list.hpp / display_list.cpp
+|  |  +- scene.hpp / scene.cpp
+|  |  +- damage_region.hpp / damage_region.cpp
+|  |  +- render_plan.hpp / render_plan.cpp
+|  |  +- renderer.cpp
+|  |  +- dawn/
+|  |     +- device.hpp / device.cpp
+|  |     +- handles.hpp        # typed RAII for Dawn resources only
+|  |     +- target.hpp / target.cpp
+|  |     +- pipelines.hpp / pipelines.cpp
+|  |     +- texture_pool.hpp / texture_pool.cpp
+|  |     +- glyph_atlas.hpp / glyph_atlas.cpp
+|  |     +- images.hpp / images.cpp
+|  |     +- pass_encoder.hpp / pass_encoder.cpp
+|  |     +- readback.hpp / readback.cpp
+|  |     +- shared_texture.hpp / shared_texture.cpp
+|  +- appearance/
+|  |  +- appearance.cpp
+|  |  +- tokens.hpp / tokens.cpp
+|  |  +- material_recipes.cpp
+|  +- ui/
+|  |  +- view.cpp
+|  |  +- container.cpp
+|  |  +- layout.cpp
+|  |  +- tree.hpp / tree.cpp
+|  |  +- input_router.hpp / input_router.cpp
+|  |  +- focus_scope.hpp / focus_scope.cpp
+|  |  +- view_scene.hpp / view_scene.cpp
+|  |  +- semantics_builder.hpp / semantics_builder.cpp
+|  |  +- stack.cpp
+|  |  +- overlay.cpp
+|  |  +- label.cpp
+|  |  +- image_view.cpp
+|  |  +- panel.cpp
+|  |  +- divider.cpp
+|  |  +- scroll_view.cpp
+|  |  +- scroll_physics.hpp / scroll_physics.cpp
+|  +- controls/
+|  |  +- control.cpp
+|  |  +- button.cpp
+|  |  +- toggle.cpp
+|  |  +- slider.cpp
+|  |  +- text_field.cpp
+|  |  +- menu.cpp
+|  |  +- interaction/
+|  |     +- press.hpp / press.cpp
+|  |     +- range_mapping.hpp / range_mapping.cpp
+|  +- runtime/
+|  |  +- runtime.cpp
+|  |  +- surface.cpp
+|  |  +- frame.cpp
+|  |  +- frame_scheduler.hpp / frame_scheduler.cpp
+|  |  +- host_services.hpp     # private typed host contract
+|  |  +- headless.cpp
+|  +- platform/linux/
+|  |  +- display.hpp / display.cpp
+|  |  +- event_loop.hpp / event_loop.cpp
+|  |  +- wayland_surface.hpp / wayland_surface.cpp
+|  |  +- xdg_window.hpp / xdg_window.cpp
+|  |  +- xdg_popup.hpp / xdg_popup.cpp
+|  |  +- layer_surface.hpp / layer_surface.cpp
+|  |  +- presentation.hpp / presentation.cpp
+|  |  +- seat.hpp / seat.cpp
+|  |  +- keyboard.hpp / keyboard.cpp
+|  |  +- clipboard.hpp / clipboard.cpp
+|  |  +- drag_drop.hpp / drag_drop.cpp
+|  |  +- text_input.hpp / text_input.cpp
+|  |  +- preferences.hpp / preferences.cpp
+|  |  +- atspi/
+|  |     +- adapter.hpp / adapter.cpp
+|  |     +- interfaces.xml
+|  |     +- object.hpp / object.cpp
+|  +- application/
+|  |  +- application.cpp
+|  |  +- window.cpp
+|  |  +- popup.cpp
+|  |  +- panel_surface.cpp
+|  +- embedding/
+|     +- dawn.cpp
++- shaders/
+|  +- common.wgsl
+|  +- shape.wgsl
+|  +- blur.wgsl
+|  +- glass.wgsl
+|  +- luminance.wgsl
+|  +- composite.wgsl
++- playground/                  # one native app, focused interactive scenes
++- benchmarks/                  # deterministic native/headless workloads
++- tests/                       # mirrored subsystem directories, integration
+|  +- foundation/
+|  +- animation/
+|  +- graphics/
+|  +- text/
+|  +- ui/
+|  +- accessibility/
+|  +- platform/
+|  +- embedding/
+|  +- consumer/                # independent installed package consumer
+|  +- fixtures/                # deterministic, licensed inputs
++- cmake/
+|  +- dependencies.cmake       # single dependency pin/resolution source
+|  +- modules.cmake            # actual build/include dependency edges
+|  +- embed_shaders.cmake
+|  +- wayland_protocols.cmake
+|  +- FluidoConfig.cmake.in
++- scripts/
+|  +- dependencies.sh
+|  +- build.sh
+|  +- test.sh
+|  +- capture.sh
+|  +- benchmark.sh
+|  +- package.sh
+|  +- check_dependencies.py    # static include/domain check, invoked by test.sh
++- .github/workflows/
+   +- build.yml
+   +- release.yml
+
+Variable spelling foo.hpp / foo.cpp means two files, not a literal directory or filename. src/graphics/dawn/ is the backend implementation, not a lower-level public module. Embedding needs a narrow private backend bridge; allow only the specifically declared shared_texture/device lease interface, not wholesale renderer internals. Native platform rendering uses the internal target factory contract, not access to arbitrary Dawn members. Runtime-private timeline/tree/scene seams use designated headers and allowed downward edges; public headers remain self-contained. The semantic interface XML is owned by the AT-SPI adapter and must adhere to official protocol definitions and license. Generated protocol bindings, embedded shader sources, build caches, reference repository and artifacts are not committed as handwritten source. Preserve source notices for any copied shaders or algorithms.
+
+11. Build, packaging and production requirements
+
+One shared libfluido.so plus public headers and a versioned CMake package target fluido::fluido. Private domains are compile organization, not a dozen public libraries. Pin C++ compiler/libstdc++ support baseline (Debian 13/trixie x86_64 first; ARM64 build validation is useful after the primary target works but not a second required platform pipeline), CMake, Ninja, dependency revisions and archive digests where applicable. Use system Linux libraries for stable ABI packages (Wayland, xkbcommon, Fontconfig, ICU, GIO, FreeType/HarfBuzz where compatible), or a single pinned vendored source build when necessary; never keep two conflicting versions in one process. Dawn pin and transitive fetch path must be verified and cached before main implementation. Prefer a trusted prebuilt artifact matching the exact source, toolchain and configuration only if it satisfies linkage, PIC, required features, redistribution and reproducibility; otherwise build pinned Dawn once per cache key. No downloads at application runtime. No Rust or web runtime. No dependence on a developer's home path or private Google submodule. FreeType, HarfBuzz, ICU, Fontconfig, GIO/GDBus, libwayland-client and xkbcommon are substrate libraries, not alternative UI frameworks. Wayland protocol XML and scanner are build-time inputs; generated bindings are private. Select any extra image decoder or vector tessellator only if a specific required operation cannot be implemented correctly with the chosen substrate. Avoid vendor duplication and broad dependency bundles.
+
+The build must enforce internal dependency direction without turning each source domain into a separately distributed library. Use explicit source lists and private domain object targets/compile groups where useful, plus a checked include graph with declared header-level exceptions for the private runtime/backend seam. A compilation unit may use only its domain and allowed lower domains. The aggregate shared target combines private objects with correct PIC and symbol visibility. Third-party include paths are scoped to their actual owner. Public consumer builds against installed headers and imported CMake targets, not the build-tree directory or reference checkout. Dependency cache keys include pin, compiler/toolchain, architecture, configuration/build flags and relevant CMake version, not merely dependency names. The exact scripts and CI job sequence are defined by IMPLEMENTATION.txt.
+
+For the shared library, link Dawn privately via a reproducible PIC build or ship a matching explicitly declared runtime dependency; verify actual dynamic closure. Export needed public symbols and a versioned SONAME, enforce hidden private symbols; C++ ABI supported only for declared toolchain, major release breaks explicit. Public embedding header can be exposed via an opt-in fluido::dawn_embedding interface target that provides matching Dawn headers and link requirements; no native types leak to ordinary consumers. Do not ship headers for features absent from the installed library without supported feature reporting and documented linkage. Install shader data only if required; prefer checked embedded shader sources. Provide license and NOTICE for redistribution.
+
+Shell scripts contain the actual dependency setup, configure/build/test/capture/benchmark/package logic; Actions only provision runners, invoke scripts, manage cache/artifacts and report results. Preserve existing external Z/repo.tar sync mechanism if present, verify before touching it, refresh checkpoints without changing format or replacing it with custom sync code. Do not invent one if absent. Package validation installs in a clean prefix/container and builds an independent consumer against the installed CMake package, executes rendered headless and native Wayland fixtures, verifies runtime dependency and no build-tree access. Foundation-only packaging is never reported as full toolkit readiness.
+
+Acceptance separates deterministic unit, render, protocol and interaction checks in CI (software Vulkan where necessary) from hardware and real compositor/assistive-technology verification. Native correctness and interop are not established by compiler success or mocked API calls. See companion implementation plan for gates.
+
+12. Architecture acceptance invariants
+
+These are architectural correctness properties, not an execution checklist. The implementation document supplies the operational gates, test fixtures, hardware targets and measurable budgets.
+
+- A generic surface can run without a native Window. All hosts exercise the same View, text, material, animation, scene and GPU contracts. A runtime can manage multiple surfaces without duplicating global resources or input focus.
+- A control cannot reach a sibling's private implementation, a GPU device or a native protocol object; common algorithms, design tokens and types have one semantic owner. The module graph has no cycle or upward include. The private renderer has no dependency on mutable views or Runtime.
+- Layout starts with valid current constraints, not remembered previous-frame guesses; input follows committed presentation geometry. Removing/hiding a view cancels its active interaction and accessibility exposure without dangling pointers.
+- Model/presentation separation, immutable renderer payloads, checked generations and lease completion make it possible to prove lifetime and invalidation correctness. Animation and GPU rendering do not require application code to execute again every frame.
+- Full scene redraw and optimized damage paths agree within a documented deterministic tolerance. A static surface does not continuously submit work. GPU resources, staging buffers, pending posts and caches have bounded policies. Color, clipping, backdrop source authority and alpha semantics are correct for each render target mode.
+- Text layout, editing and semantics are shared across controls; AT-SPI registration and request signatures follow the actual protocol. Native focus and IME coordinate mapping are derived from the same presentation hierarchy. Semantic actions are checked, not synthetic uncontrolled input.
+- Wayland role, configure, scale, callbacks, seat and connection lifecycle are explicit. External compositor textures are supplied only under an authorized contract with compatible format, device and synchronization. A transparent surface is not advertised as a cross-window optical effect without that contract.
+- A full install contains the actual running C++ toolkit and declared GPU/host/text dependencies and supports an independent consumer. Header-only or foundation-only package checks do not establish readiness.
+- GPU driver/device limits, real compositor interop, presentation/alpha behavior and assistive technology support remain claims to verify with independent tests. Failures require fixing the responsible owner or revising the explicit contract, not duplicating renderers, disguising unsupported capabilities or papering over a broken root.
+
+13. Scope explicitly deferred
+
+Full widget catalog, declarative markup, CSS framework, visual editor, arbitrary public shader DSL, plugin framework, multi-backend renderer, separate render thread, retained/immediate dual API, remote rendering, video decode, HDR/color-management beyond SDR, native X11, OS-specific system UI workflows, window management, full desktop services, global shortcuts, localization catalog service, rich text editor, system-wide font assets and production ISO assembly. Add functionality only when a real consumer needs it. Keep the architecture open for these without building speculative abstractions now.
+
+14. Technical references
+
+These sources describe available interfaces and public design principles; they do not document the exact proprietary graphics implementation of another OS.
+
+- Audit baseline: https://github.com/developerasaad/fluido/tree/7f943ad201422d5dbe260bfeb7bc05cf88c55979
+- Original engine: https://github.com/MasterKPG/rust-glass/tree/92ca11a5902f4804cac4dda4d287b0f44c18914d
+- Dawn Native source: https://dawn.googlesource.com/dawn/ ; Vulkan external texture and fence interfaces must be checked against the selected pin (example current implementation: https://dawn.googlesource.com/dawn.git/+/fa297d3571bc6cc459cb8eb577bc8676349f4e84/src/dawn/native/vulkan/DeviceVk.cpp).
+- Wayland protocol and roles: https://wayland.app/protocols/wayland ; https://wayland.app/protocols/xdg-shell ; https://wayland.app/protocols/wlr-layer-shell-unstable-v1
+- Fractional scale and presentation: https://wayland.app/protocols/fractional-scale-v1 ; https://wayland.app/protocols/viewporter ; https://wayland.app/protocols/presentation-time
+- Text input: https://wayland.app/protocols/text-input-unstable-v3
+- AT-SPI provider contracts: https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Socket.html ; https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Accessible.html
+- Public design principles: https://developer.apple.com/design/human-interface-guidelines/materials ; https://developer.apple.com/design/human-interface-guidelines/motion ; https://developer.apple.com/design/human-interface-guidelines/layout ; https://developer.apple.com/documentation/technologyoverviews/liquid-glass ; https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views ; https://developer.apple.com/documentation/swiftui/spring ; https://developer.apple.com/documentation/quartzcore .
+- Design-resource references studied at the architecture level: https://www.figma.com/design/Ypw0WmWx8VFdca81v60nWg/macOS-27--Community-?node-id=131-8996 and https://www.figma.com/design/nI1waTIekxM0Xf87uWSuBn/macOS-26--Community- . The supplied design archive and Figma structure are reference-only; detailed visual design decisions and licensing review belong in DESIGN.txt. No proprietary asset shipment or exact visual duplication is authorized.
+- Supporting math/research: https://iquilezles.org/articles/distfunctions2d/ ; https://developer.apple.com/videos/play/wwdc2023/10158/ . These guide possible SDF and spring techniques. They are not evidence of an undocumented implementation.
+- WGSL specification: https://www.w3.org/TR/WGSL/ ; Vulkan specification: https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html ; compile against and check the selected native Dawn revision rather than copying current-branch API names blindly.
+- Text libraries: https://harfbuzz.github.io/ ; https://freetype.org/ ; https://unicode-org.github.io/icu/userguide/ ; https://www.freedesktop.org/wiki/Software/fontconfig/
