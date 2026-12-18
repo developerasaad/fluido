@@ -22,8 +22,8 @@ jobs:
     #   foundation: geometry, color, animation, theme, material, input and
     #     their tests. No external dependencies yet; fast, on every push.
     #   dependencies: pins and builds the full dependency stack (SDL3,
-    #     FreeType, HarfBuzz, ICU, Dawn). Runs when pins or scripts change
-    #     and on demand; its cache is shared with later jobs.
+    #     FreeType, HarfBuzz, ICU, Dawn) and runs the tests against it; its
+    #     build is cached by pin.
     #   reference: builds the pinned rust-glass revision and stores its
     #     captures as the parity baseline.
     foundation:
@@ -58,14 +58,10 @@ jobs:
                   [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
                   ./scripts/test.sh --foundation
 
+    # The full dependency stack (Dawn, SDL3, FreeType, HarfBuzz, ICU),
+    # cached by pin; the library builds against it as the port lands.
     dependencies:
         name: Dependencies (${{ matrix.os }})
-        if: >-
-            github.event_name == 'workflow_dispatch' ||
-            github.event_name == 'pull_request' ||
-            contains(toJson(github.event.commits[*].modified), 'cmake/') ||
-            contains(toJson(github.event.commits[*].modified), 'CMakeLists.txt') ||
-            contains(toJson(github.event.commits[*].modified), 'scripts/')
         strategy:
             fail-fast: false
             matrix:
