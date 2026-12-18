@@ -20,6 +20,14 @@ endif()
 include(GNUInstallDirs)
 include(CTest)
 
+# Objective-C++ for the CoreText font discovery and the accessibility
+# adapter on macOS. Enabled at file scope, before any dependency is added:
+# CMake loads the language rules once for the whole generate step, and a
+# late enable_language after nested projects leaves them unset.
+if(APPLE)
+    enable_language(OBJCXX)
+endif()
+
 option(FLUIDO_BUILD_EXAMPLES "Build the showcase" OFF)
 option(FLUIDO_BUILD_TESTS "Build the test suite" ON)
 # Dependency blocks, turned on as the port of each area lands. All default
@@ -32,6 +40,15 @@ option(FLUIDO_WITH_HOST "Native window host (SDL3, accessibility)" ON)
 # ---------------------------------------------------------------------------
 # Dependencies
 # ---------------------------------------------------------------------------
+# The shared dependency cache: FLUIDO_DEP_CACHE (exported by the scripts
+# and the CI) moves every fetched source and dependency build under it, so
+# they are reused between runs. CMake does not read this environment
+# variable by itself; a plain local build without it keeps the default
+# build-directory layout.
+if(DEFINED ENV{FLUIDO_DEP_CACHE} AND NOT DEFINED FETCHCONTENT_BASE_DIR)
+    set(FETCHCONTENT_BASE_DIR "$ENV{FLUIDO_DEP_CACHE}/fetch" CACHE PATH
+        "Where the fetched dependencies live")
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/dependencies.cmake)
 
 # ---------------------------------------------------------------------------
@@ -77,7 +94,7 @@ if(FLUIDO_WITH_TEXT)
                 src/widgets/popup.cpp
                 src/widgets/button.cpp
                 src/widgets/controls.cpp
-                src/widgets/panel_and_progress.cpp
+                src/widgets/progress.cpp
                 src/widgets/slider.cpp
                 src/widgets/list.cpp
                 src/widgets/tab_bar.cpp
@@ -89,7 +106,6 @@ if(FLUIDO_WITH_TEXT)
     elseif(WIN32)
         target_sources(fluido PRIVATE src/text/font_system_windows.cpp)
     elseif(APPLE)
-        enable_language(OBJCXX)
         target_sources(fluido PRIVATE src/text/font_system_macos.mm)
     endif()
     # $<BUILD_INTERFACE:...> links the fetched targets while building, but
@@ -126,15 +142,30 @@ if(FLUIDO_WITH_GPU)
 endif()
 if(FLUIDO_WITH_HOST)
     # SDL3 carries the window, input and clipboard; DWM colors the Windows
-    # title bar. The AT-SPI screen reader bridge is Linux only; its
-    # pkg-config target does not exist on the other platforms.
+    # title bar. The native accessibility adapters ride along: AT-SPI with
+    # its GDBus transport on Linux, UIA on Windows, NSAccessibility in
+    # Objective-C++ on macOS.
     target_sources(fluido PRIVATE src/platform/host.cpp)
     target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:SDL3::SDL3>)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_sources(fluido PRIVATE src/accessibility/atspi_adapter.cpp)
         target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:PkgConfig::FLUIDO_ATSPI>)
-    endif()
-    if(WIN32)
-        target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:dwmapi>)
+    elseif(WIN32)
+        target_sources(fluido PRIVATE src/accessibility/uia_adapter.cpp)
+        target_link_libraries(
+            fluido
+            PRIVATE $<BUILD_INTERFACE:dwmapi>
+                    $<BUILD_INTERFACE:uiautomationcore>
+                    $<BUILD_INTERFACE:ole32>
+                    $<BUILD_INTERFACE:oleaut32>
+                    $<BUILD_INTERFACE:uuid>)
+    elseif(APPLE)
+        target_sources(fluido PRIVATE src/accessibility/nsaccessibility_adapter.mm)
+        set_source_files_properties(
+            src/accessibility/nsaccessibility_adapter.mm PROPERTIES COMPILE_OPTIONS
+            "-fobjc-arc")
+        target_link_libraries(
+            fluido PRIVATE $<BUILD_INTERFACE:"-framework AppKit">)
     endif()
     target_compile_definitions(fluido PRIVATE FLUIDO_WITH_HOST=1)
 endif()

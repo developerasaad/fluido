@@ -332,9 +332,14 @@ class Context {
     template <typename F>
     auto hidden(F&& f) {
         const auto saved = enter_hidden();
-        auto out = f(*this);
-        leave_hidden(saved);
-        return out;
+        if constexpr (std::is_void_v<std::invoke_result_t<F, Context&>>) {
+            f(*this);
+            leave_hidden(saved);
+        } else {
+            auto out = f(*this);
+            leave_hidden(saved);
+            return out;
+        }
     }
     /// (Internal) hidden state save/restore.
     std::tuple<bool, bool, std::optional<double>> enter_hidden();
@@ -510,6 +515,9 @@ class Context {
     void access_label_since(std::size_t from, std::string_view label);
     /// Returns the nodes described so far this frame.
     const std::vector<Node>& access_nodes() const;
+    /// Builds the whole tree of the last finished frame, the input of the
+    /// native adapters. `title` is the label of the root node.
+    AccessTree access_update(std::string_view title) const;
     /// Returns `true` if a screen reader asked for `action` on `id` this
     /// frame.
     bool access_requested(const Id& id, const Action& action) const;

@@ -40,7 +40,7 @@ class TabBar {
 
   private:
     std::size_t* selected_;
-    const std::vector<TabItem>& tabs_;
+    std::vector<TabItem> tabs_;
 };
 
 }  // namespace fluido

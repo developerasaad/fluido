@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <unordered_set>
 
 namespace fluido {
 
@@ -649,6 +650,87 @@ void Context::access_label_since(std::size_t from, std::string_view label) {
 
 const std::vector<Node>& Context::access_nodes() const {
     return access_.nodes;
+}
+
+AccessTree Context::access_update(std::string_view title) const {
+    AccessTree tree;
+    tree.title = std::string(title);
+    tree.root = root_id();
+    tree.screen = screen;
+    tree.pixels_per_point = pixels_per_point;
+    tree.focus = root_id();
+    tree.nodes.reserve(access_.nodes.size() + drawn_.size() + 1);
+    std::vector<Id> root_children;
+    // A widget drawn twice in one frame keeps its first node.
+    std::unordered_set<std::uint64_t> seen;
+    seen.reserve(access_.nodes.size() * 2);
+    seen.insert(root_id().value);
+    for (const std::size_t index : drawn_) {
+        const Layer& layer = layers_[index];
+        std::vector<Id> children;
+        Rect bounds = Rect::NOTHING();
+        for (const Node& n : access_.nodes) {
+            if (n.layer != index || !seen.insert(n.id.value).second) {
+                continue;
+            }
+            children.push_back(n.id);
+            bounds = bounds.union_with(n.rect);
+            if (focus_ == std::optional<Id>(n.id)) {
+                tree.focus = n.id;
+            }
+            AccessNode a;
+            a.id = n.id;
+            a.role = n.role;
+            a.rect = n.rect;
+            if (n.role == Role::Label && !n.value) {
+                // Static text is read from its value.
+                a.value = n.label;
+            } else {
+                a.label = n.label;
+                if (n.value) {
+                    a.value = *n.value;
+                }
+            }
+            a.numeric = n.numeric;
+            a.toggled = n.toggled;
+            a.selected = n.selected;
+            a.expanded = n.expanded;
+            a.disabled = n.disabled;
+            if (!n.disabled) {
+                a.action_click = role_clickable(n.role);
+                a.action_focus = n.focusable;
+                a.action_increment = n.numeric.has_value()
+                    && (n.role == Role::Slider || n.role == Role::SpinButton);
+                a.action_set_value = a.action_increment || role_text_input(n.role);
+                a.action_replace_selection = role_text_input(n.role);
+            }
+            tree.nodes.push_back(std::move(a));
+        }
+        if (children.empty()) {
+            continue;
+        }
+        AccessNode group;
+        group.id = layer.id.with("access");
+        switch (layer.order) {
+            case Order::Window: group.group = AccessGroup::Window; break;
+            case Order::Modal: group.group = AccessGroup::Dialog; break;
+            case Order::Toast: group.group = AccessGroup::Alert; break;
+            case Order::Tooltip: group.group = AccessGroup::Tooltip; break;
+            default: group.group = AccessGroup::Group; break;
+        }
+        group.rect = bounds;
+        group.children = std::move(children);
+        root_children.push_back(group.id);
+        tree.nodes.push_back(std::move(group));
+    }
+    AccessNode root;
+    root.id = root_id();
+    root.group = AccessGroup::Window;
+    root.label = tree.title;
+    root.rect = screen;
+    root.children = std::move(root_children);
+    tree.nodes.push_back(std::move(root));
+    return tree;
 }
 
 bool Context::access_requested(const Id& id, const Action& action) const {

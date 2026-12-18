@@ -49,10 +49,4 @@ class TextEdit : public Widget {
     bool clear_button_ = false;
 };
 
-/// Adds a one line text field.
-Response text_edit(Ui& ui, std::string* text, std::string_view hint);
-
-/// Adds a search field with a magnifier icon.
-Response search_field(Ui& ui, std::string* text, std::string_view hint);
-
 }  // namespace fluido

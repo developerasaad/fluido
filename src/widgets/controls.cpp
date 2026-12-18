@@ -233,4 +233,23 @@ Response Toggle::ui(Ui& ui) {
     return r;
 }
 
+// --- Ui conveniences (from checkbox.rs, toggle.rs, image.rs) --------------------
+
+Response Ui::checkbox(bool* on, std::string_view label) {
+    Checkbox c(*on, label);
+    return add(c);
+}
+
+Response Ui::toggle(bool* on, std::string_view label) {
+    Toggle t(*on);
+    t.set_label(label);
+    return add(t);
+}
+
+Response Ui::image(ImageId id, const Vec2& size, const Corner& corner) {
+    ImageWidget w(id, size);
+    w.set_corner(corner);
+    return add(w);
+}
+
 }  // namespace fluido

@@ -16,6 +16,8 @@
 
 #include <SDL3/SDL.h>
 
+#include "accessibility/access_adapter.hpp"
+
 #include <fluido/app.hpp>
 
 #include "rendering/renderer.hpp"
@@ -199,6 +201,7 @@ struct HostState {
     Context ctx;
     Options options;
     std::optional<Live> live;
+    std::unique_ptr<AccessAdapter> access;
     std::vector<Event> events;
     std::chrono::steady_clock::time_point start;
     std::chrono::steady_clock::time_point last;
@@ -349,6 +352,12 @@ void frame(HostState& host) {
         event_list = &none;
     }
     run_ui(host.ctx, *host.app, host.info, size, ppp, time, *event_list);
+
+    // The tree of this frame goes to the screen reader while one is
+    // listening.
+    if (host.ctx.accessibility() && host.access) {
+        host.access->update(host.ctx.access_update(host.options.title));
+    }
 
     // The input method follows the caret of the focused field.
     if (live.ime != host.ctx.ime_area) {
@@ -539,6 +548,17 @@ std::expected<void, std::string> create_live(HostState& host) {
         o.vsync ? WGPUPresentMode_Fifo : WGPUPresentMode_Immediate;
     configure_surface(live);
     (void)metal_view;  // the view keeps the layer alive while the window lives
+    // The native accessibility adapter of this platform, bound to the
+    // window. It turns screen reader requests into input events.
+    SDL_PropertiesID props = SDL_GetWindowProperties(window);
+#if defined(_WIN32)
+    void* native = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+#elif defined(__APPLE__)
+    void* native = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+#else
+    void* native = nullptr;
+#endif
+    host.access = AccessAdapter::create(window, native);
     return {};
 }
 
@@ -784,6 +804,21 @@ std::expected<void, std::string> run(Options options, App& app) {
     run_commands(host);
 
     while (!host.quit) {
+        // The screen reader talks to the adapter outside SDL; dispatch its
+        // messages, turn its requests into input and follow activation.
+        if (host.access) {
+            std::vector<Event> access_events;
+            const bool active = host.access->poll(access_events);
+            if (!access_events.empty()) {
+                host.events.insert(
+                    host.events.end(), access_events.begin(), access_events.end());
+                host.redraw = true;
+            }
+            if (active != host.ctx.accessibility()) {
+                host.ctx.set_accessibility(active);
+                host.redraw = true;
+            }
+        }
         if (host.redraw) {
             SDL_Event ev{};
             while (SDL_PollEvent(&ev)) {
@@ -824,6 +859,11 @@ std::expected<void, std::string> run(Options options, App& app) {
                 continue;
             }
             timeout = std::min(timeout < 0 ? 8 : timeout, 8);
+        }
+        // While a screen reader is connected, its queries still need
+        // answering when nothing else happens.
+        if (host.ctx.accessibility() && host.access) {
+            timeout = std::min(timeout < 0 ? 15 : timeout, 15);
         }
         SDL_Event ev{};
         if (SDL_WaitEventTimeout(&ev, timeout)) {

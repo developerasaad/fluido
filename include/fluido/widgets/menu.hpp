@@ -90,7 +90,7 @@ class ComboBox {
 
   private:
     std::size_t* selected_;
-    const std::vector<std::string_view>& options_;
+    std::vector<std::string_view> options_;
     float width_ = 180.0f;
 };
 

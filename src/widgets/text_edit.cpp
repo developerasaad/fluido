@@ -709,16 +709,18 @@ Response TextEdit::ui(Ui& ui) {
     return r;
 }
 
-Response text_edit(Ui& ui, std::string* text, std::string_view hint) {
+// --- Ui conveniences (from text_edit.rs) ----------------------------------------
+
+Response Ui::text_edit(std::string* text, std::string_view hint) {
     TextEdit field(text);
     field.set_hint(hint);
-    return ui.add(field);
+    return add(field);
 }
 
-Response search_field(Ui& ui, std::string* text, std::string_view hint) {
+Response Ui::search_field(std::string* text, std::string_view hint) {
     TextEdit field(text);
     field.set_hint(hint).search();
-    return ui.add(field);
+    return add(field);
 }
 
 }  // namespace fluido

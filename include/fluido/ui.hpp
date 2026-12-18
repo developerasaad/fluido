@@ -427,6 +427,42 @@ class Ui {
     /// from the keyboard.
     void focus_ring(const Id& id, const Rect& rect, const Corner& corner);
 
+    // ----- widgets -----
+    // The conveniences of the upstream Ui; the widget classes themselves
+    // live in fluido/widgets and offer the full builders.
+
+    /// Adds a glass button. Check `Response::clicked` on the result.
+    Response button(std::string_view label);
+    /// Adds a button in the accent color, for the main action.
+    Response prominent_button(std::string_view label);
+    /// Adds a round button with only an icon.
+    Response icon_button(Icon icon);
+    /// Adds a text link.
+    Response link(std::string_view label);
+    /// Adds a link that opens `url` when clicked.
+    Response hyperlink(std::string_view label, std::string_view url);
+    /// Adds a checkbox for `on`.
+    Response checkbox(bool* on, std::string_view label);
+    /// Adds a switch with a label.
+    Response toggle(bool* on, std::string_view label);
+    /// Adds a slider for `value` within `[lo, hi]`.
+    Response slider(float* value, float lo, float hi);
+    /// Adds a control that sets `selected` to the index of the chosen
+    /// label.
+    Response segmented(std::size_t* selected, const std::vector<std::string_view>& labels);
+    /// Adds a progress bar filled to `value`, from 0 to 1.
+    Response progress(float value);
+    /// Adds a spinner.
+    Response spinner();
+    /// Adds an image added with `Context::add_image`.
+    Response image(ImageId id, const Vec2& size, const Corner& corner);
+    /// Adds a color swatch that opens a picker.
+    Response color_picker(Color* color);
+    /// Adds a one line text field.
+    Response text_edit(std::string* text, std::string_view hint);
+    /// Adds a search field with a magnifier icon.
+    Response search_field(std::string* text, std::string_view hint);
+
     // ----- internal -----
 
     Vec2 size_of(const Id& id);

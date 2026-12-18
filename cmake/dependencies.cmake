@@ -178,8 +178,9 @@ if(FLUIDO_WITH_HOST)
     FetchContent_MakeAvailable(sdl3)
 
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        # AT-SPI accessibility adapter on Linux, used by the host layer.
+        # The Linux accessibility adapter speaks the AT-SPI D-Bus protocol
+        # over GDBus, next to the atspi client library used for discovery.
         find_package(PkgConfig REQUIRED)
-        pkg_check_modules(FLUIDO_ATSPI REQUIRED IMPORTED_TARGET atspi)
+        pkg_check_modules(FLUIDO_ATSPI REQUIRED IMPORTED_TARGET atspi gio-2.0)
     endif()
 endif()

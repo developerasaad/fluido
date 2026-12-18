@@ -372,4 +372,53 @@ std::optional<std::size_t> SplitButton::show(Ui& ui) const {
     return clicked;
 }
 
+// --- Ui conveniences (from button.rs) ------------------------------------------
+
+Response Ui::button(std::string_view label) {
+    Button b(label);
+    return add(b);
+}
+
+Response Ui::prominent_button(std::string_view label) {
+    Button b(label);
+    b.prominent();
+    return add(b);
+}
+
+Response Ui::icon_button(Icon icon) {
+    Button b = Button::icon_only(icon);
+    return add(b);
+}
+
+Response Ui::link(std::string_view label) {
+    const TextStyle st =
+        TextStyle::make(ctx->theme.body_size).with_weight(Weight::Medium);
+    auto l = layout_text(label, st);
+    Response r = allocate_response(l->size, Sense::Click);
+    if (Node* n = access(r.id, Role::Link, r.rect)) {
+        n->set_label(std::string(label));
+    }
+    const Color c = ctx->theme.accent;
+    const float u = ctx->animate_bool(r.id.with("u"), r.hovered, Tuning::SNAP());
+    if (r.hovered) {
+        ctx->cursor = Cursor::Pointer;
+    }
+    ctx->focusable(r.id);
+    Painter p = painter();
+    p.text(r.rect.min, l, c);
+    const float y = r.rect.max.y - 1.0f;
+    const float w = r.rect.width();
+    p.line(vec2(r.rect.min.x, y), vec2(r.rect.min.x + w * u, y), 1.2f, c.fade(u));
+    focus_ring(r.id, r.rect, Corner::radius_of(4.0f));
+    return r;
+}
+
+Response Ui::hyperlink(std::string_view label, std::string_view url) {
+    Response r = link(label);
+    if (r.clicked) {
+        ctx->host_commands.push_back(HostCommand::open_url(std::string(url)));
+    }
+    return r;
+}
+
 }  // namespace fluido

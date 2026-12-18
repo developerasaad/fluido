@@ -20,7 +20,6 @@ done
 
 # Shared dependency cache, also primed by dependencies.sh.
 export FLUIDO_DEP_CACHE="${FLUIDO_DEP_CACHE:-$HOME/.cache/fluido}"
-export FETCHCONTENT_BASE_DIR="$FLUIDO_DEP_CACHE/fetch"
 mkdir -p "$FLUIDO_DEP_CACHE"
 
 # MSYS/Git Bash: pass the environment through to native tools.

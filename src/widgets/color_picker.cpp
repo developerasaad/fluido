@@ -131,4 +131,11 @@ Response ColorPicker::ui(Ui& ui) {
     return r;
 }
 
+// --- Ui conveniences (from color_picker.rs) -------------------------------------
+
+Response Ui::color_picker(Color* color) {
+    ColorPicker p(color);
+    return add(p);
+}
+
 }  // namespace fluido

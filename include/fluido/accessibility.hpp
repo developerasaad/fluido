@@ -10,6 +10,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <fluido/geometry.hpp>
 #include <fluido/id.hpp>
@@ -194,4 +195,83 @@ struct Action {
     }
 };
 
+/// The kind of a layer group node, from the order of the layer it wraps.
+/// Maps to the platform window, dialog, alert and tooltip roles.
+enum class AccessGroup {
+    Window,
+    Dialog,
+    Alert,
+    Tooltip,
+    Group,
+};
+
+/// A node of the built tree, as the platform adapters see it. Bounds are in
+/// points; `pixels_per_point` on the tree scales them to pixels.
+struct AccessNode {
+    /// The id of the widget. Requests from the screen reader carry it.
+    Id id;
+    /// What kind of element it is.
+    Role role = Role::Group;
+    /// For layer group nodes (and the root): what the layer was.
+    AccessGroup group = AccessGroup::Group;
+    /// Bounds in points.
+    Rect rect;
+    /// The name read out first.
+    std::string label;
+    /// Text content or a value, read out after the label. For a plain
+    /// label the value carries the text.
+    std::string value;
+    /// The number of a slider or stepper.
+    std::optional<Numeric> numeric;
+    /// Whether a checkbox or switch is on.
+    std::optional<bool> toggled;
+    /// Whether a tab, segment or menu item is selected.
+    std::optional<bool> selected;
+    /// Whether a menu or section is open.
+    std::optional<bool> expanded;
+    /// The element cannot be used right now.
+    bool disabled = false;
+    /// The actions the adapter should offer.
+    bool action_click = false;
+    bool action_focus = false;
+    bool action_increment = false;
+    bool action_set_value = false;
+    bool action_replace_selection = false;
+    /// Children, in drawing order.
+    std::vector<Id> children;
+};
+
+/// The whole tree of one frame, the input of the native adapters. Built by
+/// `Context::access_update`; a window host passes it to the platform and
+/// turns requests into `Event::Access`.
+struct AccessTree {
+    /// Title of the window, the label of the root.
+    std::string title;
+    /// The root node, which is the window itself. Its id is `root_id()`.
+    Id root;
+    /// Bounds of the window in points.
+    Rect screen;
+    /// Points to pixels, applied to every bound.
+    float pixels_per_point = 1.0f;
+    /// The node with keyboard focus, or the root.
+    Id focus;
+    /// Every node, including layer groups and the root. Children of a node
+    /// come after it in the order they were pushed.
+    std::vector<AccessNode> nodes;
+
+    /// Finds the node with `id`, or null.
+    const AccessNode* find(const Id& id) const {
+        for (const AccessNode& n : nodes) {
+            if (n.id == id) {
+                return &n;
+            }
+        }
+        return nullptr;
+    }
+};
+
+/// The id of the root node of `AccessTree`.
+constexpr Id root_id() {
+    return Id(0x9e37'79b9'7f4a'7c15ULL);
+}
 }  // namespace fluido

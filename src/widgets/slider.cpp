@@ -497,4 +497,16 @@ Response Segmented::ui(Ui& ui) {
     return r;
 }
 
+// --- Ui conveniences (from slider.rs, segmented.rs) -----------------------------
+
+Response Ui::slider(float* value, float lo, float hi) {
+    Slider s(value, lo, hi);
+    return add(s);
+}
+
+Response Ui::segmented(std::size_t* selected, const std::vector<std::string_view>& labels) {
+    Segmented s(selected, labels);
+    return add(s);
+}
+
 }  // namespace fluido

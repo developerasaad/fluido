@@ -35,12 +35,14 @@ case "$OS" in
     Linux)
         # libicu: text segmentation and bidi. libvulkan1 +
         # mesa-vulkan-drivers: the loader and lavapipe for headless
-        # rendering. X11/Wayland/xkbcommon: the windowed host (SDL3 needs
-        # xkbcommon for key maps). libfontconfig: font discovery.
-        # libatspi2.0-dev: the Linux screen reader bridge.
+        # rendering. X11/Wayland/xkbcommon and the X extensions: the
+        # windowed host (SDL3 needs them for the window, the cursor and
+        # the key maps). libfontconfig: font discovery. libatspi2.0-dev:
+        # the Linux screen reader bridge.
         PACKAGES=(libicu-dev libfontconfig1-dev libvulkan1 libx11-dev
-            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev
-            mesa-vulkan-drivers libatspi2.0-dev)
+            libxcursor-dev libxext-dev libxfixes-dev libxi-dev libxrandr-dev
+            libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev
+            libxkbcommon-x11-dev mesa-vulkan-drivers libatspi2.0-dev)
         have ninja || PACKAGES=(ninja-build "${PACKAGES[@]}")
         if [[ "$INSTALL" == 1 ]] && have apt-get; then
             sudo apt-get update
@@ -107,8 +109,7 @@ echo "compiler: $CXXC"
 # FetchContent and the dependency builds are cached here, keyed by the pins
 # in cmake/dependencies.cmake. CI restores and saves this directory.
 export FLUIDO_DEP_CACHE="${FLUIDO_DEP_CACHE:-$HOME/.cache/fluido}"
-mkdir -p "$FLUIDO_DEP_CACHE/downloads"
-export FETCHCONTENT_BASE_DIR="$FLUIDO_DEP_CACHE/fetch"
+
 echo "dependency cache: $FLUIDO_DEP_CACHE"
 
 # --- Reference checkout for comparison jobs ----------------------------------
