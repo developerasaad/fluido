@@ -146,10 +146,10 @@ write_basic_package_version_file(
     VERSION ${PROJECT_VERSION}
     COMPATIBILITY SameMajorVersion)
 
-file(
-    GENERATE
-    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/fluido-config.cmake
-    INPUT ${CMAKE_CURRENT_SOURCE_DIR}/cmake/FluidoConfig.cmake.in)
+configure_package_config_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/cmake/FluidoConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/fluido-config.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Fluido)
 
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/fluido-config.cmake
               ${CMAKE_CURRENT_BINARY_DIR}/fluido-config-version.cmake

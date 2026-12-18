@@ -63,9 +63,9 @@ jobs:
         if: >-
             github.event_name == 'workflow_dispatch' ||
             github.event_name == 'pull_request' ||
-            contains(toJson(github.event.head_commit.modified), 'cmake/') ||
-            contains(toJson(github.event.head_commit.modified), 'CMakeLists.txt') ||
-            contains(toJson(github.event.head_commit.modified), 'scripts/')
+            contains(toJson(github.event.commits[*].modified), 'cmake/') ||
+            contains(toJson(github.event.commits[*].modified), 'CMakeLists.txt') ||
+            contains(toJson(github.event.commits[*].modified), 'scripts/')
         strategy:
             fail-fast: false
             matrix:
