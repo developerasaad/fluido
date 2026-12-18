@@ -76,7 +76,12 @@ if(FLUIDO_WITH_TEXT)
                 src/widgets/button.cpp
                 src/widgets/controls.cpp
                 src/widgets/panel_and_progress.cpp
-                src/widgets/slider.cpp)
+                src/widgets/slider.cpp
+                src/widgets/list.cpp
+                src/widgets/tab_bar.cpp
+                src/widgets/color_picker.cpp
+                src/widgets/menu.cpp
+                src/widgets/text_edit.cpp)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(fluido PRIVATE src/text/font_system_linux.cpp)
     elseif(WIN32)

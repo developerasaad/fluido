@@ -13,7 +13,10 @@ if(FLUIDO_WITH_TEXT)
                 paint_tests.cpp
                 context_tests.cpp
                 thumb_tests.cpp
-                slider_tests.cpp)
+                slider_tests.cpp
+                window_tests.cpp
+                scroll_tests.cpp
+                text_edit_tests.cpp)
 endif()
 
 target_link_libraries(fluido_tests PRIVATE fluido::fluido)

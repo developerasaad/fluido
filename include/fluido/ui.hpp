@@ -233,7 +233,9 @@ class Ui {
         return scope_id(sub_id, std::forward<F>(f));
     }
     /// Like `scope` with an id of your own, so the state of the widgets
-    /// inside follows the content when it moves in the layout.
+    /// inside follows the content when it moves in the layout. Returns the
+    /// result of `f` and the rectangle used; a `f` without a result returns
+    /// the rectangle.
     template <typename F>
     auto scope_id(const Id& sub_id, F&& f) {
         const Vec2 prev = size_of(sub_id);
@@ -259,6 +261,8 @@ class Ui {
         align = saved;
         if constexpr (!std::is_void_v<std::invoke_result_t<F, Ui&>>) {
             return std::make_pair(*std::move(out), r);
+        } else {
+            return r;
         }
     }
     /// Splits the width into `columns` columns of equal width with `gap`
@@ -308,10 +312,23 @@ class Ui {
         Ui sub = make_sub(id.with(scope_name), rect, std::nullopt);
         return f(sub);
     }
+    /// Like `in_rect`, with an id of your own instead of a name.
+    template <typename F>
+    auto in_rect_id(const Id& sub_id, const Rect& rect, F&& f) {
+        Ui sub = make_sub(id.with(sub_id), rect, std::nullopt);
+        return f(sub);
+    }
     /// Like `in_rect`, and also returns the size used.
     template <typename F>
     auto in_rect_sized(std::string_view scope_name, const Rect& rect, F&& f) {
         Ui sub = make_sub(id.with(scope_name), rect, std::nullopt);
+        auto out = detail::run_ui(f, sub);
+        return std::make_pair(std::move(out), sub.content_.size());
+    }
+    /// Like `in_rect_sized`, with an id of your own instead of a name.
+    template <typename F>
+    auto in_rect_sized_id(const Id& sub_id, const Rect& rect, F&& f) {
+        Ui sub = make_sub(id.with(sub_id), rect, std::nullopt);
         auto out = detail::run_ui(f, sub);
         return std::make_pair(std::move(out), sub.content_.size());
     }

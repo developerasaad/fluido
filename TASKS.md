@@ -67,12 +67,18 @@ reference-comparison jobs, which build the pinned upstream themselves.
       The upstream context unit tests (topmost layer, tab/space focus,
       glass hysteresis, morph travel) pass. The internal widgets/toast.rs
       port rides along. 32 tests pass locally.
-- [ ] F — All 22 widget modules. Ported so far: button, checkbox, radio,
-      image, toggle, panel, progress, gauge, spinner, collapsing, slider,
-      drag value, stepper, segmented, press, thumb, popup, toast (18 of 22
-      counting the grouped controls; 13 source files). Remaining: window,
-      list, tab_bar, dialog, color_picker, menu, drag_drop, scroll,
-      text_edit.
+- [x] F — All 22 widget modules ported: button (buttons, groups, split,
+      links), checkbox/radio, collapsing, color_picker, dialog (alert,
+      modal, sheet), drag_drop (drag source, drop zone, reorder), image,
+      list (nav list, sections, table, settings rows), menu (menu items,
+      menu button, combo box, context menu), panel, popup (popups,
+      tooltips), press, progress (bar, gauge, spinner), scroll (vertical,
+      horizontal, both, show_rows virtualization), segmented, slider (drag
+      value, stepper), tab_bar, text_edit (selection, undo/redo, clipboard,
+      IME composition, password, search), thumb, toast, toggle, window
+      (draggable, collapsible). Upstream widget unit tests ported: window
+      drag rigidity, scroll (3), text_edit (4). 46 tests pass locally
+      (19 foundation without the text stack); CI verifying.
 - [ ] G — App host on SDL3, native integration, accessibility adapters.
 - [ ] H — Headless host and the complete showcase (main, art, capture, bench).
 - [ ] I — Packaging, differential parity, performance comparison, final audit.
@@ -102,11 +108,22 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 | accessibility.rs | 380 | pending |
 | app.rs | 764 | pending |
 | headless.rs | 178 | pending |
-| widgets/* (22 modules + mod.rs) | 4392 | 13 modules ported; 9 pending (window, list, tab_bar, dialog, color_picker, menu, drag_drop, scroll, text_edit) |
+| widgets/* (22 modules + mod.rs) | 4392 | all 22 ported |
 | tests/interaction.rs | 802 | pending |
 
 ## Checkpoint log (latest first)
 
+- Milestone F complete: window, list (nav list, sections, table, settings
+  rows), tab bar (thumb blob, masks, warp lens), dialog (alert, modal,
+  sheet), color picker, menus (items, menu button, combo box, context
+  menu), drag and drop (source, drop zone, reorderable lists), scroll
+  areas (wheel smoothing, rubber-band ends, overlay bars, fade masks,
+  visible-row virtualization, reveal scrolling) and text fields (grapheme
+  and word motion over ICU segmentation, selection spans, undo history,
+  clipboard, IME preedit, password dots, search clear button). Ui gained
+  the upstream `scope_id`/`in_rect` id-based forms that these widgets
+  need. The umbrella header now includes the context, Ui and every widget
+  header. 46 text-stack and 19 foundation tests pass locally.
 - Build wiring fixed: the widget sources (press, thumb, popup, button,
   controls, panel_and_progress, slider) and the icon rasterizer were never
   compiled by CMake — only through a local g++ one-liner — and the text
@@ -157,11 +174,10 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
 - Local fast verification without CMake:
   `g++ -std=c++23 -Iinclude -Isrc -Itests -I/usr/include/freetype2 -I/usr/include/harfbuzz src/*.cpp src/text/font_system.cpp src/text/shape.cpp src/text/font_system_linux.cpp src/widgets/*.cpp tests/*.cpp -lfreetype -lharfbuzz -licuuc -lfontconfig`
   (add `-DFLUIDO_WITH_TEXT=0` to check the foundation configuration). All
-  38 tests pass with the text stack; the foundation subset passes without it.
-- Next: finish milestone F (window, list, tab_bar, dialog, color_picker,
-  menu, drag_drop, scroll, text_edit), then D (the Dawn renderer over
-  `src/rendering/draw_data.hpp`), G (app host + accessibility adapters),
-  H (headless + showcase), I (packaging and parity). The gpu module port
-  needs the Dawn C API surface (instance/adapter/device, storage buffers,
-  texture copies, timestamp queries, readbacks) mapped to the wgpu calls of
+  46 tests pass with the text stack; the foundation subset passes without it.
+- Next: milestone D (the Dawn renderer over `src/rendering/draw_data.hpp`),
+  then G (app host + accessibility adapters), H (headless + showcase),
+  I (packaging and parity). The gpu module port needs the Dawn C API
+  surface (instance/adapter/device, storage buffers, texture copies,
+  timestamp queries, readbacks) mapped to the wgpu calls of
   `reference/crates/rust-glass/src/gpu/mod.rs`.
