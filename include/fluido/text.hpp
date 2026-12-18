@@ -180,10 +180,10 @@ class TextEngine {
     /// Keeps layouts that are not drawn for at least `keep` seconds. A layout
     /// is dropped only when both this time and 240 frames have passed since
     /// it was last used. The default is 30 seconds.
-    void set_retention(double keep) { retention_ = keep; }
+    void set_retention(double keep);
 
     /// Number of laid out texts in the cache.
-    std::size_t cached_layouts() const { return layouts_.size(); }
+    std::size_t cached_layouts() const;
 
     /// Family name of the interface font. Change it after `add_font` to use
     /// your own font.
@@ -205,51 +205,36 @@ class TextEngine {
     void begin_frame(float pixels_per_point, double time);
 
     /// (Internal) drains the pending atlas uploads.
-    std::vector<AtlasUpload>& uploads() { return uploads_; }
+    std::vector<AtlasUpload>& uploads();
 
     /// (Internal) width of the monochrome atlas in pixels.
-    std::uint32_t atlas_size() const { return atlas_size_; }
+    std::uint32_t atlas_size() const;
 
     /// (Internal) the atlas was emptied since the renderer last uploaded.
-    bool take_atlas_reset() {
-        const bool r = atlas_reset_;
-        atlas_reset_ = false;
-        return r;
-    }
+    bool take_atlas_reset();
 
     /// (Internal) the atlas grew during this frame; the renderer copies the
     /// old pixels over.
-    bool take_grown() {
-        const bool g = grown_;
-        grown_ = false;
-        return g;
-    }
+    bool take_grown();
 
     /// (Internal) the atlas overflowed during this frame; it is rebuilt on
     /// the next one.
-    bool needs_rebuild() const { return full_; }
+    bool needs_rebuild() const;
 
     struct Impl;
 
   private:
+    /// The upstream `shape` step: lays out one text in the given style.
+    void shape_text(TextLayout& out, std::string_view text, const TextStyle& style);
+
     Impl* impl_ = nullptr;
 
-    // Mirror of the upstream fields kept outside Impl for cheap access.
     struct CachedLayout {
         std::shared_ptr<TextLayout> layout;
         std::uint64_t used_frame;
         double used_time;
     };
     std::unordered_map<std::uint64_t, CachedLayout> layouts_;
-    double retention_ = 30.0;
-    double time_ = 0.0;
-    std::uint64_t frame_ = 0;
-    float ppp_ = 1.0f;
-    bool full_ = false;
-    std::uint32_t atlas_size_ = ATLAS_SIZE;
-    bool atlas_reset_ = false;
-    bool grown_ = false;
-    std::vector<AtlasUpload> uploads_;
 };
 
 }  // namespace fluido

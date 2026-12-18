@@ -58,6 +58,19 @@ target_sources(fluido PRIVATE ${FLUIDO_SOURCES})
 target_include_directories(fluido PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 if(FLUIDO_WITH_TEXT)
+    target_sources(
+        fluido
+        PRIVATE src/text_engine.cpp
+                src/text/font_system.cpp
+                src/text/shape.cpp)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_sources(fluido PRIVATE src/text/font_system_linux.cpp)
+    elseif(WIN32)
+        target_sources(fluido PRIVATE src/text/font_system_windows.cpp)
+    elseif(APPLE)
+        enable_language(OBJCXX)
+        target_sources(fluido PRIVATE src/text/font_system_macos.mm)
+    endif()
     target_link_libraries(fluido PRIVATE fluido_text_deps)
     target_compile_definitions(fluido PRIVATE FLUIDO_WITH_TEXT=1)
 endif()

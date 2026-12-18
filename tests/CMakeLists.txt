@@ -6,6 +6,10 @@ add_executable(fluido_tests
     input_tests.cpp
     api_tests.cpp)
 
+if(FLUIDO_WITH_TEXT)
+    target_sources(fluido_tests PRIVATE text_tests.cpp)
+endif()
+
 target_link_libraries(fluido_tests PRIVATE fluido::fluido)
 target_include_directories(fluido_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(MSVC)
