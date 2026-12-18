@@ -872,14 +872,4 @@ std::unique_ptr<AccessAdapter> make_atspi_adapter() {
 
 #endif
 
-std::unique_ptr<AccessAdapter> AccessAdapter::create(void* sdl_window, void* native_window) {
-    (void)sdl_window;
-    (void)native_window;
-#if defined(__linux__)
-    return make_atspi_adapter();
-#else
-    return nullptr;
-#endif
-}
-
 }  // namespace fluido

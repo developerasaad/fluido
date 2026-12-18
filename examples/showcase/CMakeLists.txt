@@ -41,7 +41,7 @@ endif()
 
 # Renders the widgets at the scale of the reference footage and plays the
 # same gestures. The reference names this binary `reference`.
-add_executable(showcase-reference reference.cpp)
+add_executable(showcase-reference reference.cpp image_io.cpp)
 target_link_libraries(showcase-reference PRIVATE fluido::fluido)
 target_include_directories(showcase-reference PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(showcase-reference SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/stb)

@@ -92,6 +92,7 @@ if(FLUIDO_WITH_TEXT)
                 # stack.
                 src/widgets/press.cpp
                 src/widgets/thumb.cpp
+                src/widgets/panel.cpp
                 src/widgets/popup.cpp
                 src/widgets/button.cpp
                 src/widgets/controls.cpp

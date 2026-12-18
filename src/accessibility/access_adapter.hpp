@@ -16,6 +16,13 @@
 
 namespace fluido {
 
+class AccessAdapter;
+
+/// The platform adapters, defined in their own translation units.
+std::unique_ptr<AccessAdapter> make_atspi_adapter();
+std::unique_ptr<AccessAdapter> make_uia_adapter(void* native_window);
+std::unique_ptr<AccessAdapter> make_nsaccessibility_adapter(void* native_window);
+
 class AccessAdapter {
   public:
     virtual ~AccessAdapter() = default;
@@ -34,7 +41,19 @@ class AccessAdapter {
     /// handle returned by `NativeWindow::native_handle` (an `SDL_Window*`
     /// is passed for adapters that need the host library too). Returns
     /// null on platforms without an adapter.
-    static std::unique_ptr<AccessAdapter> create(void* sdl_window, void* native_window);
+    static std::unique_ptr<AccessAdapter> create(void* sdl_window, void* native_window) {
+        (void)sdl_window;
+#if defined(__linux__)
+        return make_atspi_adapter();
+#elif defined(_WIN32)
+        return make_uia_adapter(native_window);
+#elif defined(__APPLE__)
+        return make_nsaccessibility_adapter(native_window);
+#else
+        (void)native_window;
+        return nullptr;
+#endif
+    }
 };
 
 }  // namespace fluido
