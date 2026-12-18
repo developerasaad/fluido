@@ -35,4 +35,6 @@ Thumbs.db
 
 # CI output
 captures/
+captures-reference/
+captures-diff/
 bench/

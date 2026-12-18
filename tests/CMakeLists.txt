@@ -36,3 +36,15 @@ endif()
 add_test(
     NAME fluido_tests
     COMMAND fluido_tests)
+
+# Differential pixel comparison of two capture directories, used by
+# scripts/capture.sh --compare against the reference baseline. Owns its stb
+# compilation unit; it never links the library.
+add_executable(capture_compare capture_compare.cpp)
+target_compile_features(capture_compare PRIVATE cxx_std_17)
+target_include_directories(capture_compare SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/stb)
+if(MSVC)
+    target_compile_options(capture_compare PRIVATE /W3)
+else()
+    target_compile_options(capture_compare PRIVATE -Wall -Wextra)
+endif()

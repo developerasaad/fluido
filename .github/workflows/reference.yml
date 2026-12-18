@@ -50,3 +50,42 @@ jobs:
                   name: reference-captures
                   path: reference/captures
                   retention-days: 90
+
+    # The differential pixel comparison: the same runner renders the C++
+    # showcase and it is compared with the reference captures of the job
+    # above, pixel by pixel. Fails when any pixel differs; the difference
+    # images and the report are artifacts.
+    parity:
+        name: Differential pixel parity
+        needs: reference
+        runs-on: ubuntu-24.04
+        env:
+            FLUIDO_DEP_CACHE: ${{ github.workspace }}/.dep-cache
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Restore dependency builds
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .dep-cache
+                  key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/dependencies.cmake') }}
+            - name: Download reference captures
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: reference-captures
+                  path: captures-reference
+            - name: Provision
+              shell: bash
+              run: ./scripts/dependencies.sh --install
+            - name: Build, capture and compare
+              shell: bash
+              run: ./scripts/capture.sh --compare --reference captures-reference
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: always()
+              with:
+                  name: parity-diff
+                  path: |
+                      captures-diff
+                      captures/report.txt
+                  retention-days: 90
