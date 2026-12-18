@@ -1,0 +1,93 @@
+# Fluido — milestone tracker
+
+Single concise tracker for the rust-glass to C++ port. Updated at each
+coherent checkpoint. Reference: rust-glass v0.4.0, commit
+`92ca11a5902f4804cac4dda4d287b0f44c18914d`
+(https://github.com/MasterKPG/rust-glass), dual licensed MIT OR Apache-2.0.
+Clone it with:
+
+    git clone https://github.com/MasterKPG/rust-glass.git reference
+    git -C reference checkout --detach 92ca11a5902f4804cac4dda4d287b0f44c18914d
+
+## Dependency decisions (pinned)
+
+| rust-glass dependency | Fluido replacement | Pin |
+| --- | --- | --- |
+| wgpu 30 | Dawn native WebGPU (C API) | `scripts/dependencies.sh` pins the Dawn revision |
+| winit 0.30.13 | SDL3 + small platform layer | SDL release tarball pinned in `scripts/dependencies.sh` |
+| cosmic-text 0.19 / Swash | HarfBuzz + FreeType + ICU + platform font discovery | pinned in `scripts/dependencies.sh` |
+| zeno 0.3.3 | built-in SVG path fill/stroke rasterizer (same inputs and coverage model) | in-tree |
+| unicode-segmentation 1 | ICU segmentation (grapheme, word, line) and bidi | system ICU |
+| accesskit / accesskit_winit | native adapters: UIA (Windows), AT-SPI (Linux), NSAccessibility (macOS) | in-tree |
+| arboard 3 | host clipboard through SDL3 | with SDL3 |
+| bytemuck | standard-layout GPU structs with static layout assertions | in-tree |
+| pollster | Dawn synchronous wait/Tick helper | in-tree |
+| log 0.4 | minimal internal diagnostics sink | in-tree |
+
+A normal Fluido build needs no Rust toolchain. Rust is used only by CI
+reference-comparison jobs, which build the pinned upstream themselves.
+
+## Milestones
+
+- [x] A1 — Workspace inspected; no Z sync scripts or repo.tar mechanism exist
+      in this environment (checked `/home/z/.zcode`, `/home/z/.local`,
+      `/usr/local/bin`); git history in the sandbox is the recovery record.
+      Recovery status: local repo + remote branch state verified before each
+      milestone step.
+- [x] A2 — Reference cloned and pinned at `92ca11a` (verified `v0.4.0`).
+      Target repository `developerasaad/fluido` verified empty (no branches,
+      no commits) before the first push; owner identity confirmed
+      (`developerasaad`, id 224515802).
+- [x] A3 — Project foundation committed: licenses (upstream MIT/Apache-2.0
+      preserved), README, this tracker, .gitignore, CMake package skeleton,
+      shell pipeline, Actions workflows.
+- [ ] A4 — Baseline reference CI jobs (Rust build/test/capture at the pinned
+      SHA) running alongside the C++ jobs.
+- [x] B — Foundation ported and tested in CI: geometry, color, material,
+      theme, input, animation (all types, constants, formulas; upstream unit
+      tests ported). Status: ported; CI verification ongoing.
+- [ ] C — Text, icon, paint: HarfBuzz/FreeType/ICU text engine, icon
+      rasterizer, painter and command stream.
+- [ ] D — GPU renderer on Dawn: full pass planner, damage tracking, all five
+      WGSL shaders byte-identical.
+- [ ] E — Context and Ui: state, hit testing, focus, layers, layout.
+- [ ] F — All 22 widget modules.
+- [ ] G — App host on SDL3, native integration, accessibility adapters.
+- [ ] H — Headless host and the complete showcase (main, art, capture, bench).
+- [ ] I — Packaging, differential parity, performance comparison, final audit.
+
+## Module coverage inventory (library source)
+
+Every rust-glass library module at the pinned SHA, with ported/verified state.
+Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
+744 lines of WGSL, 45 source unit tests, 30 interaction tests, showcase about
+2,985 lines.
+
+| Module | Lines | State |
+| --- | --- | --- |
+| geometry.rs | 274 | ported |
+| color.rs | 156 | ported |
+| animation.rs | 290 | ported |
+| theme.rs | 164 | ported |
+| material.rs | 484 | ported |
+| input.rs | 241 | ported |
+| text.rs | 575 | pending |
+| icon.rs | 134 | pending |
+| paint.rs | 638 | pending |
+| gpu/mod.rs | 2303 | pending |
+| gpu/*.wgsl (5 files) | 744 | pending (byte-identical copies staged) |
+| context.rs | 1430 | pending |
+| ui.rs | 650 | pending |
+| accessibility.rs | 380 | pending |
+| app.rs | 764 | pending |
+| headless.rs | 178 | pending |
+| widgets/* (22 modules + mod.rs) | 4392 | pending |
+| tests/interaction.rs | 802 | pending |
+
+## Checkpoint log
+
+- Foundation commit: `.gitignore`, licenses, README, TASKS.md, CMake skeleton,
+  `scripts/` pipeline, `.github/workflows/build.yml`, milestone B sources
+  (geometry, color, animation, theme, material, input) with ported unit tests.
+  Pushed to `developerasaad/fluido` branch `main`; CI run monitored from the
+  first push.

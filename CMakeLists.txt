@@ -1,0 +1,150 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(
+    fluido
+    VERSION 0.4.0
+    DESCRIPTION "Native C++ UI toolkit with a custom GPU renderer and an immediate-mode API"
+    LANGUAGES C CXX)
+
+# Fluido is a static library. A shared build is not part of the contract.
+set(BUILD_SHARED_LIBS OFF)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+include(GNUInstallDirs)
+include(CTest)
+
+option(FLUIDO_BUILD_EXAMPLES "Build the showcase" OFF)
+option(FLUIDO_BUILD_TESTS "Build the test suite" ON)
+# Dependency blocks, turned on as the port of each area lands. All default
+# ON; a partial checkout of the port can configure them OFF to iterate on the
+# foundation alone. The final package requires all three.
+option(FLUIDO_WITH_TEXT "Text engine (HarfBuzz, FreeType, ICU)" ON)
+option(FLUIDO_WITH_GPU "Dawn renderer" ON)
+option(FLUIDO_WITH_HOST "Native window host (SDL3, accessibility)" ON)
+
+# ---------------------------------------------------------------------------
+# Dependencies
+# ---------------------------------------------------------------------------
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/dependencies.cmake)
+
+# ---------------------------------------------------------------------------
+# Library
+# ---------------------------------------------------------------------------
+add_library(fluido STATIC)
+add_library(fluido::fluido ALIAS fluido)
+
+target_compile_features(fluido PUBLIC cxx_std_23)
+
+target_include_directories(
+    fluido
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+           $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+
+set(FLUIDO_SOURCES
+    src/geometry.cpp
+    src/color.cpp
+    src/animation.cpp
+    src/material.cpp
+    src/input.cpp)
+
+target_sources(fluido PRIVATE ${FLUIDO_SOURCES})
+target_include_directories(fluido PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+if(FLUIDO_WITH_TEXT)
+    target_link_libraries(fluido PRIVATE fluido_text_deps)
+    target_compile_definitions(fluido PRIVATE FLUIDO_WITH_TEXT=1)
+endif()
+if(FLUIDO_WITH_GPU)
+    target_link_libraries(fluido PRIVATE fluido_gpu_deps)
+    target_compile_definitions(fluido PRIVATE FLUIDO_WITH_GPU=1)
+endif()
+if(FLUIDO_WITH_HOST)
+    target_link_libraries(fluido PRIVATE fluido_host_deps)
+    target_compile_definitions(fluido PRIVATE FLUIDO_WITH_HOST=1)
+endif()
+
+if(MSVC)
+    target_compile_options(fluido PRIVATE /W4 /permp-)
+else()
+    target_compile_options(fluido PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# ---------------------------------------------------------------------------
+# Shader resources, embedded deterministically at build time.
+# ---------------------------------------------------------------------------
+set(FLUIDO_SHADERS
+    shaders/common.wgsl
+    shaders/glass.wgsl
+    shaders/blur.wgsl
+    shaders/shape.wgsl
+    shaders/stats.wgsl)
+set(FLUIDO_SHADER_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/fluido/shaders.cpp)
+add_custom_command(
+    OUTPUT ${FLUIDO_SHADER_OUTPUT}
+    COMMAND ${CMAKE_COMMAND} -DOUT=${FLUIDO_SHADER_OUTPUT}
+            -DSRC=${CMAKE_CURRENT_SOURCE_DIR} -P
+            ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_shaders.cmake
+    DEPENDS ${FLUIDO_SHADERS} cmake/embed_shaders.cmake
+    COMMENT "Embedding WGSL shaders"
+    VERBATIM)
+target_sources(fluido PRIVATE ${FLUIDO_SHADER_OUTPUT})
+target_include_directories(fluido PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+if(FLUIDO_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+# ---------------------------------------------------------------------------
+# Examples
+# ---------------------------------------------------------------------------
+if(FLUIDO_BUILD_EXAMPLES AND FLUIDO_WITH_HOST AND FLUIDO_WITH_GPU)
+    add_subdirectory(examples)
+endif()
+
+# ---------------------------------------------------------------------------
+# Install and export
+# ---------------------------------------------------------------------------
+include(CMakePackageConfigHelpers)
+
+install(
+    TARGETS fluido
+    EXPORT fluido-targets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+# Public headers: install the whole include/fluido tree so new headers land
+# without maintaining a duplicate list.
+install(DIRECTORY include/fluido/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/fluido)
+
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/fluido-config-version.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion)
+
+file(
+    GENERATE
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/fluido-config.cmake
+    INPUT ${CMAKE_CURRENT_SOURCE_DIR}/cmake/FluidoConfig.cmake.in)
+
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/fluido-config.cmake
+              ${CMAKE_CURRENT_BINARY_DIR}/fluido-config-version.cmake
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Fluido)
+
+install(
+    EXPORT fluido-targets
+    NAMESPACE fluido::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Fluido)
+
+# The dependency link interfaces a consumer needs for static linking are
+# recorded in the export by dependencies.cmake.

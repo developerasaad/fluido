@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Installs Fluido into a staging directory, verifies an installed consumer
+# can build and link against the package, and assembles the distributable
+# archive with checksums. No publication happens here.
+#
+# Usage: ./scripts/package.sh [--release|--debug] [--stage DIR]
+set -Eeuo pipefail
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
+PRESET="release"
+STAGE="$ROOT/build/$PRESET/package"
+while (($#)); do
+    case "$1" in
+        --release) PRESET="release" ;;
+        --debug) PRESET="debug" ;;
+        --stage) shift; STAGE="$1" ;;
+        *) echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+BUILD="$ROOT/build/$PRESET"
+STAGE=$(cd -- "$(dirname -- "$STAGE")" 2>/dev/null && cd - >/dev/null 2>&1; echo "$STAGE")
+mkdir -p "$STAGE"
+
+cmake --install "$BUILD" --prefix "$STAGE/usr" --config "$PRESET"
+[[ -f "$STAGE/usr/lib/libfluido.a" || -f "$STAGE/usr/lib/fluido.lib" ]] \
+    || { echo "package.sh: the static library was not installed" >&2; exit 1; }
+
+# Consumer check: compile and link a real program against the installed
+# package through its public headers only.
+CHECKDIR=$(mktemp -d)
+trap 'rm -rf "$CHECKDIR"' EXIT
+cat > "$CHECKDIR/CMakeLists.txt" <<'EOF'
+cmake_minimum_required(VERSION 3.25)
+project(consumer CXX)
+set(CMAKE_CXX_STANDARD 23)
+find_package(Fluido CONFIG REQUIRED)
+add_executable(consumer main.cpp)
+target_link_libraries(consumer PRIVATE fluido::fluido)
+EOF
+cat > "$CHECKDIR/main.cpp" <<'EOF'
+#include <fluido/fluido.hpp>
+int main() { return fluido::Color::BLUE.r > 0.0f ? 0 : 1; }
+EOF
+cmake -S "$CHECKDIR" -B "$CHECKDIR/build" -G Ninja -DCMAKE_PREFIX_PATH="$STAGE/usr" \
+    -DCMAKE_BUILD_TYPE="$PRESET" >/dev/null
+cmake --build "$CHECKDIR/build" >/dev/null
+"$CHECKDIR/build/consumer"
+echo "installed consumer compiled, linked and ran"
+
+# Archive with metadata and checksums.
+GIT_SHA=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo "unknown")
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m)
+NAME="fluido-$GIT_SHA-$OS-$ARCH-$PRESET"
+tar -C "$STAGE" -czf "$STAGE/$NAME.tar.gz" usr
+(cd "$STAGE" && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
+echo "package: $STAGE/$NAME.tar.gz"

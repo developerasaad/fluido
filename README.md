@@ -1,0 +1,101 @@
+# Fluido
+
+Fluido is a native C++23 UI toolkit with a custom GPU renderer and an
+immediate-mode API, in the style of Apple's Liquid Glass. It is a port of
+[fluido's upstream reference](https://github.com/MasterKPG/rust-glass)
+(rust-glass v0.4.0, commit `92ca11a5902f4804cac4dda4d287b0f44c18914d`),
+preserving its architecture, materials, widget set and rendering behavior
+while being a standalone C++ library with no Rust runtime dependency.
+
+You describe the whole interface every frame in `App::update`. Widgets return
+a `Response` that tells you whether they were clicked or changed. Glass
+controls bend, blur and tint whatever is drawn behind them, including other
+glass.
+
+```cpp
+#include <fluido/fluido.hpp>
+
+using namespace fluido;
+
+struct Hello {
+    float volume = 0.3f;
+
+    void update(Context& ctx, const FrameInfo&) {
+        Rect area = ctx.screen.shrink(24.0f);
+        region(ctx, "main", area, [this](Ui& ui) {
+            ui.heading("Hello");
+            ui.slider(&volume, 0.0f, 1.0f);
+            if (ui.prominent_button("Reset").clicked) volume = 0.5f;
+        });
+    }
+};
+
+int main() { return run(Options{}, Hello{}); }
+```
+
+## Architecture
+
+- Immediate-mode UI runtime: layout regions, stable widget ids, typed state
+  memory, focus, hit testing, drag and drop, popups, morphing.
+- A paint command stream (shapes, glyphs, sprites, glass) consumed by a
+  custom renderer on [Dawn](https://dawn.googlesource.com/dawn/) (native
+  WebGPU): Vulkan on Linux/Windows, Metal on macOS, D3D12 on Windows.
+- The original WGSL shaders, unchanged: glass refracts and blurs its actual
+  backdrop, including other glass, through a tent-filter mip chain.
+- Scene persistence with damage tracking: only the part of the window that
+  changed is redrawn, grown to cover every glass element that sees it.
+- Springs everywhere: every motion can be interrupted or retargeted without
+  a jump; frame-rate independent exact integration.
+- Text through HarfBuzz, FreeType and ICU with platform font discovery;
+  icons rasterized from vector paths on demand.
+- Accessibility tree with native adapters (UIA, AT-SPI, NSAccessibility).
+- Headless host for tests and screenshots.
+
+## Dependencies
+
+HarfBuzz, FreeType, ICU, SDL3 and Dawn are required; exact pins are set in
+`scripts/dependencies.sh`. Everything else (path rasterization, springs,
+layout, damage tracking) is in-tree.
+
+## Build and test
+
+    ./scripts/dependencies.sh   # check/install pinned dependencies
+    ./scripts/build.sh --release
+    ./scripts/test.sh
+
+CMake and Ninja drive everything; the shell scripts are the pipeline and
+GitHub Actions only orchestrates them. Consumers can use Fluido either as a
+subdirectory:
+
+```cmake
+add_subdirectory(external/fluido)
+target_link_libraries(my_app PRIVATE fluido::fluido)
+```
+
+or as an installed package:
+
+```cmake
+find_package(Fluido CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE fluido::fluido)
+```
+
+Options: `FLUIDO_BUILD_EXAMPLES`, `FLUIDO_BUILD_TESTS`.
+
+## Showcase
+
+`examples/showcase` renders every widget, material and interaction of the
+toolkit. Capture PNGs of all pages headlessly with `./scripts/capture.sh`,
+and run the frame budget comparison with `./scripts/benchmark.sh`.
+
+## Platform support
+
+Linux (Vulkan), Windows (D3D12 or Vulkan) and macOS (Metal) are the target
+platforms, matching the upstream reference. CI builds and tests all three;
+headless rendering runs on Mesa's software Vulkan (lavapipe) on Linux.
+Continuous-integration status is recorded in `TASKS.md` per milestone.
+
+## License
+
+MIT OR Apache-2.0, following the upstream project. Fluido port work by
+Asaad Khan. Upstream rust-glass is Copyright (c) 2026 Mohammad Amara. See
+`LICENSE-MIT` and `LICENSE-APACHE`.

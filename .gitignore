@@ -1,0 +1,38 @@
+# Managed workspace files
+skills/
+node_modules/
+.env
+.git-credentials
+upload/
+tool-results/
+download/
+
+# Pinned reference checkout (rust-glass v0.4.0, 92ca11a5902f4804cac4dda4d287b0f44c18914d)
+reference/
+
+# Build directories and caches
+build/
+build-*/
+out/
+.cache/
+ccache/
+
+# Compiled artifacts
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.lib
+*.exe
+*.pdb
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# CI output
+captures/
+bench/

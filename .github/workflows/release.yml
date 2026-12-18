@@ -1,0 +1,61 @@
+name: Release
+
+# Verifies that a distributable package builds and installs from a release
+# commit. Nothing is published: publication is a separate, explicitly
+# authorized step taken by the owner.
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+env:
+    CHECKOUT: 3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+    CACHE: 55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # actions/cache v6.1.0
+    UPLOAD_ARTIFACT: cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2
+    SETUP_PYTHON: 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
+
+jobs:
+    package:
+        name: Package (${{ matrix.os }})
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [ubuntu-24.04, windows-2025, macos-15]
+        runs-on: ${{ matrix.os }}
+        env:
+            FLUIDO_DEP_CACHE: ${{ github.workspace }}/.dep-cache
+        steps:
+            - uses: actions/checkout@${{ env.CHECKOUT }}
+              with:
+                  persist-credentials: false
+            - name: Cache dependency builds
+              uses: actions/cache@${{ env.CACHE }}
+              with:
+                  path: .dep-cache
+                  key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/dependencies.cmake', 'CMakeLists.txt') }}
+            - name: Provision
+              shell: bash
+              run: |
+                  if [[ "${RUNNER_OS}" == "Linux" ]]; then
+                      sudo apt-get update
+                      sudo apt-get install -y ninja-build libicu-dev libvulkan1 libx11-dev libwayland-dev mesa-vulkan-drivers
+                  elif [[ "${RUNNER_OS}" == "macOS" ]]; then
+                      brew install ninja icu4c
+                  fi
+            - uses: actions/setup-python@${{ env.SETUP_PYTHON }}
+              if: runner.os == 'Windows'
+              with:
+                  python-version: '3.13'
+            - name: Build and package
+              shell: bash
+              run: |
+                  [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
+                  ./scripts/package.sh --release
+            - uses: actions/upload-artifact@${{ env.UPLOAD_ARTIFACT }}
+              with:
+                  name: package-${{ runner.os }}
+                  path: build/release/package/*.tar.gz*
+                  retention-days: 30

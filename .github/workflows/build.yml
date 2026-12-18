@@ -1,0 +1,140 @@
+name: Build
+
+# Orchestrates the shell pipeline in scripts/. The scripts build, test and
+# package; this file only checks out, provisions runners, caches dependency
+# builds and invokes them.
+on:
+    push:
+        branches: [main, dev]
+    pull_request:
+        branches: [main, dev]
+    workflow_dispatch:
+
+concurrency:
+    group: build-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+env:
+    # Reviewed, pinned third-party actions (verified against their releases).
+    CHECKOUT: 3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+    CACHE: 55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # actions/cache v6.1.0
+    SETUP_PYTHON: 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
+    UPLOAD_ARTIFACT: cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2
+
+jobs:
+    # Milestone status (kept honest, updated as the port lands):
+    #   foundation: geometry, color, animation, theme, material, input and
+    #     their tests. No external dependencies yet; fast, on every push.
+    #   dependencies: pins and builds the full dependency stack (SDL3,
+    #     FreeType, HarfBuzz, ICU, Dawn). Runs when pins or scripts change
+    #     and on demand; its cache is shared with later jobs.
+    #   reference: builds the pinned rust-glass revision and stores its
+    #     captures as the parity baseline.
+    foundation:
+        name: Foundation (${{ matrix.os }})
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [ubuntu-24.04, windows-2025, macos-15]
+        runs-on: ${{ matrix.os }}
+        steps:
+            - uses: actions/checkout@${{ env.CHECKOUT }}
+              with:
+                  persist-credentials: false
+            - name: Toolchain (Linux)
+              if: runner.os == 'Linux'
+              run: sudo apt-get update && sudo apt-get install -y ninja-build
+            - name: Toolchain (macOS)
+              if: runner.os == 'macOS'
+              run: brew install ninja
+            - uses: actions/setup-python@${{ env.SETUP_PYTHON }}
+              if: runner.os == 'Windows'
+              with:
+                  python-version: '3.13'
+            - name: Build
+              shell: bash
+              run: |
+                  [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
+                  ./scripts/build.sh --foundation
+            - name: Test
+              shell: bash
+              run: |
+                  [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
+                  ./scripts/test.sh --foundation
+
+    dependencies:
+        name: Dependencies (${{ matrix.os }})
+        if: >-
+            github.event_name == 'workflow_dispatch' ||
+            contains(toJson(github.event.head_commit.modified), 'cmake/') ||
+            github.event_name == 'pull_request'
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [ubuntu-24.04, windows-2025, macos-15]
+        runs-on: ${{ matrix.os }}
+        env:
+            FLUIDO_DEP_CACHE: ${{ github.workspace }}/.dep-cache
+        steps:
+            - uses: actions/checkout@${{ env.CHECKOUT }}
+              with:
+                  persist-credentials: false
+            - name: Cache dependency builds
+              uses: actions/cache@${{ env.CACHE }}
+              with:
+                  path: .dep-cache
+                  key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cmake/dependencies.cmake', 'CMakeLists.txt') }}
+            - name: Provision
+              shell: bash
+              run: |
+                  if [[ "${RUNNER_OS}" == "Linux" ]]; then
+                      sudo apt-get update
+                      sudo apt-get install -y ninja-build libicu-dev libvulkan1 libx11-dev libwayland-dev mesa-vulkan-drivers
+                  elif [[ "${RUNNER_OS}" == "macOS" ]]; then
+                      brew install ninja icu4c
+                  fi
+            - uses: actions/setup-python@${{ env.SETUP_PYTHON }}
+              if: runner.os == 'Windows'
+              with:
+                  python-version: '3.13'
+            - name: Configure and build the full dependency stack
+              shell: bash
+              run: |
+                  [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
+                  ./scripts/build.sh --release
+            - name: Test
+              shell: bash
+              run: |
+                  [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
+                  ./scripts/test.sh --release
+
+    reference:
+        name: Reference baseline (pinned rust-glass)
+        if: github.event_name == 'workflow_dispatch'
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@${{ env.CHECKOUT }}
+              with:
+                  persist-credentials: false
+            - name: Rust toolchain
+              run: rustup default 1.90
+            - name: Clone the pinned reference
+              run: |
+                  git clone https://github.com/MasterKPG/rust-glass.git reference
+                  git -C reference checkout --detach 92ca11a5902f4804cac4dda4d287b0f44c18914d
+            - name: Test the reference
+              run: cargo test --workspace --locked
+              working-directory: reference
+            - name: Capture reference pages (software Vulkan)
+              run: cargo run --release --locked -p showcase -- --capture captures
+              working-directory: reference
+              env:
+                  LIBGL_ALWAYS_SOFTWARE: '1'
+            - uses: actions/upload-artifact@${{ env.UPLOAD_ARTIFACT }}
+              with:
+                  name: reference-captures
+                  path: reference/captures
+                  retention-days: 90
