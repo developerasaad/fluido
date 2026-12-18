@@ -33,7 +33,9 @@ if [[ ! -f "$BUILD/build.ninja" && ! -f "$BUILD/CMakeCache.txt" ]]; then
     "$SCRIPT_DIR/build.sh" --"$PRESET"
 fi
 
-cmake --install "$BUILD" --prefix "$STAGE/usr" --config "$PRESET"
+# No --config here: the generator is single-config, and a non-standard
+# config name would filter out the per-config import files of the export.
+cmake --install "$BUILD" --prefix "$STAGE/usr"
 [[ -f "$STAGE/usr/lib/libfluido.a" || -f "$STAGE/usr/lib/fluido.lib" ]] \
     || { echo "package.sh: the static library was not installed" >&2; exit 1; }
 
