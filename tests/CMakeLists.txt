@@ -1,0 +1,19 @@
+add_executable(fluido_tests
+    test_main.cpp
+    geometry_tests.cpp
+    color_tests.cpp
+    animation_tests.cpp
+    input_tests.cpp
+    api_tests.cpp)
+
+target_link_libraries(fluido_tests PRIVATE fluido::fluido)
+target_include_directories(fluido_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(MSVC)
+    target_compile_options(fluido_tests PRIVATE /W3)
+else()
+    target_compile_options(fluido_tests PRIVATE -Wall -Wextra)
+endif()
+
+add_test(
+    NAME fluido_tests
+    COMMAND fluido_tests)
