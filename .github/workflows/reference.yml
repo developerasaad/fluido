@@ -1,0 +1,52 @@
+name: Reference baseline
+
+# Builds and tests the pinned rust-glass revision and captures its showcase
+# pages as the parity baseline. Runs on request: the captures are expensive
+# and only change when the pinned revision changes. Kept separate from the
+# Build workflow so dispatching it never cancels a development run.
+on:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    reference:
+        name: Reference baseline (pinned rust-glass)
+        runs-on: ubuntu-24.04
+        env:
+            CARGO_TARGET_DIR: ${{ github.workspace }}/ref-target
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Rust toolchain
+              run: rustup default 1.90
+            - name: Vulkan and font prerequisites
+              run: |
+                  sudo apt-get update
+                  sudo apt-get install -y libvulkan1 mesa-vulkan-drivers libfontconfig1-dev
+            - name: Cache the reference build
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: |
+                      ~/.cargo/registry
+                      ref-target
+                  key: reference-92ca11a5902f4804cac4dda4d287b0f44c18914d
+            - name: Clone the pinned reference
+              run: |
+                  git clone https://github.com/MasterKPG/rust-glass.git reference
+                  git -C reference checkout --detach 92ca11a5902f4804cac4dda4d287b0f44c18914d
+            - name: Test the reference
+              run: cargo test --workspace --locked
+              working-directory: reference
+            - name: Capture reference pages (software Vulkan)
+              run: cargo run --release --locked -p showcase -- --capture captures
+              working-directory: reference
+              env:
+                  LIBGL_ALWAYS_SOFTWARE: '1'
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: reference-captures
+                  path: reference/captures
+                  retention-days: 90
