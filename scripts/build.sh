@@ -38,7 +38,10 @@ if [[ ! -f "$ROOT/probes/CMakePresets.json" ]]; then
     exit 1
 fi
 
-cmake --preset "$PRESET" -S "$ROOT/probes"
+# The presets live in probes/; cmake resolves --preset files from the
+# current directory, so configure and build both run from there.
+cd "$ROOT/probes"
+cmake --preset "$PRESET"
 if ((${#TARGETS[@]})); then
     cmake --build --preset "$PRESET" --target "${TARGETS[@]}"
 else

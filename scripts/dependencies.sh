@@ -35,6 +35,9 @@ PACKAGES=(
     libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev
     libicu-dev libfontconfig1-dev libharfbuzz-dev libfreetype-dev
     libglib2.0-dev libgbm-dev libdrm-dev
+    # Dawn's Vulkan backend includes the X11 windowing utilities, so the
+    # X11 headers are a configure-time requirement of the pinned build.
+    libx11-dev libx11-xcb-dev
     labwc grim python3-pil
 )
 

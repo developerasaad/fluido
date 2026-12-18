@@ -51,7 +51,9 @@ jobs:
               run: ./scripts/dependencies.sh --install
             - name: Record the Vulkan environment
               shell: bash
-              run: vulkaninfo --summary 2>&1 | tee build-vulkaninfo.log
+              run: |
+                  export XDG_RUNTIME_DIR="$(mktemp -d)"
+                  vulkaninfo --summary 2>&1 | tee build-vulkaninfo.log
             - name: Build probes and the pinned Dawn
               shell: bash
               run: ./scripts/build.sh --preset ci-release
