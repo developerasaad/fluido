@@ -83,7 +83,6 @@ have labwc grim || { echo "test.sh: labwc and grim are required" >&2; exit 1; }
 RUNTIME=$(mktemp -d)
 CAPTURE_DIR="$ART"
 chmod 700 "$RUNTIME"
-DISPLAY_NAME=fluido-phase0
 
 cat > "$RUNTIME/rc.xml" << 'XML'
 <?xml version="1.0"?>
@@ -101,20 +100,32 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== starting labwc (headless) =="
-XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$DISPLAY_NAME" \
+XDG_RUNTIME_DIR="$RUNTIME" \
 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
 labwc -c "$RUNTIME/rc.xml" >"$ART/labwc.log" 2>&1 &
 LABWC_PID=$!
 
-for _ in $(seq 1 100); do
-    [[ -S "$RUNTIME/$DISPLAY_NAME" ]] && break
+# labwc picks its own socket name; wait for any socket to appear in the
+# runtime dir and use that name for the probe and grim.
+SOCK=""
+for _ in $(seq 1 150); do
+    SOCK=$(find "$RUNTIME" -maxdepth 1 -type s -printf '%f\n' 2>/dev/null | head -1)
+    [[ -n "$SOCK" ]] && break
+    # Stop early if the compositor died.
+    kill -0 "$LABWC_PID" 2>/dev/null || break
     sleep 0.2
 done
-[[ -S "$RUNTIME/$DISPLAY_NAME" ]] || { echo "test.sh: compositor socket did not appear" >&2; cat "$ART/labwc.log" >&2 || true; exit 1; }
+if [[ -z "$SOCK" ]]; then
+    echo "test.sh: no compositor socket appeared" >&2
+    cat "$ART/labwc.log" >&2 || true
+    exit 1
+fi
+echo "compositor socket: $SOCK"
+export XDG_RUNTIME_DIR="$RUNTIME"
+export WAYLAND_DISPLAY="$SOCK"
 
 echo "== running wayland_present =="
-XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$DISPLAY_NAME" \
-    run_probe wayland_present "$CAPTURE_DIR"
+run_probe wayland_present "$CAPTURE_DIR"
 
 echo "== verifying captures =="
 python3 "$SCRIPT_DIR/verify_captures.py" "$CAPTURE_DIR/capture-1.png" "$CAPTURE_DIR/capture-2.png" "$CAPTURE_DIR/capture-3.png" | tee "$ART/verify_captures.log"

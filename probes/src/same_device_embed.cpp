@@ -82,7 +82,7 @@ void on_device(WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView
 }
 
 struct MapRequest {
-    WGPUMapAsyncStatus status = WGPUMapAsyncStatus_Unknown;
+    WGPUMapAsyncStatus status = WGPUMapAsyncStatus_Error;
 };
 
 void on_mapped(WGPUMapAsyncStatus status, WGPUStringView, void* userdata1, void*) {

@@ -450,7 +450,10 @@ int main() {
                           nullptr, 1, &to_general);
     VkFenceCreateInfo fence_info{};
     fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    fence_info.flags = VK_FENCE_CREATE_EXPORT_BIT;
+    VkExportFenceCreateInfo export_fence{};
+    export_fence.sType = VK_STRUCTURE_TYPE_EXPORT_FENCE_CREATE_INFO;
+    export_fence.handleTypes = VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT;
+    fence_info.pNext = &export_fence;
     VkFence fence = VK_NULL_HANDLE;
     vkCreateFence(device, &fence_info, nullptr, &fence);
     vkEndCommandBuffer(cmd);
@@ -534,11 +537,11 @@ int main() {
         out->device = device;
     };
     DeviceRequest device_request;
-    WGPURequestDeviceCallbackInfo device_info{};
-    device_info.mode = WGPUCallbackMode_WaitAnyOnly;
-    device_info.callback = on_device;
-    device_info.userdata1 = &device_request;
-    wait_info.future = wgpuAdapterRequestDevice(adapter_request.adapter, nullptr, device_info);
+    WGPURequestDeviceCallbackInfo request_device_info{};
+    request_device_info.mode = WGPUCallbackMode_WaitAnyOnly;
+    request_device_info.callback = on_device;
+    request_device_info.userdata1 = &device_request;
+    wait_info.future = wgpuAdapterRequestDevice(adapter_request.adapter, nullptr, request_device_info);
     for (;;) {
         const WGPUWaitStatus s = wgpuInstanceWaitAny(wgpu_instance, 1, &wait_info, 1000'000'000ull);
         if (s == WGPUWaitStatus_TimedOut) continue;
@@ -740,7 +743,7 @@ int main() {
         wgpuCommandBufferRelease(cmds);
         wgpuCommandEncoderRelease(enc2);
         struct MapRequest {
-            WGPUMapAsyncStatus status = WGPUMapAsyncStatus_Unknown;
+            WGPUMapAsyncStatus status = WGPUMapAsyncStatus_Error;
         };
         MapRequest mapped;
         auto on_mapped = [](WGPUMapAsyncStatus status, WGPUStringView, void* userdata1, void*) {
@@ -803,11 +806,14 @@ int main() {
         const WGPUStatus status = wgpuSharedTextureMemoryEndAccess(shared, shared_texture, &end);
         check(status == WGPUStatus_Success, "end access with release fences");
         for (std::size_t i = 0; i < end.fenceCount; ++i) {
+            WGPUSharedFenceSyncFDExportInfo sync_fd_export{};
+            sync_fd_export.chain.sType = WGPUSType_SharedFenceSyncFDExportInfo;
             WGPUSharedFenceExportInfo info{};
+            info.nextInChain = &sync_fd_export.chain;
             wgpuSharedFenceExportInfo(end.fences[i], &info);
             std::printf("release fence %zu: type=%d\n", i, static_cast<int>(info.type));
-            if (info.type == WGPUSharedFenceType_SyncFD && info.syncFD.handle >= 0) {
-                ::close(info.syncFD.handle);
+            if (info.type == WGPUSharedFenceType_SyncFD && sync_fd_export.handle >= 0) {
+                ::close(sync_fd_export.handle);
             }
             wgpuSharedFenceRelease(end.fences[i]);
         }
