@@ -43,13 +43,18 @@ jobs:
               if: runner.os == 'Windows'
               with:
                   python-version: '3.13'
+            # Packaging the foundation configuration: the full dependency
+            # stack (Dawn, SDL3, HarfBuzz, FreeType, ICU) is validated by the
+            # Build workflow's dependencies job; the full-stack package lands
+            # with milestone I, where the dependency libraries are consumed
+            # and installed alongside Fluido.
             - name: Build and package
               shell: bash
               run: |
                   [[ "${RUNNER_OS}" == "Windows" ]] && source scripts/msvc-env.sh
-                  ./scripts/package.sh --release
+                  ./scripts/package.sh --foundation
             - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
                   name: package-${{ runner.os }}
-                  path: build/release/package/*.tar.gz*
+                  path: build/foundation/package/*.tar.gz*
                   retention-days: 30

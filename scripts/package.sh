@@ -14,6 +14,9 @@ while (($#)); do
     case "$1" in
         --release) PRESET="release" ;;
         --debug) PRESET="debug" ;;
+        --foundation)
+            PRESET="foundation"
+            ;;
         --stage) shift; STAGE="$1" ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -21,8 +24,13 @@ while (($#)); do
 done
 
 BUILD="$ROOT/build/$PRESET"
-STAGE=$(cd -- "$(dirname -- "$STAGE")" 2>/dev/null && cd - >/dev/null 2>&1; echo "$STAGE")
 mkdir -p "$STAGE"
+
+# The package is built from a real build tree; build it if it is missing
+# (incremental and cached through the dependency cache when it exists).
+if [[ ! -f "$BUILD/build.ninja" && ! -f "$BUILD/CMakeCache.txt" ]]; then
+    "$SCRIPT_DIR/build.sh" --"$PRESET"
+fi
 
 cmake --install "$BUILD" --prefix "$STAGE/usr" --config "$PRESET"
 [[ -f "$STAGE/usr/lib/libfluido.a" || -f "$STAGE/usr/lib/fluido.lib" ]] \
@@ -42,7 +50,7 @@ target_link_libraries(consumer PRIVATE fluido::fluido)
 EOF
 cat > "$CHECKDIR/main.cpp" <<'EOF'
 #include <fluido/fluido.hpp>
-int main() { return fluido::Color::BLUE.r > 0.0f ? 0 : 1; }
+int main() { return fluido::Color::BLUE().r > 0.0f ? 0 : 1; }
 EOF
 cmake -S "$CHECKDIR" -B "$CHECKDIR/build" -G Ninja -DCMAKE_PREFIX_PATH="$STAGE/usr" \
     -DCMAKE_BUILD_TYPE="$PRESET" >/dev/null
