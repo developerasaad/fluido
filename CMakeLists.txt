@@ -149,7 +149,7 @@ if(FLUIDO_WITH_HOST)
     target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:SDL3::SDL3>)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(fluido PRIVATE src/accessibility/atspi_adapter.cpp)
-        target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:PkgConfig::FLUIDO_ATSPI>)
+        target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:PkgConfig::FLUIDO_GIO>)
     elseif(WIN32)
         target_sources(fluido PRIVATE src/accessibility/uia_adapter.cpp)
         target_link_libraries(

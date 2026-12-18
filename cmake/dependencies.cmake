@@ -178,9 +178,11 @@ if(FLUIDO_WITH_HOST)
     FetchContent_MakeAvailable(sdl3)
 
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        # The Linux accessibility adapter speaks the AT-SPI D-Bus protocol
-        # over GDBus, next to the atspi client library used for discovery.
+        # The Linux accessibility adapter speaks the AT-SPI D-Bus protocol as
+        # a GDBus client: it discovers the accessibility bus through
+        # org.a11y.Bus on the session bus and registers the AT-SPI interfaces
+        # itself, so only GLib's gio is linked.
         find_package(PkgConfig REQUIRED)
-        pkg_check_modules(FLUIDO_ATSPI REQUIRED IMPORTED_TARGET atspi gio-2.0)
+        pkg_check_modules(FLUIDO_GIO REQUIRED IMPORTED_TARGET gio-2.0)
     endif()
 endif()
