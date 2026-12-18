@@ -53,8 +53,11 @@ cat > "$CHECKDIR/main.cpp" <<'EOF'
 #include <fluido/fluido.hpp>
 int main() { return fluido::Color::BLUE().r > 0.0f ? 0 : 1; }
 EOF
+# The consumer uses a standard build configuration; the preset name of the
+# Fluido build itself (foundation) is not a configuration type.
+CONSUMER_CONFIG="Release"
 cmake -S "$CHECKDIR" -B "$CHECKDIR/build" -G Ninja -DCMAKE_PREFIX_PATH="$STAGE/usr" \
-    -DCMAKE_BUILD_TYPE="$PRESET" >/dev/null
+    -DCMAKE_BUILD_TYPE="$CONSUMER_CONFIG" >/dev/null
 cmake --build "$CHECKDIR/build" >/dev/null
 "$CHECKDIR/build/consumer"
 echo "installed consumer compiled, linked and ran"
