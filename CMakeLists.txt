@@ -121,7 +121,7 @@ if(FLUIDO_WITH_GPU)
     # The Dawn stack is built and pinned here; the renderer and the
     # headless host link it.
     target_sources(fluido PRIVATE src/rendering/renderer.cpp src/platform/headless.cpp)
-    target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:webgpu::webgpu>)
+    target_link_libraries(fluido PRIVATE $<BUILD_INTERFACE:dawn::webgpu_dawn>)
     target_compile_definitions(fluido PRIVATE FLUIDO_WITH_GPU=1)
 endif()
 if(FLUIDO_WITH_HOST)

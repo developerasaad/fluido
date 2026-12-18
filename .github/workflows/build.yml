@@ -83,7 +83,7 @@ jobs:
               run: |
                   if [[ "${RUNNER_OS}" == "Linux" ]]; then
                       sudo apt-get update
-                      sudo apt-get install -y ninja-build libicu-dev libfontconfig1-dev libvulkan1 libx11-dev libwayland-dev mesa-vulkan-drivers libatspi2.0-dev
+                      sudo apt-get install -y ninja-build libicu-dev libfontconfig1-dev libvulkan1 libx11-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers libatspi2.0-dev
                   elif [[ "${RUNNER_OS}" == "macOS" ]]; then
                       brew install ninja icu4c
                   fi
