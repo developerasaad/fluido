@@ -207,7 +207,7 @@ Counts at `92ca11a`: 13,808 lines of library Rust in 24 modules plus `lib.rs`,
   `g++ -std=c++23 -Iinclude -Isrc -Itests -I/usr/include/freetype2 -I/usr/include/harfbuzz src/*.cpp src/text/font_system.cpp src/text/shape.cpp src/text/font_system_linux.cpp src/widgets/*.cpp tests/*.cpp -lfreetype -lharfbuzz -licuuc -lfontconfig`
   (add `-DFLUIDO_WITH_TEXT=0` to check the foundation configuration). All
   46 tests pass with the text stack; the foundation subset passes without it.
-- Next: watch the Build run for `1fa50f5` — the first CI compile of the
+- Next: watch the Build run for `1e06121` — the first CI compile of the
   Dawn renderer (`src/rendering/renderer.cpp`), the SDL3 host
   (`src/platform/host.cpp`, linked with AT-SPI) and `Headless`
   (`src/platform/headless.cpp`) against the real dependency stack; fix what
