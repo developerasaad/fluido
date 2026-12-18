@@ -17,10 +17,22 @@ if [[ ! -f "$DEVCMD" ]]; then
     return 1 2>/dev/null || exit 1
 fi
 
-# Run VsDevCmd and dump its environment, then import it into bash.
-ENV_DUMP=$(mktemp)
-cmd //c "call \"$(cygpath -w "$DEVCMD")\" -arch=amd64 -host_arch=amd64 -no_logo >nul && set" \
-    | tr -d '\r' > "$ENV_DUMP"
+# Run VsDevCmd through a temporary batch file: calling it inline through
+# `cmd /c` mangles the quoted path with spaces under MSYS.
+TMPDIR_M=$(mktemp -d)
+BAT="$TMPDIR_M/msvc-env.bat"
+cat > "$BAT" <<EOF
+@call "$(cygpath -w "$DEVCMD")" -arch=amd64 -host_arch=amd64 -no_logo >nul
+@if errorlevel 1 exit /b 1
+@set
+EOF
+cmd //c "$(cygpath -w "$BAT")" | tr -d '\r' > "$TMPDIR_M/env.txt"
+rm -f "$BAT"
+grep -q '^PATH=' "$TMPDIR_M/env.txt" || {
+    echo "msvc-env.sh: VsDevCmd.bat failed" >&2
+    rm -rf "$TMPDIR_M"
+    return 1 2>/dev/null || exit 1
+}
 
 while IFS='=' read -r key value; do
     case "$key" in
@@ -31,8 +43,7 @@ while IFS='=' read -r key value; do
             for p in "${PARTS[@]}"; do
                 [[ -z "$p" ]] && continue
                 case "$p" in
-                    [A-Za-z]:\\*) NEWPATH="${NEWPATH:+$NEWPATH:}$(cygpath -u "$p")" ;;
-                    [A-Za-z]:/*) NEWPATH="${NEWPATH:+$NEWPATH:}$(cygpath -u "$p")" ;;
+                    [A-Za-z]:\\* | [A-Za-z]:/*) NEWPATH="${NEWPATH:+$NEWPATH:}$(cygpath -u "$p")" ;;
                 esac
             done
             export PATH="/usr/bin:$NEWPATH"
@@ -42,8 +53,8 @@ while IFS='=' read -r key value; do
             export "$key=$value"
             ;;
     esac
-done < "$ENV_DUMP"
-rm -f "$ENV_DUMP"
+done < "$TMPDIR_M/env.txt"
+rm -rf "$TMPDIR_M"
 
 command -v cl >/dev/null 2>&1 || {
     echo "msvc-env.sh: cl.exe still not on PATH" >&2

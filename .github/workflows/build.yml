@@ -62,8 +62,10 @@ jobs:
         name: Dependencies (${{ matrix.os }})
         if: >-
             github.event_name == 'workflow_dispatch' ||
+            github.event_name == 'pull_request' ||
             contains(toJson(github.event.head_commit.modified), 'cmake/') ||
-            github.event_name == 'pull_request'
+            contains(toJson(github.event.head_commit.modified), 'CMakeLists.txt') ||
+            contains(toJson(github.event.head_commit.modified), 'scripts/')
         strategy:
             fail-fast: false
             matrix:
