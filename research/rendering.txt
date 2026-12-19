@@ -268,6 +268,41 @@ PHASE1-PIN-SOURCE
     Implication: no second copy of the pin exists anywhere; Phase 2 links
     the library against the same pin from the same file.
 
+--------------------------------------------------------------------------------
+Phase 2 CI-found defects and their fixes (validation evidence)
+--------------------------------------------------------------------------------
+
+PHASE2-CI-DEFECTS
+    Classification: OBSERVED (CI runs 50474292584 through 50516667032 on
+    the Phase 2 pushes; every failure was reproduced, fixed at its
+    responsible subsystem and re-validated)
+    Source(s): the GitHub Actions logs of the runs above.
+    Finding (each fixed in the same phase, none by weakening a check):
+    - The graphics public surface needed explicit FLUIDO_API export marks
+      (hidden visibility would have linked locally but not for consumers).
+    - The output conversion pipeline's color target must match the target
+      attachment: one output pipeline per native target format.
+    - Pooled layer textures are sampled by the isolated-group composite,
+      so they carry TextureBinding usage, not just RenderAttachment.
+    - Image draws modulate with opaque white scaled by opacity, not the
+      default zero color of the draw record.
+    - Texture-to-buffer readback requires a 256-byte-aligned row pitch;
+      unaligned widths silently failed validation and mapped stale buffer
+      bytes. The readback stages aligned rows and repacks, and its copy
+      commands drain their own error scope in the same blocking call.
+    - The frame scale was never composed into the plan/damage transforms:
+      all geometry rendered in logical units, invisible at scale one and
+      exposed by the 1.25/1.5/2 fixture probes. The plan and the damage
+      walk now start from the frame scale (a scale change also forces a
+      full repaint).
+    - WGSL: 'target' is a reserved identifier at this pin's Tint; shader
+      compile failures are reported verbatim at pipeline creation through
+      a drained validation error scope instead of an uncaptured-error
+      abort.
+    Implication: the fixture's analytical pixel checks are the real
+    acceptance instrument: every one of these defects produced wrong
+    pixels that the checks rejected.
+
 End of rendering research notes.
 
 --------------------------------------------------------------------------------
@@ -357,5 +392,40 @@ PHASE2-DAWN-LINKING
     and only the graphics CPU-side tests may use their designated private
     seams (display_list, damage_region, scene, render_plan, raster,
     path_geometry).
+
+--------------------------------------------------------------------------------
+Phase 2 CI-found defects and their fixes (validation evidence)
+--------------------------------------------------------------------------------
+
+PHASE2-CI-DEFECTS
+    Classification: OBSERVED (CI runs 50474292584 through 50516667032 on
+    the Phase 2 pushes; every failure was reproduced, fixed at its
+    responsible subsystem and re-validated)
+    Source(s): the GitHub Actions logs of the runs above.
+    Finding (each fixed in the same phase, none by weakening a check):
+    - The graphics public surface needed explicit FLUIDO_API export marks
+      (hidden visibility would have linked locally but not for consumers).
+    - The output conversion pipeline's color target must match the target
+      attachment: one output pipeline per native target format.
+    - Pooled layer textures are sampled by the isolated-group composite,
+      so they carry TextureBinding usage, not just RenderAttachment.
+    - Image draws modulate with opaque white scaled by opacity, not the
+      default zero color of the draw record.
+    - Texture-to-buffer readback requires a 256-byte-aligned row pitch;
+      unaligned widths silently failed validation and mapped stale buffer
+      bytes. The readback stages aligned rows and repacks, and its copy
+      commands drain their own error scope in the same blocking call.
+    - The frame scale was never composed into the plan/damage transforms:
+      all geometry rendered in logical units, invisible at scale one and
+      exposed by the 1.25/1.5/2 fixture probes. The plan and the damage
+      walk now start from the frame scale (a scale change also forces a
+      full repaint).
+    - WGSL: 'target' is a reserved identifier at this pin's Tint; shader
+      compile failures are reported verbatim at pipeline creation through
+      a drained validation error scope instead of an uncaptured-error
+      abort.
+    Implication: the fixture's analytical pixel checks are the real
+    acceptance instrument: every one of these defects produced wrong
+    pixels that the checks rejected.
 
 End of rendering research notes.
