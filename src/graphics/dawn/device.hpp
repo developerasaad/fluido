@@ -51,7 +51,7 @@ public:
         return validation_error_.has_value();
     }
     const std::string& validation_error() const noexcept {
-        return validation_error_.value_or(empty_);
+        return validation_error_.has_value() ? *validation_error_ : empty_;
     }
 
     // Pumps the instance once without blocking so completed callbacks

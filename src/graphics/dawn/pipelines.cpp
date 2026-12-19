@@ -28,6 +28,44 @@ WGPUShaderModule make_module(WGPUDevice device, const char* label,
     return wgpuDeviceCreateShaderModule(device, &desc);
 }
 
+// Blocks until the future completes; creation-time use only.
+void wait_future(WGPUInstance instance, WGPUFuture future) {
+    WGPUFutureWaitInfo info{};
+    info.future = future;
+    for (;;) {
+        const WGPUWaitStatus status =
+            wgpuInstanceWaitAny(instance, 1, &info, 1000'000'000ull);
+        if (status == WGPUWaitStatus_TimedOut) {
+            continue;
+        }
+        if (status != WGPUWaitStatus_Success) {
+            return;
+        }
+        break;
+    }
+}
+
+struct ModuleScopeOutcome {
+    bool called = false;
+    bool ok = true;
+    char message[512]{};
+};
+
+void on_module_error(WGPUPopErrorScopeStatus status, WGPUErrorType type,
+                     WGPUStringView message, void* userdata1, void*) {
+    auto* out = static_cast<ModuleScopeOutcome*>(userdata1);
+    out->called = true;
+    out->ok = status == WGPUPopErrorScopeStatus_Success &&
+              type == WGPUErrorType_NoError;
+    if (!out->ok && message.data != nullptr) {
+        const std::size_t n = message.length < sizeof(out->message) - 1
+                                  ? std::size_t(message.length)
+                                  : sizeof(out->message) - 1;
+        std::memcpy(out->message, message.data, n);
+        out->message[n] = '\0';
+    }
+}
+
 WGPUBlendState premultiplied_over() {
     WGPUBlendState blend{};
     blend.color.operation = WGPUBlendOperation_Add;

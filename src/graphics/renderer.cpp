@@ -190,13 +190,14 @@ Result<Image> Renderer::create_image(const ImagePixels& pixels) {
     // The source bind group of the image is created with the renderer's
     // sampler; the registry keeps it with the texture.
     if (dawn_backend::ImageRegistry::Stored* stored =
-            const_cast<dawn_backend::ImageRegistry&>(impl_->images)
-                .find_mutable(image.value().id())) {
+            impl_->images.find_mutable(image.value().id())) {
         stored->group = impl_->pipelines.make_source_group(
             impl_->gpu.device(), stored->view.get(),
             impl_->pipelines.linear_sampler());
         if (!stored->group) {
-            impl_->images.release(image.value());
+            // The just-created handle is alive, so the release cannot fail;
+            // the texture retires at the next drain.
+            (void)impl_->images.release(image.value());
             return std::unexpected(Error(
                 ErrorCode::GpuFailure,
                 "create_image: source bind group creation failed"));

@@ -40,27 +40,6 @@ void on_device(WGPURequestDeviceStatus status, WGPUDevice device,
     }
 }
 
-struct ErrorScopeOutcome {
-    bool called = false;
-    bool ok = true;
-    char message[512]{};
-};
-
-void on_error_scope(WGPUPopErrorScopeStatus status, WGPUErrorType type,
-                    WGPUStringView message, void* userdata1, void*) {
-    auto* out = static_cast<ErrorScopeOutcome*>(userdata1);
-    out->called = true;
-    out->ok = status == WGPUPopErrorScopeStatus_Success &&
-              type == WGPUErrorType_NoError;
-    if (!out->ok && message.data != nullptr) {
-        const std::size_t n = message.length < sizeof(out->message) - 1
-                                  ? std::size_t(message.length)
-                                  : sizeof(out->message) - 1;
-        std::memcpy(out->message, message.data, n);
-        out->message[n] = '\0';
-    }
-}
-
 } // namespace
 
 DeviceRequestOutcome DeviceContext::request_device() {
