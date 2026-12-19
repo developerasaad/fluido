@@ -408,7 +408,6 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
     inputs.images = &impl.images;
     inputs.masks = &impl.masks;
     inputs.pool = &impl.pool;
-    inputs.materials_group = impl.materials_group.get();
     inputs.dummy_view = impl.dummy_view.get();
     // Opaque targets seed the material backdrop with the render
     // background; transparent targets sample the raw scene (the tint
@@ -468,6 +467,7 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
                 "render: material bind group creation failed"));
         }
     }
+    inputs.materials_group = impl.materials_group.get();
 
     dawn_backend::PassEncoder pass(inputs);
     const Result<void> encoded = pass.encode(encoder, target, options);
