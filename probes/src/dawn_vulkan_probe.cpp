@@ -111,28 +111,6 @@ void on_error_scope(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStri
     std::memcpy(out->message, message.data, n < sizeof(out->message) - 1 ? n : sizeof(out->message) - 1);
 }
 
-// Pops the open validation error scope; reports and records a failure when
-// the guarded operation produced a validation error.
-bool expect_no_error(Gpu& gpu, const char* step) {
-    ErrorScope scope;
-    WGPUPopErrorScopeCallbackInfo pop_info{};
-    pop_info.mode = WGPUCallbackMode_WaitAnyOnly;
-    pop_info.callback = &on_error_scope;
-    pop_info.userdata1 = &scope;
-    const WGPUFuture future = wgpuDevicePopErrorScope(gpu.device, pop_info);
-    wait_future(gpu.instance, future);
-    if (scope.called && scope.type != WGPUErrorType_NoError) {
-        std::printf("FAIL  %s: validation error: %s\n", step, scope.message);
-        ++g_failures;
-        return false;
-    }
-    if (!scope.called) {
-        std::printf("FAIL  %s: error scope callback did not fire\n", step);
-        ++g_failures;
-        return false;
-    }
-    return true;
-}
 
 void on_mapped(WGPUMapAsyncStatus status, WGPUStringView, void* userdata1, void*) {
     static_cast<MapRequest*>(userdata1)->status = status;
@@ -168,6 +146,28 @@ struct Gpu {
         if (instance != nullptr) wgpuInstanceRelease(instance);
     }
 };
+// Pops the open validation error scope; reports and records a failure when
+// the guarded operation produced a validation error.
+bool expect_no_error(Gpu& gpu, const char* step) {
+    ErrorScope scope;
+    WGPUPopErrorScopeCallbackInfo pop_info{};
+    pop_info.mode = WGPUCallbackMode_WaitAnyOnly;
+    pop_info.callback = &on_error_scope;
+    pop_info.userdata1 = &scope;
+    const WGPUFuture future = wgpuDevicePopErrorScope(gpu.device, pop_info);
+    wait_future(gpu.instance, future);
+    if (scope.called && scope.type != WGPUErrorType_NoError) {
+        std::printf("FAIL  %s: validation error: %s\n", step, scope.message);
+        ++g_failures;
+        return false;
+    }
+    if (!scope.called) {
+        std::printf("FAIL  %s: error scope callback did not fire\n", step);
+        ++g_failures;
+        return false;
+    }
+    return true;
+}
 
 // Owns every probe resource; destruction releases in reverse creation
 // order, so every early return below is a clean teardown.
