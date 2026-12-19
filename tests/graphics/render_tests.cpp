@@ -251,14 +251,13 @@ int main() {
                              kByteTolerance));
         }
 
-        // Antialiased edge of the red rectangle: the boundary column of the
-        // shape is partial (not 0, not full).
+        // Antialiased rim of the ellipse: the boundary pixel at the
+        // horizontal extreme is partial (not 0, not full).
         {
-            const PixelRgba edge = pixel_at(*read, 4, 10);
-            const PixelRgba inside = pixel_at(*read, 8, 10);
-            const PixelRgba outside = pixel_at(*read, 2, 10);
-            CHECK(edge.a > outside.a && edge.a < 255);
-            (void)inside;
+            const PixelRgba edge = pixel_at(*read, 18, 10);
+            const PixelRgba inside = pixel_at(*read, 26, 10);
+            const PixelRgba outside = pixel_at(*read, 17, 10);
+            CHECK(edge.a > outside.a && edge.a < inside.a);
         }
 
         // Path hole: inside the outer path but inside the hole rectangle is
@@ -286,22 +285,30 @@ int main() {
         // Overlapping alpha shapes outside any group: the overlap pixel is
         // 0.75 white over the background; the single-covered pixel is 0.5.
         {
+            // Reference: sequential premultiplied over blends onto the
+            // background; the overlap pixel passes through two of them.
             const Color white_half = Color::from_srgb8(255, 255, 255, 128);
-            const auto composite = [&](float coverage) {
-                const float a = white_half.alpha() * coverage;
-                const float r = white_half.red() * coverage +
-                                background.red() * (1.0F - a);
-                const float g = white_half.green() * coverage +
-                                background.green() * (1.0F - a);
-                const float b = white_half.blue() * coverage +
-                                background.blue() * (1.0F - a);
-                const Srgb8 encoded =
-                    Color::from_linear_premultiplied(r, g, b, 1.0F).to_srgb8();
-                return bytes(encoded.r, encoded.g, encoded.b, 255);
+            const auto over = [&background](const Color& src,
+                                             const Color& dst) {
+                const float a = src.alpha() + dst.alpha() * (1.0F - src.alpha());
+                const float r = src.red() + dst.red() * (1.0F - src.alpha());
+                const float g = src.green() + dst.green() * (1.0F - src.alpha());
+                const float b = src.blue() + dst.blue() * (1.0F - src.alpha());
+                return Color::from_linear_premultiplied(
+                    a > 0.0F ? r / a : 0.0F, a > 0.0F ? g / a : 0.0F,
+                    a > 0.0F ? b / a : 0.0F, a);
             };
-            CHECK(near_pixel(pixel_at(*read, 4, 6), composite(0.5F),
+            const Color single = over(white_half, background);
+            const Color doubled = over(white_half, single);
+            const Srgb8 single_encoded = single.to_srgb8();
+            const Srgb8 doubled_encoded = doubled.to_srgb8();
+            CHECK(near_pixel(pixel_at(*read, 4, 6),
+                             bytes(single_encoded.r, single_encoded.g,
+                                   single_encoded.b, 255),
                              kByteTolerance));
-            CHECK(near_pixel(pixel_at(*read, 9, 6), composite(0.75F),
+            CHECK(near_pixel(pixel_at(*read, 9, 6),
+                             bytes(doubled_encoded.r, doubled_encoded.g,
+                                   doubled_encoded.b, 255),
                              kByteTolerance));
         }
 
