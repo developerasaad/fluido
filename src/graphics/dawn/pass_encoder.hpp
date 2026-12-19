@@ -69,7 +69,7 @@ public:
     static constexpr std::size_t kMaxEntries = 64;
 
     [[nodiscard]] MaskEntry* find(const MaskKey& key);
-    void insert(const MaskKey& key, MaskEntry&& entry);
+    MaskEntry& insert(const MaskKey& key, MaskEntry&& entry);
 
 private:
     std::unordered_map<std::uint64_t, std::pair<MaskKey, MaskEntry>> entries_;
