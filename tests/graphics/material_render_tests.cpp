@@ -129,6 +129,7 @@ int main() {
 
     // --- Frost constant-color preservation over an opaque backdrop. ----
     {
+        std::printf("case: frost-constant\n");
         const PixelSize extent{96, 96};
         auto target_result = renderer->create_target(
             TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
@@ -165,7 +166,13 @@ int main() {
         const Srgb8 tint = light.colors().raised_content.to_srgb8();
         const PixelRgba expected = linear_mix(255, 0, 0, tint.r, tint.g,
                                               tint.b, frost.tint_weight);
-        CHECK(near_pixel(pixel_at(*read, 22, 22), expected, kByteTolerance));
+        const PixelRgba got_frost = pixel_at(*read, 22, 22);
+        if (!near_pixel(got_frost, expected, kByteTolerance)) {
+            std::printf("frost interior got %u,%u,%u,%u want %u,%u,%u,%u\n",
+                        got_frost.r, got_frost.g, got_frost.b, got_frost.a,
+                        expected.r, expected.g, expected.b, expected.a);
+        }
+        CHECK(near_pixel(got_frost, expected, kByteTolerance));
         // Outside the material region: the red backdrop unchanged.
         CHECK(near_pixel(pixel_at(*read, 80, 80), bytes(255, 0, 0, 255),
                          kByteTolerance));
@@ -173,6 +180,7 @@ int main() {
 
     // --- The optical glass over a uniform backdrop: interior and rims. --
     {
+        std::printf("case: glass-rims\n");
         const PixelSize extent{96, 96};
         auto target_result = renderer->create_target(
             TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
@@ -263,11 +271,12 @@ int main() {
             CHECK(read.has_value());
             return read;
         };
-        const Result<CapturedImage> far_marker = render_with_marker(62);
+        const Result<CapturedImage> far_marker = render_with_marker(70);
         const Result<CapturedImage> near_marker = render_with_marker(52);
-        // A marker beyond the capture region (62 > 32 + 27 = 59) leaves the
-        // frost output unchanged relative to a render without it: compare
-        // against the same render with the marker at a farther place.
+        // The FrostPanel recipe's effect reach is the shadow support
+        // (3*10 + 5 = 35), so the capture region is [8-35 .. 32+35] =
+        // [0..67]: a marker beyond 67 cannot be captured. Two renders with
+        // markers beyond the region produce identical frost pixels.
         const Result<CapturedImage> farther = render_with_marker(80);
         for (std::uint32_t y = 12; y < 28; ++y) {
             for (std::uint32_t x = 8; x < 32; ++x) {
@@ -283,6 +292,7 @@ int main() {
 
     // --- Missing backdrop on a transparent target: the tint fallback. --
     {
+        std::printf("case: fallback\n");
         const PixelSize extent{64, 64};
         auto target_result = renderer->create_target(
             TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
@@ -319,7 +329,17 @@ int main() {
             tint_color.red() * weight, tint_color.green() * weight,
             tint_color.blue() * weight, weight);
         const Srgb8 encoded = premul.to_srgb8();
-        CHECK(near_pixel(pixel_at(*read, 20, 20),
+        const PixelRgba got_fallback = pixel_at(*read, 20, 20);
+        if (!near_pixel(got_fallback,
+                        bytes(encoded.r, encoded.g, encoded.b, encoded.a),
+                        2)) {
+            std::printf("fallback interior got %u,%u,%u,%u want %u,%u,%u,%u"
+                        "\n",
+                        got_fallback.r, got_fallback.g, got_fallback.b,
+                        got_fallback.a, encoded.r, encoded.g, encoded.b,
+                        encoded.a);
+        }
+        CHECK(near_pixel(got_fallback,
                          bytes(encoded.r, encoded.g, encoded.b, encoded.a),
                          2));
         // Outside the shape: fully transparent.
@@ -330,6 +350,7 @@ int main() {
     // --- Ordered materials: a later glass samples the composited scene
     // including the earlier glass. ---------------------------------------
     {
+        std::printf("case: ordered\n");
         const PixelSize extent{96, 96};
         auto target_result = renderer->create_target(
             TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
@@ -375,6 +396,7 @@ int main() {
 
     // --- Grouped shapes merge within the merge distance. ----------------
     {
+        std::printf("case: group\n");
         const PixelSize extent{96, 96};
         const auto render = [&](bool grouped) {
             auto target_result = renderer->create_target(
@@ -446,6 +468,7 @@ int main() {
 
     // --- Shadow-carrying solid (RaisedContent recipe). ------------------
     {
+        std::printf("case: shadow\n");
         const PixelSize extent{96, 96};
         auto target_result = renderer->create_target(
             TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
@@ -484,6 +507,7 @@ int main() {
 
     // --- Full versus partial redraw agreement with material draws. ------
     {
+        std::printf("case: damage\n");
         const PixelSize extent{96, 96};
         const auto record = [&](float content_x) {
             Painter painter;
@@ -565,6 +589,7 @@ int main() {
     }
 
     // --- The recipe parameters scale with the frame scale. ---------------
+    std::printf("case: scales\n");
     for (const float scale : {1.25F, 1.5F, 2.0F}) {
         const std::uint32_t size = std::uint32_t(96.0F * scale);
         const PixelSize extent{size, size};
@@ -604,6 +629,7 @@ int main() {
 
     // --- Reduced transparency resolves a solid in the same shape. -------
     {
+        std::printf("case: reduced\n");
         const PixelSize extent{64, 64};
         AppearancePreferences reduced;
         reduced.transparency = TransparencyPreference::Reduced;
@@ -644,6 +670,7 @@ int main() {
 
     // --- Debug luminance statistics over target regions. -----------------
     {
+        std::printf("case: luminance\n");
         const PixelSize extent{96, 96};
         auto target_result = renderer->create_target(
             TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
