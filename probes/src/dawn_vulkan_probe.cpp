@@ -465,6 +465,7 @@ int main() {
 
     // Sampling read + premultiplied alpha in linear space: render the
     // sampled scene onto a blue target with premultiplied-over blending.
+    wgpuDevicePushErrorScope(gpu.device, WGPUErrorFilter_Validation);
     {
         struct BlendResources {
             ~BlendResources() {
@@ -612,6 +613,7 @@ int main() {
         wgpuCommandBufferRelease(commands);
         wgpuCommandEncoderRelease(encoder);
         check(true, "submit premultiplied sampling render");
+        if (!expect_no_error(gpu, "premultiplied sampling pass")) return 1;
 
         // out = src + dst * (1 - src.a) onto opaque blue:
         const bool ok = readback_and_verify(
