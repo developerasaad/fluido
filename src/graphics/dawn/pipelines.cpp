@@ -240,14 +240,49 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
         make_pipeline("damage-clear", "fs_clear", params_pipeline_layout_.get(), nullptr));
     layer_ = RenderPipelineHandle(
         make_pipeline("layer-composite", "fs_layer", source_pipeline_layout_.get(), &over));
-    output_ = RenderPipelineHandle(
-        make_pipeline("output-encode", "fs_output", source_pipeline_layout_.get(), nullptr));
+    // The output conversion stores into the target without blending; the
+    // pipeline's color format must match the target attachment, so one
+    // variant exists per native target format.
+    const auto make_output = [&](const char* label,
+                                 WGPUTextureFormat format) {
+        WGPUColorTargetState target{};
+        target.format = format;
+        target.writeMask = WGPUColorWriteMask_All;
+        WGPUFragmentState fragment{};
+        fragment.module = module_.get();
+        fragment.entryPoint = sv("fs_output");
+        fragment.targetCount = 1;
+        fragment.targets = &target;
+        WGPURenderPipelineDescriptor desc{};
+        desc.label = sv(label);
+        desc.layout = source_pipeline_layout_.get();
+        desc.vertex.module = module_.get();
+        desc.vertex.entryPoint = sv("vs_main");
+        desc.primitive.topology = WGPUPrimitiveTopology_TriangleStrip;
+        desc.primitive.frontFace = WGPUFrontFace_CCW;
+        desc.multisample.count = 1;
+        desc.multisample.mask = 0xFFFFFFFFu;
+        desc.fragment = &fragment;
+        return wgpuDeviceCreateRenderPipeline(device, &desc);
+    };
+    output_rgba8_ =
+        RenderPipelineHandle(make_output("output-rgba8", WGPUTextureFormat_RGBA8Unorm));
+    output_rgba16_ = RenderPipelineHandle(
+        make_output("output-rgba16", WGPUTextureFormat_RGBA16Float));
 
-    if (!shape_ || !mask_ || !image_ || !clear_ || !layer_ || !output_) {
+    if (!shape_ || !mask_ || !image_ || !clear_ || !layer_ || !output_rgba8_ ||
+        !output_rgba16_) {
         failure = "render pipeline creation failed";
         return false;
     }
     return true;
+}
+
+WGPURenderPipeline Pipelines::output(TargetFormat target_format) const {
+    if (target_format == TargetFormat::Rgba16FloatLinear) {
+        return output_rgba16_.get();
+    }
+    return output_rgba8_.get();
 }
 
 BindGroupHandle Pipelines::make_params_group(WGPUDevice device,

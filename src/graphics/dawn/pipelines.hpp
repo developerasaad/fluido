@@ -32,7 +32,9 @@ public:
     WGPURenderPipeline image() const { return image_.get(); }
     WGPURenderPipeline clear() const { return clear_.get(); }
     WGPURenderPipeline layer() const { return layer_.get(); }
-    WGPURenderPipeline output() const { return output_.get(); }
+    // The output conversion runs into the target's native format; one
+    // pipeline exists per supported target format.
+    WGPURenderPipeline output(TargetFormat target_format) const;
 
     WGPUBindGroupLayout params_layout() const {
         return params_layout_.get();
@@ -58,7 +60,8 @@ private:
     RenderPipelineHandle image_;
     RenderPipelineHandle clear_;
     RenderPipelineHandle layer_;
-    RenderPipelineHandle output_;
+    RenderPipelineHandle output_rgba8_;
+    RenderPipelineHandle output_rgba16_;
     BindGroupLayoutHandle params_layout_;
     BindGroupLayoutHandle source_layout_;
     PipelineLayoutHandle params_pipeline_layout_;

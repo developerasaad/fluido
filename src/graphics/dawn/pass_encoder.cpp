@@ -549,7 +549,7 @@ Result<void> PassEncoder::encode(WGPUCommandEncoder encoder,
         begin_pass(encoder, inputs_.target_view, true, "output");
         draw_quad(Rect{Point{}, Size{float(inputs_.extent.width),
                                      float(inputs_.extent.height)}},
-                  inputs_.pipelines->output(),
+                  inputs_.pipelines->output(target.metadata().format),
                   inputs_.scene_source_group);
         end_open_pass();
     }
