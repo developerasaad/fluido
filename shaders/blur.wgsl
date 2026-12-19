@@ -18,14 +18,18 @@
 @group(1) @binding(2)
 var second_texture: texture_2d<f32>;
 
-// Backdrop seed: scene over background in linear premultiplied space.
-// With a zero-alpha background this is the identity, so transparent
-// targets seed with the raw scene (their own preceding content only).
+// Backdrop seed: the capture region's copy of the scene composited over
+// the render background in linear premultiplied space. p.bounds carries
+// the capture region in target pixels and p.inv_t.xy the target extent, so
+// capture texel (x, y) reads scene texel (origin + (x, y)) exactly. With a
+// zero-alpha background this is the raw scene copy (transparent targets
+// sample their own preceding content only).
 @fragment
 fn fs_seed(fs_in: VsOut) -> @location(0) vec4f {
     let p = params[u32(fs_in.instance)];
-    let scene = textureSampleLevel(source_texture, source_sampler,
-                                    fs_in.uv, 0.0);
+    let capture_px = fs_in.position.xy;
+    let scene_px = vec2i(vec2f(p.bounds.x, p.bounds.y) + capture_px);
+    let scene = textureLoad(source_texture, scene_px, 0);
     let a = scene.a;
     return vec4f(scene.rgb + p.color.rgb * (1.0 - a),
                  a + p.color.a * (1.0 - a));

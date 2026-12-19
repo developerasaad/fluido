@@ -689,11 +689,18 @@ Result<void> PassEncoder::encode_material_pass(
         }
 
         // Seed pass over the capture: reads the scene, writes the capture.
-        // The blur layout carries the scene view twice (the seed does not
-        // reference the second slot).
+        // The record's bounds carry the capture region in target pixels
+        // and inv_t.xy the target extent; the seed fragment maps capture
+        // texels to the scene region exactly.
         {
             GpuDrawParams& p = append_param();
             full_quad(p, roi_size);
+            p.bounds[0] = roi.left();
+            p.bounds[1] = roi.top();
+            p.bounds[2] = roi.right();
+            p.bounds[3] = roi.bottom();
+            p.inv_t[0] = float(inputs_.extent.width);
+            p.inv_t[1] = float(inputs_.extent.height);
             const Color& seed = inputs_.backdrop_seed;
             p.color[0] = seed.red();
             p.color[1] = seed.green();
@@ -891,6 +898,12 @@ Result<void> PassEncoder::encode(WGPUCommandEncoder encoder,
         const PlanEntry& entry = entries[entry_index];
         switch (entry.kind) {
         case PlanEntry::Kind::Draw: {
+            // A material pass ends the scene pass; the next plain draw
+            // reopens it (load) and continues over the composited scene.
+            if (scene_pass_ == nullptr &&
+                !is_material_draw(entry.draw)) {
+                begin_scene_pass(encoder, false);
+            }
             if (is_material_draw(entry.draw)) {
                 // Material route: a grouped draw renders once with its
                 // whole group at the first member's position; the other

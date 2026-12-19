@@ -320,15 +320,16 @@ int main() {
 
         // No scene content behind: the frost provides its own tint color
         // at the tint weight (the honest fallback of DESIGN.txt 7.2). The
-        // target is premultiplied-encoded: rgb = w * tint, a = w.
+        // target is premultiplied-encoded: the bytes are the encoded tint
+        // reassociated by the alpha (rgb = encode(tint) * w, a = w).
         const Srgb8 tint = light.colors().raised_content.to_srgb8();
-        const Color tint_color =
-            Color::from_srgb8(tint.r, tint.g, tint.b, 255);
         const float weight = frost.tint_weight;
-        const Color premul = Color::from_linear_premultiplied(
-            tint_color.red() * weight, tint_color.green() * weight,
-            tint_color.blue() * weight, weight);
-        const Srgb8 encoded = premul.to_srgb8();
+        const Srgb8 encoded{
+            std::uint8_t(double(tint.r) * weight + 0.5),
+            std::uint8_t(double(tint.g) * weight + 0.5),
+            std::uint8_t(double(tint.b) * weight + 0.5),
+            std::uint8_t(255.0 * weight + 0.5),
+        };
         const PixelRgba got_fallback = pixel_at(*read, 20, 20);
         if (!near_pixel(got_fallback,
                         bytes(encoded.r, encoded.g, encoded.b, encoded.a),
