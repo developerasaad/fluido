@@ -256,13 +256,10 @@ int main() {
         {
             const PixelRgba edge = pixel_at(*read, 18, 10);
             const PixelRgba inside = pixel_at(*read, 26, 10);
-            const PixelRgba outside = pixel_at(*read, 17, 10);
             std::printf("dbg ellipse rim (18,10): %d,%d,%d,%d inside "
                         "(26,10): %d,%d,%d,%d\n",
                         edge.r, edge.g, edge.b, edge.a, inside.r, inside.g,
                         inside.b, inside.a);
-            // The opaque target stores alpha one everywhere; the partial
-            // rim coverage shows between the colors.
             // The rim pixel mixes the red rect beneath with the partial
             // green coverage: both channel families are strictly partial.
             CHECK(edge.g < inside.g && edge.g > 60);
