@@ -257,6 +257,10 @@ int main() {
             const PixelRgba edge = pixel_at(*read, 18, 10);
             const PixelRgba inside = pixel_at(*read, 26, 10);
             const PixelRgba outside = pixel_at(*read, 17, 10);
+            std::printf("dbg ellipse rim (18,10): %d,%d,%d,%d inside "
+                        "(26,10): %d,%d,%d,%d\n",
+                        edge.r, edge.g, edge.b, edge.a, inside.r, inside.g,
+                        inside.b, inside.a);
             CHECK(edge.a > outside.a && edge.a < inside.a);
         }
 
@@ -302,6 +306,11 @@ int main() {
             const Color doubled = over(white_half, single);
             const Srgb8 single_encoded = single.to_srgb8();
             const Srgb8 doubled_encoded = doubled.to_srgb8();
+            const PixelRgba got_single = pixel_at(*read, 4, 6);
+            std::printf("dbg alpha single (4,6): got %d,%d,%d,%d want "
+                        "%d,%d,%d\n",
+                        got_single.r, got_single.g, got_single.b, got_single.a,
+                        single_encoded.r, single_encoded.g, single_encoded.b);
             CHECK(near_pixel(pixel_at(*read, 4, 6),
                              bytes(single_encoded.r, single_encoded.g,
                                    single_encoded.b, 255),
@@ -386,6 +395,9 @@ int main() {
         CHECK(read.has_value());
         // The 4x4 image at 1:4 scale: each texel covers an exact 4x4 block;
         // bilinear sampling at the block centers returns the texel.
+        const PixelRgba img_got = pixel_at(*read, 6, 6);
+        std::printf("dbg image (6,6): %d,%d,%d,%d\n", img_got.r, img_got.g,
+                    img_got.b, img_got.a);
         CHECK(near_pixel(pixel_at(*read, 6, 6), bytes(200, 40, 90, 255),
                          kByteTolerance));
         CHECK(near_pixel(pixel_at(*read, 18, 18), bytes(200, 40, 90, 255),
@@ -580,6 +592,9 @@ int main() {
                               int(exponent) - 25) * (sign ? -1.0F : 1.0F);
         };
         const std::size_t center = (8 * 16 + 8) * 4;
+        std::printf("dbg linear center: %f %f %f %f\n",
+                    to_float(half[center + 0]), to_float(half[center + 1]),
+                    to_float(half[center + 2]), to_float(half[center + 3]));
         CHECK_NEAR(to_float(half[center + 0]), 1.0F, 1e-3F);
         CHECK_NEAR(to_float(half[center + 1]), 0.5F, 1e-3F);
         CHECK_NEAR(to_float(half[center + 2]), 0.25F, 1e-3F);
