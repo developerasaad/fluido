@@ -216,13 +216,26 @@ Result<void> PassEncoder::encode_draw(const PlanDraw& draw) {
 
     GpuDrawParams& p = append_param();
     const float opacity = draw.opacity;
-    const Color color = draw.draw.form == DisplayList::Draw::Form::Shape
-                            ? draw.draw.material.solid().color
-                            : draw.draw.color;
-    p.color[0] = color.red() * opacity;
-    p.color[1] = color.green() * opacity;
-    p.color[2] = color.blue() * opacity;
-    p.color[3] = color.alpha() * opacity;
+    if (draw.draw.form == DisplayList::Draw::Form::Shape) {
+        const Color color = draw.draw.material.solid().color;
+        p.color[0] = color.red() * opacity;
+        p.color[1] = color.green() * opacity;
+        p.color[2] = color.blue() * opacity;
+        p.color[3] = color.alpha() * opacity;
+    } else if (draw.draw.form == DisplayList::Draw::Form::Image) {
+        // The image modulate is opaque white scaled by the accumulated
+        // opacity; the texels carry their own premultiplied color.
+        p.color[0] = opacity;
+        p.color[1] = opacity;
+        p.color[2] = opacity;
+        p.color[3] = opacity;
+    } else {
+        const Color color = draw.draw.color;
+        p.color[0] = color.red() * opacity;
+        p.color[1] = color.green() * opacity;
+        p.color[2] = color.blue() * opacity;
+        p.color[3] = color.alpha() * opacity;
+    }
     p.inv[0] = inv[0];
     p.inv[1] = inv[1];
     p.inv[2] = inv[2];

@@ -131,10 +131,10 @@ void record_scene(Painter& painter, const FixtureScene& scene,
         }
     }
 
-    // Overlapping alpha shapes outside any group: the overlap composites to
-    // 0.75 coverage of the union color.
-    painter.fill_rect(Rect{Point{2.0F, 2.0F}, Size{8.0F, 8.0F}}, half_white);
-    painter.fill_rect(Rect{Point{6.0F, 2.0F}, Size{8.0F, 8.0F}}, half_white);
+    // Overlapping alpha shapes outside any group over an empty region: the
+    // overlap composites two sequential premultiplied overs.
+    painter.fill_rect(Rect{Point{12.0F, 18.0F}, Size{8.0F, 8.0F}}, half_white);
+    painter.fill_rect(Rect{Point{16.0F, 18.0F}, Size{8.0F, 8.0F}}, half_white);
 
     // Isolated group of two overlapping half-alpha shapes with group
     // opacity 0.5: inside the group the overlap composites first, then one
@@ -263,7 +263,10 @@ int main() {
                         inside.b, inside.a);
             // The opaque target stores alpha one everywhere; the partial
             // rim coverage shows between the colors.
-            CHECK(edge.g > inside.g && edge.g < outside.g);
+            // The rim pixel mixes the red rect beneath with the partial
+            // green coverage: both channel families are strictly partial.
+            CHECK(edge.g < inside.g && edge.g > 60);
+            CHECK(edge.r > 0 && edge.r < 255);
         }
 
         // Path hole: inside the outer path but inside the hole rectangle is
@@ -308,16 +311,20 @@ int main() {
             const Color doubled = over(white_half, single);
             const Srgb8 single_encoded = single.to_srgb8();
             const Srgb8 doubled_encoded = doubled.to_srgb8();
-            const PixelRgba got_single = pixel_at(*read, 4, 6);
-            std::printf("dbg alpha single (4,6): got %d,%d,%d,%d want "
-                        "%d,%d,%d\n",
-                        got_single.r, got_single.g, got_single.b, got_single.a,
-                        single_encoded.r, single_encoded.g, single_encoded.b);
-            CHECK(near_pixel(pixel_at(*read, 4, 6),
+            const PixelRgba got_single = pixel_at(*read, 14, 20);
+            const PixelRgba got_doubled = pixel_at(*read, 18, 20);
+            std::printf("dbg alpha single (14,20): %d,%d,%d want "
+                        "%d,%d,%d; doubled (18,20): %d,%d,%d want %d,%d,%d\n",
+                        got_single.r, got_single.g, got_single.b,
+                        single_encoded.r, single_encoded.g, single_encoded.b,
+                        got_doubled.r, got_doubled.g, got_doubled.b,
+                        doubled_encoded.r, doubled_encoded.g,
+                        doubled_encoded.b);
+            CHECK(near_pixel(got_single,
                              bytes(single_encoded.r, single_encoded.g,
                                    single_encoded.b, 255),
                              kByteTolerance));
-            CHECK(near_pixel(pixel_at(*read, 9, 6),
+            CHECK(near_pixel(got_doubled,
                              bytes(doubled_encoded.r, doubled_encoded.g,
                                    doubled_encoded.b, 255),
                              kByteTolerance));
@@ -538,7 +545,10 @@ int main() {
             // pixel well outside (logical ~1.5) is the background.
             const std::uint32_t mid =
                 std::uint32_t(float(14.0F * scale));
-            CHECK(near_pixel(pixel_at(*read, mid, mid), bytes(255, 0, 0, 255),
+            const PixelRgba mid_got = pixel_at(*read, mid, mid);
+            std::printf("dbg scale %.2f mid(%u,%u): %d,%d,%d,%d\n", scale, mid,
+                        mid, mid_got.r, mid_got.g, mid_got.b, mid_got.a);
+            CHECK(near_pixel(mid_got, bytes(255, 0, 0, 255),
                              kByteTolerance));
             const std::uint32_t outside =
                 std::uint32_t(float(2.0F * scale));
@@ -549,7 +559,11 @@ int main() {
             const std::uint32_t blue =
                 std::uint32_t(float(29.0F * scale));
             CHECK(blue < extent.width);
-            CHECK(near_pixel(pixel_at(*read, blue, blue),
+            const PixelRgba blue_got = pixel_at(*read, blue, blue);
+            std::printf("dbg scale %.2f blue(%u,%u): %d,%d,%d,%d\n", scale,
+                        blue, blue, blue_got.r, blue_got.g, blue_got.b,
+                        blue_got.a);
+            CHECK(near_pixel(blue_got,
                              bytes(0, 128, 255, 255), kByteTolerance));
         }
     }
