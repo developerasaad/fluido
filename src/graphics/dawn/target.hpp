@@ -30,7 +30,7 @@ struct TargetImpl {
                                                     std::uint32_t generation);
 
 // Native texture format of a target format.
-[[nodiscard]] WGPUTextureFormat target_texture_format(
-    TargetFormat format, Result<std::string>& failure);
+[[nodiscard]] Result<WGPUTextureFormat> target_texture_format(
+    TargetFormat format);
 
 } // namespace fluido::graphics::dawn_backend

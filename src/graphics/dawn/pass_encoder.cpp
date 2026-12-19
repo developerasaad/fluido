@@ -340,7 +340,12 @@ Result<const MaskEntry*> PassEncoder::ensure_mask(const PlanDraw& draw) {
     if (MaskEntry* cached = inputs_.masks->find(key)) {
         return cached;
     }
-    return rasterize_mask(key);
+    Result<MaskEntry> rastered = rasterize_mask(key);
+    if (!rastered.has_value()) {
+        return std::unexpected(rastered.error());
+    }
+    MaskEntry& stored = inputs_.masks->insert(key, std::move(rastered.value()));
+    return &stored;
 }
 
 Result<MaskEntry> PassEncoder::rasterize_mask(const MaskKey& key) {

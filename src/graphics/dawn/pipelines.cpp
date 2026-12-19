@@ -191,7 +191,7 @@ bool Pipelines::initialize(WGPUDevice device, WGPUTextureFormat scene_format,
 }
 
 BindGroupHandle Pipelines::make_params_group(WGPUDevice device,
-                                             WGPUBuffer buffer) {
+                                             WGPUBuffer buffer) const {
     WGPUBindGroupEntry entry{};
     entry.binding = 0;
     entry.buffer = buffer;
@@ -207,7 +207,7 @@ BindGroupHandle Pipelines::make_params_group(WGPUDevice device,
 
 BindGroupHandle Pipelines::make_source_group(WGPUDevice device,
                                              WGPUTextureView view,
-                                             WGPUSampler sampler) {
+                                             WGPUSampler sampler) const {
     WGPUBindGroupEntry entries[2]{};
     entries[0].binding = 0;
     entries[0].textureView = view;

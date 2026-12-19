@@ -42,12 +42,12 @@ public:
     WGPUSampler linear_sampler() const { return linear_.get(); }
 
     // Bind group of the parameter storage buffer for group 0.
-    [[nodiscard]] BindGroupHandle make_params_group(WGPUDevice device,
-                                                    WGPUBuffer buffer);
+    [[nodiscard]] BindGroupHandle make_params_group(
+        WGPUDevice device, WGPUBuffer buffer) const;
     // Bind group of a sampled source for group 1.
-    [[nodiscard]] BindGroupHandle make_source_group(WGPUDevice device,
-                                                   WGPUTextureView view,
-                                                   WGPUSampler sampler);
+    [[nodiscard]] BindGroupHandle make_source_group(
+        WGPUDevice device, WGPUTextureView view,
+        WGPUSampler sampler) const;
 
 private:
     ShaderModuleHandle module_;

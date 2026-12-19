@@ -26,9 +26,9 @@
 
 namespace fluido {
 
-// The backend namespace of the graphics domain, referenced unqualified
+// Namespace alias of the graphics backend, referenced unqualified
 // throughout this implementation unit.
-using graphics::dawn_backend;
+namespace dawn_backend = graphics::dawn_backend;
 
 namespace {
 
@@ -86,7 +86,7 @@ struct Renderer::Impl {
 };
 
 Result<std::unique_ptr<Renderer>> Renderer::create() {
-    auto renderer = std::make_unique<Renderer>();
+    std::unique_ptr<Renderer> renderer(new Renderer());
     renderer->impl_ = std::make_unique<Impl>();
     Impl& impl = *renderer->impl_;
 

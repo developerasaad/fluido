@@ -6,8 +6,7 @@
 
 namespace fluido::graphics::dawn_backend {
 
-WGPUTextureFormat target_texture_format(TargetFormat format,
-                                        Result<std::string>& failure) {
+Result<WGPUTextureFormat> target_texture_format(TargetFormat format) {
     switch (format) {
     case TargetFormat::Rgba8SrgbEncoded:
         // The single output conversion happens in the shader, so the
@@ -17,8 +16,8 @@ WGPUTextureFormat target_texture_format(TargetFormat format,
     case TargetFormat::Rgba16FloatLinear:
         return WGPUTextureFormat_RGBA16Float;
     }
-    failure = std::unexpected(std::string("invalid target format value"));
-    return WGPUTextureFormat_RGBA8Unorm;
+    return std::unexpected(Error(
+        ErrorCode::InvalidArgument, "invalid target format value"));
 }
 
 Result<TargetImpl> create_target_impl(WGPUDevice device,
@@ -29,12 +28,10 @@ Result<TargetImpl> create_target_impl(WGPUDevice device,
             ErrorCode::InvalidArgument,
             "RenderTarget: extent must be nonempty"));
     }
-    Result<std::string> format_failure;
-    const WGPUTextureFormat texture_format =
-        target_texture_format(descriptor.format, format_failure);
-    if (!format_failure.has_value()) {
-        return std::unexpected(Error(ErrorCode::InvalidArgument,
-                                     format_failure.error()));
+    const Result<WGPUTextureFormat> texture_format =
+        target_texture_format(descriptor.format);
+    if (!texture_format.has_value()) {
+        return std::unexpected(texture_format.error());
     }
 
     TargetImpl impl;
@@ -43,7 +40,7 @@ Result<TargetImpl> create_target_impl(WGPUDevice device,
     desc.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc;
     desc.dimension = WGPUTextureDimension_2D;
     desc.size = {descriptor.extent.width, descriptor.extent.height, 1};
-    desc.format = texture_format;
+    desc.format = texture_format.value();
     desc.mipLevelCount = 1;
     desc.sampleCount = 1;
     impl.texture = TextureHandle(wgpuDeviceCreateTexture(device, &desc));
