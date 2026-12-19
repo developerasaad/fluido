@@ -261,7 +261,9 @@ int main() {
                         "(26,10): %d,%d,%d,%d\n",
                         edge.r, edge.g, edge.b, edge.a, inside.r, inside.g,
                         inside.b, inside.a);
-            CHECK(edge.a > outside.a && edge.a < inside.a);
+            // The opaque target stores alpha one everywhere; the partial
+            // rim coverage shows between the colors.
+            CHECK(edge.g > inside.g && edge.g < outside.g);
         }
 
         // Path hole: inside the outer path but inside the hole rectangle is

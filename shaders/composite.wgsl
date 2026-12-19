@@ -38,7 +38,13 @@ fn fs_output(fs_in: VsOut) -> @location(0) vec4f {
         let composed = c.rgb + p.color.rgb * (1.0 - c.a);
         return vec4f(srgb_encode3(composed), 1.0);
     }
-    // Linear targets: straight alpha (mode 3) or premultiplied (mode 4)
-    // are stored as-is; no transfer conversion happens in either.
+    if (mode == 3.0) {
+        // Straight-alpha linear target: unassociate the premultiplied
+        // scene color; no transfer conversion happens.
+        let a3 = c.a;
+        let un3 = select(vec3f(0.0), c.rgb / max(a3, 1e-6), a3 > 1e-6);
+        return vec4f(un3, a3);
+    }
+    // Premultiplied linear target (mode 4) is stored as-is.
     return c;
 }
