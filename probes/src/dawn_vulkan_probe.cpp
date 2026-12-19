@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <initializer_list>
 #include <limits>
 
@@ -92,6 +93,46 @@ void on_device(WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView
 struct MapRequest {
     WGPUMapAsyncStatus status = WGPUMapAsyncStatus_Error;
 };
+
+struct ErrorScope {
+    bool called = false;
+    WGPUPopErrorScopeStatus status = WGPUPopErrorScopeStatus_Error;
+    WGPUErrorType type = WGPUErrorType_NoError;
+    char message[512]{};
+};
+
+void on_error_scope(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView message,
+                    void* userdata1, void*) {
+    auto* out = static_cast<ErrorScope*>(userdata1);
+    out->called = true;
+    out->status = status;
+    out->type = type;
+    const std::size_t n = message.data != nullptr ? message.length : 0;
+    std::memcpy(out->message, message.data, n < sizeof(out->message) - 1 ? n : sizeof(out->message) - 1);
+}
+
+// Pops the open validation error scope; reports and records a failure when
+// the guarded operation produced a validation error.
+bool expect_no_error(Gpu& gpu, const char* step) {
+    ErrorScope scope;
+    WGPUPopErrorScopeCallbackInfo pop_info{};
+    pop_info.mode = WGPUCallbackMode_WaitAnyOnly;
+    pop_info.callback = &on_error_scope;
+    pop_info.userdata1 = &scope;
+    const WGPUFuture future = wgpuDevicePopErrorScope(gpu.device, pop_info);
+    wait_future(gpu.instance, future);
+    if (scope.called && scope.type != WGPUErrorType_NoError) {
+        std::printf("FAIL  %s: validation error: %s\n", step, scope.message);
+        ++g_failures;
+        return false;
+    }
+    if (!scope.called) {
+        std::printf("FAIL  %s: error scope callback did not fire\n", step);
+        ++g_failures;
+        return false;
+    }
+    return true;
+}
 
 void on_mapped(WGPUMapAsyncStatus status, WGPUStringView, void* userdata1, void*) {
     static_cast<MapRequest*>(userdata1)->status = status;
@@ -341,6 +382,7 @@ int main() {
     }
 
     // WGSL module: quadrant pattern with exact linear-light values.
+    wgpuDevicePushErrorScope(gpu.device, WGPUErrorFilter_Validation);
     res.pattern_mod = make_module(
         gpu.device, "pattern",
         "struct VertexOut { @builtin(position) position: vec4f };\n"
@@ -381,8 +423,10 @@ int main() {
         check(res.pattern_pipe != nullptr, "create pattern render pipeline");
         if (res.pattern_pipe == nullptr) return 1;
     }
+    if (!expect_no_error(gpu, "pattern module + pipeline")) return 1;
 
     // Submit the actual render into the scene texture.
+    wgpuDevicePushErrorScope(gpu.device, WGPUErrorFilter_Validation);
     {
         WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu.device, nullptr);
         WGPURenderPassColorAttachment attachment{};
@@ -403,6 +447,7 @@ int main() {
         wgpuCommandEncoderRelease(encoder);
         check(true, "submit quadrant render");
     }
+    if (!expect_no_error(gpu, "quadrant render submission")) return 1;
 
     // Copy, readback and pixel verification of the rendered pattern.
     {

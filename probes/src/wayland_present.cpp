@@ -174,6 +174,16 @@ void frame_done(void* data, wl_callback*, std::uint32_t) {
 
 const wl_callback_listener kFrameListener = {&frame_done};
 
+// File-scope listener structs: libwayland stores the listener pointer
+// without copying it, so stack-local structs dangle once their block ends
+// and events that arrive later dispatch through stale memory.
+const xdg_surface_listener kXdgSurfaceListener = {&xdg_surface_configure};
+const xdg_toplevel_listener kToplevelListener = {&toplevel_configure, &toplevel_close};
+const wl_surface_listener kSurfaceListener = {&surface_enter, &surface_leave, &surface_preferred_buffer_scale,
+                                              &surface_preferred_buffer_transform};
+const wl_output_listener kOutputListener = {&output_geometry, &output_mode, &output_done, &output_scale,
+                                            &output_name, &output_description};
+
 // Dispatches until `flag` is set or the timeout (ms) expires.
 bool dispatch_until(Client& client, const bool& flag, int timeout_ms) {
     const int fd = wl_display_get_fd(client.display);
@@ -320,23 +330,9 @@ int main(int argc, char** argv) {
     client.surface = wl_compositor_create_surface(client.compositor);
     check(client.surface != nullptr, "create wl_surface");
     if (client.surface == nullptr) return 1;
-    {
-        wl_surface_listener surface_listener{};
-        surface_listener.enter = &surface_enter;
-        surface_listener.leave = &surface_leave;
-        surface_listener.preferred_buffer_scale = &surface_preferred_buffer_scale;
-        surface_listener.preferred_buffer_transform = &surface_preferred_buffer_transform;
-        wl_surface_add_listener(client.surface, &surface_listener, &client);
-    }
+    wl_surface_add_listener(client.surface, &kSurfaceListener, &client);
     if (client.output != nullptr) {
-        wl_output_listener output_listener{};
-        output_listener.geometry = &output_geometry;
-        output_listener.mode = &output_mode;
-        output_listener.done = &output_done;
-        output_listener.scale = &output_scale;
-        output_listener.name = &output_name;
-        output_listener.description = &output_description;
-        wl_output_add_listener(client.output, &output_listener, &client);
+        wl_output_add_listener(client.output, &kOutputListener, &client);
         wl_display_roundtrip(client.display);
     }
 
@@ -344,20 +340,11 @@ int main(int argc, char** argv) {
     client.xds = xdg_wm_base_get_xdg_surface(client.wm_base, client.surface);
     check(client.xds != nullptr, "create xdg_surface");
     if (client.xds == nullptr) return 1;
-    {
-        xdg_surface_listener xds_listener{};
-        xds_listener.configure = &xdg_surface_configure;
-        xdg_surface_add_listener(client.xds, &xds_listener, &client);
-    }
+    xdg_surface_add_listener(client.xds, &kXdgSurfaceListener, &client);
     client.toplevel = xdg_surface_get_toplevel(client.xds);
     check(client.toplevel != nullptr, "create xdg_toplevel");
     if (client.toplevel == nullptr) return 1;
-    {
-        xdg_toplevel_listener toplevel_listener{};
-        toplevel_listener.configure = &toplevel_configure;
-        toplevel_listener.close = &toplevel_close;
-        xdg_toplevel_add_listener(client.toplevel, &toplevel_listener, &client);
-    }
+    xdg_toplevel_add_listener(client.toplevel, &kToplevelListener, &client);
     xdg_toplevel_set_app_id(client.toplevel, "fluido-phase0-present");
     xdg_toplevel_set_title(client.toplevel, "Fluido Phase 0 Present");
     wl_surface_commit(client.surface);  // initial commit without a buffer
