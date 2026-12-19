@@ -6,7 +6,7 @@ Repository: https://github.com/developerasaad/fluido
 Development branch: next (base: main 95d2c9152677ebb8f6506b7eeadd11e979d20afd)
 Historical branch: main (preserved unchanged; verified after every push)
 Current authorization: Phase 1 - foundation and enforced module boundaries (owner instruction, 2026-12-19).
-Status: IN_PROGRESS (Phase 1 implementation complete; CI validation pending).
+Status: Phase 1 ACCEPTED (all phase acceptance criteria satisfied and validated in CI on the exact code SHA below); stopping for owner review.
 
 AUTHORITATIVE DOCUMENTS
 
@@ -23,12 +23,12 @@ REFERENCES
 Old Fluido audited revision: 7f943ad201422d5dbe260bfeb7bc05cf88c55979 (main is 1 commit ahead at 95d2c91; verified).
 rust-glass reference pin: 92ca11a5902f4804cac4dda4d287b0f44c18914d (checked out, verified; read-only at /home/z/my-project/reference/rust-glass, outside the repository).
 Design kit: Apple macOS 27 UI Kit (27.0.3-era static archive) studied locally read-only outside the repository; no proprietary assets committed.
-Dawn pin: 94b908eb8ace645d6589704360824206c007b98c (verified on googlesource; built and exercised by CI).
+Dawn pin: 94b908eb8ace645d6589704360824206c007b98c (verified on googlesource; built and exercised by CI; single pin source cmake/dependencies.cmake since Phase 1).
 
 PHASE STATUS
 
 Phase 0 - software scope complete and pushed (checkpoint ac69e34); external DMA-BUF interop gate BLOCKED as hardware-only with the reproducible probe fixture; the owner authorized Phase 1 continuation with that gate open (recorded 2026-12-19).
-Phase 1 - IN_PROGRESS: old immediate-mode build removed from next (preserved in main history); foundation domain implemented (geometry, transform, color, time, identity, error, version + umbrella); private CMake domain modules with hidden visibility and exported FLUIDO_API surface; check_dependencies.py include/domain enforcement with negative fixture; foundation tests, header isolation, export contract and installed-consumer checks; CI validation pending.
+Phase 1 - ACCEPTED (2026-12-19): foundation domain implemented and CI-validated; old immediate-mode build removed from next (preserved in main history); enforced module boundaries; first shared library; see CURRENT CHECKPOINT.
 Phase 2 - NOT STARTED: Graphics engine and GPU composition.
 Phase 3 - NOT STARTED: Material optics, appearance and animation.
 Phase 4 - NOT STARTED: Text, retained view system and runtime.
@@ -39,21 +39,24 @@ Phase 8 - NOT STARTED: End-to-end production validation, performance and package
 
 CURRENT CHECKPOINT
 
-Phase 0 CI evidence (run 50438582455, commit 777236394, 2026-12-19, both jobs green):
-https://github.com/developerasaad/fluido/actions/runs/50438582455
-- Native dependency proof (Debian 13 trixie container): dawn_vulkan_probe PASS (Vulkan adapter forced and selected - lavapipe/llvmpipe; device/queue; RGBA16Float texture with render|sample|copy usages; WGSL compile and render; readback pixels verified in half-float; sampling plus premultiplied-over blending in linear space verified; clean teardown). TimestampQuery present on the adapter but the resolve readback aborted on the software adapter; no timing period invented. same_device_embed PASS (granted input sampled into separate target, bytes verified after GPU completion; attachment/sampled-source aliasing and incompatible bind-group format both rejected with recorded validation messages). text_stack_probe PASS (FreeType 2.13.3, HarfBuzz 10.2.0, ICU 76.1, Fontconfig 2.15.0, GLib/GIO 2.84.4, wayland-client, xkbcommon resolved from Debian system packages).
-- Wayland presentation proof (Debian 13 trixie container, labwc 0.8.3 + wlroots 0.18.2 headless, grim captures): xdg configure/ack after the initial empty commit, known opaque window and known premultiplied half-alpha window both accepted and composited (captures verified programmatically: red/blue-dominant region fractions), three frame callbacks, resize committed, clean teardown. Compositor capability record in the run log: xdg_wm_base v3, zwlr_layer_shell_v1 v4, zwp_fractional_scale_manager_v1 v1, wp_viewporter v1, zwp_text_input_manager_v3 v1, wlr_screencopy_manager_v1 v3, wl_seat v9, wl_output v4, headless output 1280x720 scale 1, plus the full globals dump.
-- Dawn dependency cache keyed on probes/pins.cmake + probes/CMakeLists.txt; saved after the Dawn target build, restored and reused on the later runs of the workflow (restore + fast rebuild observed on runs 50412184164 onward).
-- dmabuf_interop: hardware-only gate BLOCKED on CI. llvmpipe advertises VK_KHR_external_memory_fd and VK_EXT_external_memory_dma_buf but lacks the fence-fd extensions and the runner has no DRM render node. The probe remains the reproducible fixture (exit 3 records the blocked gate); run scripts/test.sh --suite native on capable hardware with a DRM render node to execute the full producer/consumer path.
-Licensing: resolved by owner on 2026-12-19; LICENSE (Fluido Software License 1.0), NOTICE and LICENSES/ published at commit c8a9d42 with the terms recorded below in the decision log; ARCHITECTURE.txt source inventory amended minimally for the new license layout.
-Research gate: complete for Phase 0 scope; registry and notes in research/ (sources.txt, design.txt, rendering.txt, motion.txt, linux.txt) with the observed CI results recorded.
-Inaccessible research sources at Phase 0 completion (deferred with status in research/sources.txt, re-read at the phase that needs them): WWDC26 keynote (context only); Adopting Liquid Glass full page (fragments captured); WWDC25 Build an AppKit app with the new design; HIG layout/typography/color/motion and per-control pages (Materials page read); SwiftUI glassEffectID full page; Mac User Guide appearance and accessibility-display pages; Apple Design Resources page; W3C WCAG contrast Understanding pages (definitions already adopted); Core Animation Programming Guide; macOS 27 release notes partially rendered (AppKit design entries captured); Liquid Glass technology overview partially rendered (JS page); SwiftUI Spring property surface read, velocity prose deferred to WWDC23 transcript.
-Sync mechanism status: absent in this sandbox (no repo.tar / Z refresh procedure exists; searched the project root, home and system paths). GitHub is the primary durable source of truth; worktree pushed after every checkpoint.
+Phase 1 CI evidence (run 50448638695, tested code SHA 30e77e2b78bb534102034ef42393725118c381c9, 2026-12-19, all three jobs green):
+https://github.com/developerasaad/fluido/actions/runs/50448638695
+- Foundation library job (Debian 13 trixie container, g++ 14.2.0, CMake 3.31.6, Ninja 1.12.1): library and tests built (ci-release); ctest 8/8 PASS (foundation color/error/geometry/identity/time/transform/version tests + foundation_exports); scripts/check_dependencies.py clean over the real source tree and its negative self-test PASS (forbidden upward include rejected); installed-consumer check PASS (cmake --install to a clean prefix, independent tests/consumer project resolved find_package(Fluido), built, linked and ran against the staged package only). The same suite passed under the ci-sanitize preset (ASan + UBSan, 8/8 PASS).
+- Implemented foundation surface (include/fluido + src/foundation): geometry (Point, Size, Rect, Insets, PixelSize, Scale; containment/intersection/union/inset with explicit empty and clip rules; checked to_pixel_size with deterministic rounding and overflow rejection; to_logical_size inverse), transform (affine composition, rotation, inverted() with singular/non-finite rejection), color (linear-premultiplied storage, from_srgb8 / from_srgb8_premultiplied / to_srgb8 with the IEC 61966-2-1 transfer function, transparent-zero policy), time (Duration/MonotonicTime in int64 nanoseconds with saturation and rounding), identity (SurfaceId/WindowId/ViewId slot+generation handles, distinct kinds, std::hash), error (ErrorCode set of ten, Error diagnostics, Result<T>), version (0.1.0 constants matching the CMake project version).
+- Build conformance: libfluido.so.0.1.0 with SONAME libfluido.so.0, private foundation domain OBJECT module (cmake/modules.cmake) with hidden visibility and FLUIDO_API-exported functions (7 exported, verified by foundation_exports with nm/readelf); every public header compiles in isolation (fluido_header_isolation target); umbrella includes only implemented public contracts; CMakePresets ci-release / ci-sanitize; scripts build/test/dependencies/package own the pipeline; package.sh --foundation is the foundation subgate (full package closure remains Phase 8).
+- Native dependency proof job: dawn_vulkan_probe, same_device_embed and text_stack_probe PASS; dmabuf_interop exit 3 recorded the hardware-only interop gate BLOCKED again (llvmpipe lacks the fence-fd extensions, no DRM render node) - the Phase 0 outstanding prerequisite remains unresolved and is NOT assumed to work; reproduction: run scripts/test.sh --suite native on capable hardware.
+- Dawn dependency cache: key moved to hashFiles(cmake/dependencies.cmake) + hashFiles(probes/CMakeLists.txt) when the pin moved to the single resolution source; one full Dawn rebuild occurred on run 50446521173 (its native job succeeded and saved the cache); run 50448638695 restored and reused it (cache hit logged).
+- Wayland presentation proof job: PASS (unchanged Phase 0 fixture; xdg configure/ack, opaque and premultiplied-alpha windows composited and captured, frame callbacks, resize, clean teardown).
+- First push c5aa0cf failed the foundation job at CMake configure (test target names containing '/'); fixed in 30e77e2 and re-validated - no acceptance claim based on the failed run.
+Old build removal: executed per IMPLEMENTATION.txt 7.1; removal and reuse provenance recorded in research/rendering.txt (PHASE1-REMOVAL, PHASE1-PIN-SOURCE); NOTICE updated (historical port and stb now historical-only, live in main history; rust-glass reuse for later phases carries its MIT/Apache terms); TASKS.md kept as the old port's historical tracker.
+Licensing: unchanged this phase; headers carry the Fluido Software License 1.0 notice; no third-party code incorporated in Phase 1 (adaptation of licensed algorithms begins at its owning phase).
+Research gate: no new design research owed by Phase 1 (foundation implements ARCHITECTURE contracts); research/rendering.txt updated with the Phase 1 removal/pin records.
+Sync mechanism status: absent in this sandbox (no repo.tar / Z refresh procedure exists; re-verified 2026-12-19: project root, home, platform dirs and Git hooks searched; nothing to refresh). GitHub is the primary durable source of truth; worktree pushed after every checkpoint.
 Environment: sandbox git identity matches the repository history (Asaad Khan <224515802+developerasaad@users.noreply.github.com>).
 
 NEXT ACTION
 
-Owner review of the Phase 0 report; explicit authorization required before Phase 1 (foundation and enforced module boundaries). Phase 1 entry condition: Phase 0 gates accepted or an owner-approved independent-work exception for the hardware-only interop gate.
+Owner review of the Phase 1 report; explicit authorization required before Phase 2 (graphics engine and GPU composition). Phase 2 entry conditions: Phase 1 foundation contract (this checkpoint), the Dawn pin linked from cmake/dependencies.cmake into the library build, and the Phase 0 renderer/format/device prerequisite (the external DMA-BUF hardware gate remains open unless the owner closes it).
 
 TRACKER MAINTENANCE
 
