@@ -463,6 +463,7 @@ int main() {
         WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu.device, nullptr);
         WGPURenderPassColorAttachment attachment{};
         attachment.view = target_view;
+        attachment.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
         attachment.loadOp = WGPULoadOp_Clear;
         attachment.storeOp = WGPUStoreOp_Store;
         attachment.clearValue = {0.0f, 0.0f, 1.0f, 1.0f};
@@ -532,6 +533,7 @@ int main() {
             WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu.device, nullptr);
             WGPURenderPassColorAttachment attachment{};
             attachment.view = alias_view;  // destination
+            attachment.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
             attachment.loadOp = WGPULoadOp_Clear;
             attachment.storeOp = WGPUStoreOp_Store;
             WGPURenderPassDescriptor pass{};

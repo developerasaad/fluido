@@ -715,6 +715,7 @@ int main() {
         WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(dawn_device, nullptr);
         WGPURenderPassColorAttachment attachment{};
         attachment.view = target_view;
+        attachment.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
         attachment.loadOp = WGPULoadOp_Clear;
         attachment.storeOp = WGPUStoreOp_Store;
         attachment.clearValue = {0.0f, 0.0f, 0.0f, 0.0f};
