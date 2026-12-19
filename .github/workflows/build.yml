@@ -43,10 +43,12 @@ jobs:
               with:
                   path: .dep-cache
                   # The Dawn pin lives in cmake/dependencies.cmake (the
-                  # single resolution source; the probes and the library
-                  # graphics domain consume it from there); changes to
-                  # library code alone do not rebuild Dawn.
-                  key: dawn-trixie-x86_64-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
+                  # single resolution source for the probes and the library
+                  # graphics domain). The library job caches under its own
+                  # key because it reconfigures the fetched Dawn build
+                  # differently than the probe project; one shared key would
+                  # alternate between the two consumers.
+                  key: dawn-trixie-x86_64-library-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('CMakeLists.txt') }}
             - name: Install toolchain and system dependencies
               shell: bash
               run: ./scripts/dependencies.sh --install
@@ -61,7 +63,7 @@ jobs:
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .dep-cache
-                  key: dawn-trixie-x86_64-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
+                  key: dawn-trixie-x86_64-library-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('CMakeLists.txt') }}
             - name: Build the library (sanitizers)
               shell: bash
               run: ./scripts/build.sh --preset ci-sanitize

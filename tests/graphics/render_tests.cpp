@@ -173,7 +173,6 @@ Result<RenderFrame> make_frame(const FixtureScene& scene, Size logical,
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     // --- Renderer creation: hard requirement of a Vulkan adapter. -----
-    std::printf("render fixture: requesting renderer\n");
     auto renderer_result = Renderer::create();
     if (!renderer_result.has_value()) {
         std::printf("graphics_render_tests: renderer creation failed: %s\n",
@@ -181,7 +180,6 @@ int main() {
         return 1;
     }
     std::unique_ptr<Renderer> renderer = std::move(renderer_result.value());
-    std::printf("render fixture: renderer created\n");
     CHECK(renderer->device_generation() == 1);
 
     const Color background = Color::from_srgb8(240, 240, 240, 255);
@@ -189,7 +187,6 @@ int main() {
     options.background = background;
 
     // --- The fixture at scale 1 over an opaque target. -------------------
-    std::printf("render fixture: scale-1 scene\n");
     {
         const PixelSize extent{64, 64};
         auto target_result = renderer->create_target(
@@ -209,12 +206,9 @@ int main() {
         CHECK(submitted->stats().render_passes >= 2);
         CHECK(submitted->stats().draws >= 9);
 
-        std::printf("render fixture: rendered, reading back\n");
         const Result<CapturedImage> read =
             renderer->read_pixels(target);
         if (!read.has_value()) {
-            std::printf("render fixture: readback failed: %s\n",
-                        read.error().message().c_str());
             return ::fluido::test::summary("graphics_render_tests");
         }
         CHECK((read->size == extent));
@@ -256,10 +250,6 @@ int main() {
         {
             const PixelRgba edge = pixel_at(*read, 18, 10);
             const PixelRgba inside = pixel_at(*read, 26, 10);
-            std::printf("dbg ellipse rim (18,10): %d,%d,%d,%d inside "
-                        "(26,10): %d,%d,%d,%d\n",
-                        edge.r, edge.g, edge.b, edge.a, inside.r, inside.g,
-                        inside.b, inside.a);
             // The rim pixel mixes the red rect beneath with the partial
             // green coverage: both channel families are strictly partial.
             CHECK(edge.g < inside.g && edge.g > 60);
@@ -308,20 +298,11 @@ int main() {
             const Color doubled = over(white_half, single);
             const Srgb8 single_encoded = single.to_srgb8();
             const Srgb8 doubled_encoded = doubled.to_srgb8();
-            const PixelRgba got_single = pixel_at(*read, 14, 20);
-            const PixelRgba got_doubled = pixel_at(*read, 18, 20);
-            std::printf("dbg alpha single (14,20): %d,%d,%d want "
-                        "%d,%d,%d; doubled (18,20): %d,%d,%d want %d,%d,%d\n",
-                        got_single.r, got_single.g, got_single.b,
-                        single_encoded.r, single_encoded.g, single_encoded.b,
-                        got_doubled.r, got_doubled.g, got_doubled.b,
-                        doubled_encoded.r, doubled_encoded.g,
-                        doubled_encoded.b);
-            CHECK(near_pixel(got_single,
+            CHECK(near_pixel(pixel_at(*read, 14, 20),
                              bytes(single_encoded.r, single_encoded.g,
                                    single_encoded.b, 255),
                              kByteTolerance));
-            CHECK(near_pixel(got_doubled,
+            CHECK(near_pixel(pixel_at(*read, 18, 20),
                              bytes(doubled_encoded.r, doubled_encoded.g,
                                    doubled_encoded.b, 255),
                              kByteTolerance));
@@ -362,7 +343,6 @@ int main() {
     }
 
     // --- Image draws: texel sampling through bilinear at integer scale. --
-    std::printf("render fixture: image section\n");
     {
         std::vector<std::byte> image_bytes(4 * 4 * 4);
         auto* rgba = reinterpret_cast<unsigned char*>(image_bytes.data());
@@ -401,9 +381,6 @@ int main() {
         CHECK(read.has_value());
         // The 4x4 image at 1:4 scale: each texel covers an exact 4x4 block;
         // bilinear sampling at the block centers returns the texel.
-        const PixelRgba img_got = pixel_at(*read, 6, 6);
-        std::printf("dbg image (6,6): %d,%d,%d,%d\n", img_got.r, img_got.g,
-                    img_got.b, img_got.a);
         CHECK(near_pixel(pixel_at(*read, 6, 6), bytes(200, 40, 90, 255),
                          kByteTolerance));
         CHECK(near_pixel(pixel_at(*read, 18, 18), bytes(200, 40, 90, 255),
@@ -433,7 +410,6 @@ int main() {
     }
 
     // --- Full versus partial redraw on identical deterministic scenes. --
-    std::printf("render fixture: differential section\n");
     {
         const PixelSize extent{64, 64};
         FixtureScene scene_a;
@@ -507,7 +483,6 @@ int main() {
     }
 
     // --- Scales 1, 1.25, 1.5 and 2 over an opaque target. ---------------
-    std::printf("render fixture: scales section\n");
     {
         const float scales[] = {1.0F, 1.25F, 1.5F, 2.0F};
         for (const float scale : scales) {
@@ -542,10 +517,7 @@ int main() {
             // pixel well outside (logical ~1.5) is the background.
             const std::uint32_t mid =
                 std::uint32_t(float(14.0F * scale));
-            const PixelRgba mid_got = pixel_at(*read, mid, mid);
-            std::printf("dbg scale %.2f mid(%u,%u): %d,%d,%d,%d\n", scale, mid,
-                        mid, mid_got.r, mid_got.g, mid_got.b, mid_got.a);
-            CHECK(near_pixel(mid_got, bytes(255, 0, 0, 255),
+            CHECK(near_pixel(pixel_at(*read, mid, mid), bytes(255, 0, 0, 255),
                              kByteTolerance));
             const std::uint32_t outside =
                 std::uint32_t(float(2.0F * scale));
@@ -556,17 +528,12 @@ int main() {
             const std::uint32_t blue =
                 std::uint32_t(float(29.0F * scale));
             CHECK(blue < extent.width);
-            const PixelRgba blue_got = pixel_at(*read, blue, blue);
-            std::printf("dbg scale %.2f blue(%u,%u): %d,%d,%d,%d\n", scale,
-                        blue, blue, blue_got.r, blue_got.g, blue_got.b,
-                        blue_got.a);
-            CHECK(near_pixel(blue_got,
+            CHECK(near_pixel(pixel_at(*read, blue, blue),
                              bytes(0, 128, 255, 255), kByteTolerance));
         }
     }
 
     // --- Linear premultiplied RGBA16Float target: exact linear math. -----
-    std::printf("render fixture: linear target section\n");
     {
         const PixelSize extent{16, 16};
         auto target_result = renderer->create_target(
@@ -605,9 +572,6 @@ int main() {
                               int(exponent) - 25) * (sign ? -1.0F : 1.0F);
         };
         const std::size_t center = (8 * 16 + 8) * 4;
-        std::printf("dbg linear center: %f %f %f %f\n",
-                    to_float(half[center + 0]), to_float(half[center + 1]),
-                    to_float(half[center + 2]), to_float(half[center + 3]));
         CHECK_NEAR(to_float(half[center + 0]), 1.0F, 1e-3F);
         CHECK_NEAR(to_float(half[center + 1]), 0.5F, 1e-3F);
         CHECK_NEAR(to_float(half[center + 2]), 0.25F, 1e-3F);
@@ -615,7 +579,6 @@ int main() {
     }
 
     // --- Negative paths. ---------------------------------------------------
-    std::printf("render fixture: negative paths\n");
     {
         // A frame and a target of mismatched extents.
         auto target = renderer->create_target(
@@ -671,7 +634,6 @@ int main() {
     }
 
     // --- Premultiplied encoded target conventions. -----------------------
-    std::printf("render fixture: premultiplied target section\n");
     {
         const PixelSize extent{16, 16};
         auto target_result = renderer->create_target(
