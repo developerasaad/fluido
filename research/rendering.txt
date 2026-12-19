@@ -230,4 +230,42 @@ WL-COMPOSITOR-CAPABILITIES
     explicit BLOCKED hardware criterion with a reproducible probe, not a
     substitute CPU-copy success.
 
+--------------------------------------------------------------------------------
+Phase 1 foundation restart record
+--------------------------------------------------------------------------------
+
+PHASE1-REMOVAL
+    Classification: FLUIDO DECISION (build policy executed per
+    IMPLEMENTATION.txt 7.1)
+    Source(s): IMPLEMENTATION.txt section 7; FLUIDO-OLD-DEFECTS (reuse
+    candidates above).
+    Finding: the historical immediate-mode build was removed from next at
+    the Phase 1 restart: old public headers (include/fluido/*), old
+    sources (src/* including widgets/, platform/ host, rendering/,
+    text/, accessibility/ adapters), old tests, examples/showcase, the
+    five copied WGSL shaders, third_party/stb, the old reference/release
+    workflows and the old-port scripts (capture.sh, benchmark.sh,
+    package.sh, msvc-env.sh, syntax_check.sh). The full material remains
+    in the preserved main branch (7f943ad..95d2c91) and in the read-only
+    rust-glass reference; TASKS.md stays as the historical tracker of
+    the old port. Reuse candidates for later phases remain recorded in
+    FLUIDO-OLD-DEFECTS and research/motion.txt (spring solver), with
+    attribution handled through NOTICE and the adopting files.
+    Implication: the next branch now builds only real implemented source
+    (the foundation domain); no uncompiled historical code, no legacy
+    compatibility shim, no SDL3/Qt/GTK/Skia/Rust dependency is pulled
+    in.
+
+PHASE1-PIN-SOURCE
+    Classification: FLUIDO DECISION
+    Finding: the Dawn pin moved from probes/pins.cmake to
+    cmake/dependencies.cmake as the single dependency resolution source
+    of the project; probes/CMakeLists.txt includes it from there and
+    pins.cmake was deleted. CI's Dawn cache key now hashes
+    cmake/dependencies.cmake (plus probes/CMakeLists.txt), so the first
+    Phase 1 run performs one full Dawn rebuild before the new key
+    stabilizes; later runs reuse it as in Phase 0.
+    Implication: no second copy of the pin exists anywhere; Phase 2 links
+    the library against the same pin from the same file.
+
 End of rendering research notes.

@@ -1,52 +1,15 @@
 @PACKAGE_INIT@
 
-include("${CMAKE_CURRENT_LIST_DIR}/fluido-targets.cmake")
+include(CMakeFindDependencyMacro)
+
+# The Phase 1 foundation library resolves no external dependencies; the
+# runtime link closure is the C++ runtime of the declared toolchain ABI.
+# find_dependency(...) entries are added here as later phases link real
+# dependencies; the package must never silently pull a second variant of a
+# dependency already resolved by the consumer's environment.
 
 if(NOT TARGET fluido::fluido)
-    message(FATAL_ERROR "fluido-targets.cmake did not define fluido::fluido")
-endif()
-
-# Static linking: the archive does not carry its link dependencies, so the
-# package does. The FreeType and HarfBuzz archives built with Fluido are
-# installed next to it; ICU comes from the system, as when Fluido was built.
-if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/fluido-deps.cmake")
-    include("${CMAKE_CURRENT_LIST_DIR}/fluido-deps.cmake")
-
-    set(FLUIDO_ICU_HINTS "")
-    if(APPLE)
-        execute_process(
-            COMMAND brew --prefix icu4c
-            OUTPUT_VARIABLE FLUIDO_ICU_BREW
-            OUTPUT_STRIP_TRAILING_WHITESPACE
-            ERROR_QUIET
-            RESULT_VARIABLE FLUIDO_ICU_BREW_OK)
-        if(FLUIDO_ICU_BREW_OK EQUAL 0)
-            list(APPEND FLUIDO_ICU_HINTS ${FLUIDO_ICU_BREW})
-        endif()
-        list(APPEND FLUIDO_ICU_HINTS /opt/homebrew/opt/icu4c /usr/local/opt/icu4c)
-    endif()
-    find_library(
-        FLUIDO_ICU_LIBRARY
-        NAMES icuuc libicuuc
-        HINTS ${FLUIDO_ICU_HINTS}
-        PATH_SUFFIXES lib lib/x64)
-    if(NOT FLUIDO_ICU_LIBRARY AND WIN32)
-        find_library(FLUIDO_ICU_LIBRARY NAMES icu PATH_SUFFIXES lib/x64 lib)
-    endif()
-    if(NOT FLUIDO_ICU_LIBRARY)
-        message(
-            FATAL_ERROR
-                "Fluido needs ICU (libicu-dev / brew icu4c / Windows SDK); looked under '${FLUIDO_ICU_HINTS}'"
-        )
-    endif()
-
-    set_property(
-        TARGET fluido::fluido
-        PROPERTY INTERFACE_LINK_LIBRARIES
-                 "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_LIBDIR@/${FLUIDO_DEP_FREETYPE}"
-                 "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_LIBDIR@/${FLUIDO_DEP_HARFBUZZ}"
-                 "${FLUIDO_ICU_LIBRARY}"
-                 @FLUIDO_TEXT_SYSTEM_LIBS@)
+    include("${CMAKE_CURRENT_LIST_DIR}/fluido-targets.cmake")
 endif()
 
 check_required_components(Fluido)

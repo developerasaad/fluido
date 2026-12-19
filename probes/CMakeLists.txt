@@ -6,8 +6,9 @@
 #
 # Temporary, focused validation programs that test prerequisite APIs of
 # the pinned dependency stack; not a parallel production engine. The
-# new library build (libfluido.so, cmake/dependencies.cmake as the
-# single resolution source, presets) is established in Phase 1.
+# production library build in the repository root shares the same pin
+# source (cmake/dependencies.cmake), which is the single resolution
+# source of the project (IMPLEMENTATION.txt section 4.1).
 #
 # Presets: ci-release builds every probe including the pinned Dawn
 # build; ci-lean builds only the probes that do not need Dawn (Wayland
@@ -30,16 +31,15 @@ option(FLUIDO_PROBE_WITH_DAWN "Build the Dawn-dependent probes" ON)
 
 find_package(PkgConfig REQUIRED)
 
-# The pins live in pins.cmake; CI caches the dependency build keyed on
-# its content hash.
-include(${CMAKE_CURRENT_SOURCE_DIR}/pins.cmake)
+# The single pin source of the project: the root cmake/dependencies.cmake
+# carries the Dawn pin; CI caches the dependency build keyed on its
+# content hash.
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/dependencies.cmake)
 
 if(DEFINED ENV{FLUIDO_DEP_CACHE} AND NOT DEFINED FETCHCONTENT_BASE_DIR)
     set(FETCHCONTENT_BASE_DIR "$ENV{FLUIDO_DEP_CACHE}/fetch" CACHE PATH
         "Where the fetched dependencies live")
 endif()
-
-find_package(PkgConfig REQUIRED)
 
 # --- Wayland presentation + substrate proof (no Dawn) ----------------------
 pkg_check_modules(PROBE_WAYLAND REQUIRED IMPORTED_TARGET wayland-client)

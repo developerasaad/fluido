@@ -5,8 +5,8 @@ Copyright (c) 2026 Asaad Khan.
 Repository: https://github.com/developerasaad/fluido
 Development branch: next (base: main 95d2c9152677ebb8f6506b7eeadd11e979d20afd)
 Historical branch: main (preserved unchanged; verified after every push)
-Current authorization: Phase 0 - intake, licensing, research, dependency validation, native feasibility, CI verification.
-Status: IN_PROGRESS (native CI proof green; final checkpoint pending).
+Current authorization: Phase 1 - foundation and enforced module boundaries (owner instruction, 2026-12-19).
+Status: IN_PROGRESS (Phase 1 implementation complete; CI validation pending).
 
 AUTHORITATIVE DOCUMENTS
 
@@ -27,8 +27,8 @@ Dawn pin: 94b908eb8ace645d6589704360824206c007b98c (verified on googlesource; bu
 
 PHASE STATUS
 
-Phase 0 - IN_PROGRESS: intake, licensing, research and CI proofs complete; same-device embedding and Wayland presentation proven in CI; external DMA-BUF interop BLOCKED as hardware-only; final checkpoint being pushed.
-Phase 1 - NOT STARTED: Foundation and enforced module boundaries.
+Phase 0 - software scope complete and pushed (checkpoint ac69e34); external DMA-BUF interop gate BLOCKED as hardware-only with the reproducible probe fixture; the owner authorized Phase 1 continuation with that gate open (recorded 2026-12-19).
+Phase 1 - IN_PROGRESS: old immediate-mode build removed from next (preserved in main history); foundation domain implemented (geometry, transform, color, time, identity, error, version + umbrella); private CMake domain modules with hidden visibility and exported FLUIDO_API surface; check_dependencies.py include/domain enforcement with negative fixture; foundation tests, header isolation, export contract and installed-consumer checks; CI validation pending.
 Phase 2 - NOT STARTED: Graphics engine and GPU composition.
 Phase 3 - NOT STARTED: Material optics, appearance and animation.
 Phase 4 - NOT STARTED: Text, retained view system and runtime.

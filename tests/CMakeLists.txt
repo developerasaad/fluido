@@ -1,50 +1,61 @@
-add_executable(fluido_tests
-    test_main.cpp
-    geometry_tests.cpp
-    color_tests.cpp
-    animation_tests.cpp
-    input_tests.cpp
-    api_tests.cpp
-    gpu_tests.cpp
-    icon_tests.cpp)
+# Copyright (c) 2026 Asaad Khan.
+# Licensed under the Fluido Software License 1.0.
+# See LICENSE for details.
 
-if(FLUIDO_WITH_TEXT)
-    target_sources(
-        fluido_tests
-        PRIVATE text_tests.cpp
-                paint_tests.cpp
-                context_tests.cpp
-                thumb_tests.cpp
-                slider_tests.cpp
-                window_tests.cpp
-                scroll_tests.cpp
-                text_edit_tests.cpp
-                button_tests.cpp
-                interaction_tests.cpp)
-endif()
+# Fluido test suite. Phase 1 scope: focused foundation tests, header
+# isolation compilation of every public header, the shared-library export
+# contract and the installed-consumer check (driven by
+# scripts/package.sh, which runs tests/consumer against a staged install).
 
-target_link_libraries(fluido_tests PRIVATE fluido::fluido)
-target_include_directories(
-    fluido_tests
-    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../src)
-if(MSVC)
-    target_compile_options(fluido_tests PRIVATE /W3)
-else()
-    target_compile_options(fluido_tests PRIVATE -Wall -Wextra)
-endif()
+# --- Foundation unit tests ---------------------------------------------------
+set(FLUIDO_FOUNDATION_TESTS
+    foundation/color_tests
+    foundation/error_tests
+    foundation/geometry_tests
+    foundation/identity_tests
+    foundation/time_tests
+    foundation/transform_tests)
 
+foreach(test IN LISTS FLUIDO_FOUNDATION_TESTS)
+    add_executable(${test} ${test}.cpp)
+    target_link_libraries(${test} PRIVATE fluido)
+    target_include_directories(${test} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+       CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        target_compile_options(${test} PRIVATE -Wall -Wextra)
+    endif()
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()
+
+# Version constants must match the CMake project version.
+add_executable(foundation_version_tests foundation/version_tests.cpp)
+target_link_libraries(foundation_version_tests PRIVATE fluido)
+target_compile_definitions(foundation_version_tests PRIVATE
+    FLUIDO_PROJECT_VERSION="${PROJECT_VERSION}")
+add_test(NAME foundation_version_tests COMMAND foundation_version_tests)
+
+# --- Header isolation: every public header compiles as the first include ----
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/header_isolation")
+set(FLUIDO_PUBLIC_HEADERS
+    fluido.hpp version.hpp
+    foundation/color.hpp foundation/error.hpp foundation/geometry.hpp
+    foundation/identity.hpp foundation/time.hpp foundation/transform.hpp)
+set(FLUIDO_ISOLATION_SOURCES "")
+foreach(header IN LISTS FLUIDO_PUBLIC_HEADERS)
+    string(REGEX REPLACE "[/\\.]" "_" stem "${header}")
+    set(unit "${CMAKE_CURRENT_BINARY_DIR}/header_isolation/${stem}.cpp")
+    file(WRITE "${unit}" "#include <fluido/${header}>\n")
+    list(APPEND FLUIDO_ISOLATION_SOURCES "${unit}")
+endforeach()
+add_library(fluido_header_isolation OBJECT ${FLUIDO_ISOLATION_SOURCES})
+target_compile_features(fluido_header_isolation PUBLIC cxx_std_23)
+target_include_directories(fluido_header_isolation
+    PRIVATE ${PROJECT_SOURCE_DIR}/include)
+
+# --- Shared-library export contract ------------------------------------------
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(
-    NAME fluido_tests
-    COMMAND fluido_tests)
-
-# Differential pixel comparison of two capture directories, used by
-# scripts/capture.sh --compare against the reference baseline. Owns its stb
-# compilation unit; it never links the library.
-add_executable(capture_compare capture_compare.cpp)
-target_compile_features(capture_compare PRIVATE cxx_std_17)
-target_include_directories(capture_compare SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/stb)
-if(MSVC)
-    target_compile_options(capture_compare PRIVATE /W3)
-else()
-    target_compile_options(capture_compare PRIVATE -Wall -Wextra)
-endif()
+    NAME foundation_exports
+    COMMAND Python3::Interpreter
+            "${CMAKE_CURRENT_SOURCE_DIR}/foundation/exports_check.py"
+            $<TARGET_FILE:fluido>)

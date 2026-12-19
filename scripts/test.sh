@@ -3,36 +3,80 @@
 # Licensed under the Fluido Software License 1.0.
 # See LICENSE for details.
 
-# Runs the Phase 0 proof suites against the configured probe build.
+# Runs the Fluido validation suites.
 #
-# Usage: scripts/test.sh --suite native|wayland [--preset NAME]
-#   native    dawn_vulkan_probe, same_device_embed, text_stack_probe and
-#             dmabuf_interop (exit 3 of dmabuf_interop records the
-#             hardware-only interop gate BLOCKED, not a failure).
-#   wayland   headless compositor harness: labwc under the wlroots
-#             headless backend, the wayland_present probe, and
-#             programmatic verification of the composited captures.
+# Usage: scripts/test.sh --suite foundation|native|wayland [--preset NAME]
+#           [--skip-consumer]
+#   foundation  library test suite on the configured build: focused
+#               foundation tests (ctest), the static include/domain check
+#               with its negative fixture, and the installed-consumer
+#               check via scripts/package.sh --foundation (unless
+#               --skip-consumer, used e.g. for the sanitizer build).
+#   native      Phase 0 probe suite: dawn_vulkan_probe,
+#               same_device_embed, text_stack_probe and dmabuf_interop
+#               (exit 3 of dmabuf_interop records the hardware-only
+#               interop gate BLOCKED, not a failure).
+#   wayland     Phase 0 headless compositor harness: labwc under the
+#               wlroots headless backend, the wayland_present probe and
+#               programmatic verification of the composited captures.
+#
+# The suite must match the built project: foundation builds with the
+# library presets (ci-release, ci-sanitize); native/wayland with the probe
+# presets (ci-release, ci-lean). Build first with scripts/build.sh.
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
 SUITE=""
 PRESET="ci-release"
+SKIP_CONSUMER=0
 have() { command -v "$1" >/dev/null 2>&1; }
 while (($#)); do
     case "$1" in
         --suite) shift; SUITE="${1:?--suite requires a value}" ;;
         --preset) shift; PRESET="${1:?--preset requires a value}" ;;
+        --skip-consumer) SKIP_CONSUMER=1 ;;
         *) echo "test.sh: unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
 done
 
 case "$SUITE" in
-    native|wayland) ;;
-    *) echo "test.sh: --suite native or --suite wayland is required" >&2; exit 2 ;;
+    foundation|native|wayland) ;;
+    *) echo "test.sh: --suite foundation, native or wayland is required" >&2; exit 2 ;;
 esac
 
+case "$SUITE:$PRESET" in
+    foundation:ci-release|foundation:ci-sanitize) ;;
+    native:ci-release) ;;
+    wayland:ci-lean) ;;
+    *) echo "test.sh: preset '$PRESET' does not match suite '$SUITE'" >&2; exit 2 ;;
+esac
+
+# --- foundation suite ---------------------------------------------------------
+if [[ "$SUITE" == "foundation" ]]; then
+    BUILD="$ROOT/build/$PRESET"
+    [[ -f "$BUILD/build.ninja" ]] || {
+        echo "test.sh: $BUILD is not configured; run scripts/build.sh --preset $PRESET" >&2
+        exit 1
+    }
+    echo "== foundation tests (preset: $PRESET) =="
+    ctest --test-dir "$BUILD" --output-on-failure
+
+    echo "== static include/domain check =="
+    python3 "$SCRIPT_DIR/check_dependencies.py" --root "$ROOT"
+    echo "== checker self-test (negative fixture) =="
+    python3 "$SCRIPT_DIR/check_dependencies.py" --self-test
+
+    if [[ "$SKIP_CONSUMER" == 0 ]]; then
+        echo "== installed foundation consumer =="
+        "$SCRIPT_DIR/package.sh" --foundation --preset "$PRESET"
+    fi
+    echo "== foundation suite complete =="
+    exit 0
+fi
+
+# --- native / wayland probe suites (Phase 0 fixtures) -------------------------
 BIN="$ROOT/probes/build/$PRESET"
 ART="$ROOT/build/test-artifacts/$SUITE"
 mkdir -p "$ART"

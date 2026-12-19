@@ -1,61 +1,51 @@
 {
     "version": 6,
-    "cmakeMinimumRequired": {"major": 3, "minor": 25, "patch": 0},
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 25,
+        "patch": 0
+    },
     "configurePresets": [
         {
-            "name": "default",
-            "displayName": "Default",
+            "name": "ci-release",
+            "displayName": "Library and tests, release",
             "generator": "Ninja",
-            "binaryDir": "${sourceDir}/build/${presetName}",
+            "binaryDir": "${sourceDir}/build/ci-release",
             "cacheVariables": {
-                "CMAKE_EXPORT_COMPILE_COMMANDS": true
+                "CMAKE_BUILD_TYPE": "Release"
             }
         },
         {
-            "name": "debug",
-            "inherits": "default",
-            "displayName": "Debug",
-            "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug", "FLUIDO_BUILD_EXAMPLES": true}
-        },
-        {
-            "name": "release",
-            "inherits": "default",
-            "displayName": "Release",
-            "cacheVariables": {"CMAKE_BUILD_TYPE": "Release", "FLUIDO_BUILD_EXAMPLES": true}
-        },
-        {
-            "name": "foundation",
-            "inherits": "default",
-            "displayName": "Foundation only (no external dependencies)",
+            "name": "ci-sanitize",
+            "displayName": "Library and tests, RelWithDebInfo with ASan/UBSan",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/ci-sanitize",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
-                "FLUIDO_WITH_TEXT": false,
-                "FLUIDO_WITH_GPU": false,
-                "FLUIDO_WITH_HOST": false,
-                "FLUIDO_BUILD_EXAMPLES": false
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "FLUIDO_SANITIZE": "address,undefined"
             }
         }
     ],
     "buildPresets": [
-        {"name": "debug", "configurePreset": "debug"},
-        {"name": "release", "configurePreset": "release"},
-        {"name": "foundation", "configurePreset": "foundation"}
+        {
+            "name": "ci-release",
+            "configurePreset": "ci-release"
+        },
+        {
+            "name": "ci-sanitize",
+            "configurePreset": "ci-sanitize"
+        }
     ],
     "testPresets": [
         {
-            "name": "debug",
-            "configurePreset": "debug",
-            "output": {"outputOnFailure": true}
+            "name": "ci-release",
+            "configurePreset": "ci-release",
+            "output": { "outputOnFailure": true }
         },
         {
-            "name": "release",
-            "configurePreset": "release",
-            "output": {"outputOnFailure": true}
-        },
-        {
-            "name": "foundation",
-            "configurePreset": "foundation",
-            "output": {"outputOnFailure": true}
+            "name": "ci-sanitize",
+            "configurePreset": "ci-sanitize",
+            "output": { "outputOnFailure": true }
         }
     ]
 }

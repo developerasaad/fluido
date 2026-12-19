@@ -15,27 +15,31 @@ Copyright (c) 2026 Asaad Khan.
 New framework material on the development branch (next), including:
     ARCHITECTURE.txt, DESIGN.txt, IMPLEMENTATION.txt, RULES.md,
     TASKS.txt, LICENSE, NOTICE and everything under LICENSES/,
-    research/, probes/ and the new-generation scripts and CI
-    configuration.
+    research/, probes/, the C++23 foundation implementation
+    (include/fluido/, src/, tests/) and the new-generation scripts,
+    CMake and CI configuration.
 
 This material is licensed under the Fluido Software License 1.0
 (see LICENSE). It is proprietary, source-available material. Its
 notices and this file accompany every redistribution.
 
 --------------------------------------------------------------------------------
-2. Historical immediate-mode port (dual MIT / Apache-2.0, retained)
+2. Historical immediate-mode port (dual MIT / Apache-2.0, historical)
 --------------------------------------------------------------------------------
 
 Copyright (c) 2026 Asaad Khan.
 
-The pre-existing C++ immediate-mode port on the historical main branch
-is distributed under the terms of the MIT License or the Apache
-License 2.0 at the recipient's option. Its full license texts remain
-in the repository as LICENSE-MIT and LICENSE-APACHE. Copies of that
-material, wherever obtained, stay under those terms; the Fluido
-Software License 1.0 does not apply to it and does not revoke those
-grants. Audit revision 7f943ad201422d5dbe260bfeb7bc05cf88c55979;
-main tip at Phase 0 intake 95d2c9152677ebb8f6506b7eeadd11e979d20afd.
+The pre-existing C++ immediate-mode port was distributed under the
+terms of the MIT License or the Apache License 2.0 at the recipient's
+option; its full license texts are retained in the repository as
+LICENSE-MIT and LICENSE-APACHE for material under those terms.
+Copies of that material, wherever obtained, stay under those terms; the
+Fluido Software License 1.0 does not apply to it and does not revoke
+those grants. At the Phase 1 foundation restart (December 2026) the
+port's build and sources were removed from the next branch; the
+complete historical material remains available in the preserved main
+branch. Audit revision 7f943ad201422d5dbe260bfeb7bc05cf88c55979; main
+tip at Phase 0 intake 95d2c9152677ebb8f6506b7eeadd11e979d20afd.
 
 --------------------------------------------------------------------------------
 3. Upstream reference material inside the historical port
@@ -43,36 +47,37 @@ main tip at Phase 0 intake 95d2c9152677ebb8f6506b7eeadd11e979d20afd.
 
 rust-glass (https://github.com/MasterKPG/rust-glass), pinned revision
 92ca11a5902f4804cac4dda4d287b0f44c18914d, Copyright (c) 2026 Mohammad
-Amara, dual MIT / Apache-2.0. The historical port incorporates
-translated and copied material from this project:
+Amara, dual MIT / Apache-2.0. The historical port had incorporated
+translated and copied material from this project (the five WGSL
+shaders as byte-identical copies and a C++ translation of the
+closed-form damped-spring solver); that material was removed from the
+next branch with the rest of the historical port at Phase 1 and lives
+in the preserved main history.
 
-    shaders/blur.wgsl, common.wgsl, glass.wgsl, shape.wgsl,
-    stats.wgsl   - byte-identical copies of the rust-glass shaders
-                   at the pinned revision.
-    src/animation.cpp - C++ translation of the rust-glass closed-form
-                   damped-spring solver (animation.rs), including its
-                   envelope stop criterion.
-
-That material remains under rust-glass's MIT / Apache-2.0 terms with
-this attribution. The MIT and Apache texts in the repository serve as
-its license texts. The new framework continues to reuse the spring
-solver family under those terms, with provenance recorded in
-research/motion.txt.
+Planned reuse in the new framework (recorded in research/rendering.txt
+and research/motion.txt): the spring solver family and the shader
+algorithms may be adapted in later phases under those MIT / Apache-2.0
+terms, with the upstream attribution preserved in the adopting files
+and this notice updated to name them when they land. The MIT and
+Apache texts remain in the repository as the license texts of that
+future adapted material and of any historical-port material a
+recipient takes from the main branch.
 
 The full rust-glass reference checkout is deliberately kept OUTSIDE
 this repository (read-only study reference) and is not redistributed
 by this project.
 
 --------------------------------------------------------------------------------
-4. Vendored third-party code in the repository
+4. Vendored third-party code (historical, removed from next at Phase 1)
 --------------------------------------------------------------------------------
 
 third_party/stb: stb single-file public-domain image libraries
 (stb_image.h v2.34, stb_image_write.h, stb_image_resize2.h v2.18),
 Copyright (c) 2017 Sean Barrett and contributors. Public domain, or
-MIT at the recipient's option; see third_party/stb/LICENSE for the
-applicable text. Used by the historical port for fixture image
-encoding and decoding.
+MIT at the recipient's option. Used by the historical port for fixture
+image encoding and decoding; removed from the next branch with the
+historical port and available in the preserved main history. Its
+license text remains part of the main branch material.
 
 --------------------------------------------------------------------------------
 5. Build-time dependencies (not vendored in the repository)
@@ -113,11 +118,14 @@ there.
 --------------------------------------------------------------------------------
 
     LICENSE                       Fluido Software License 1.0 (first-party)
-    LICENSE-MIT                  MIT text (historical port + rust-glass material)
+    LICENSE-MIT                  MIT text (historical port and planned
+                                 rust-glass-derived material)
     LICENSE-APACHE               Apache-2.0 text (historical port)
-    third_party/stb/LICENSE      stb public-domain / MIT text
     LICENSES/                    further third-party license texts as needed
     LICENSES/Dawn-BSL-3-Clause.txt  Dawn BSD 3-Clause text (build-time dependency)
+
+The stb license text lives in the preserved main branch
+(third_party/stb/LICENSE of the historical port), not on next.
 
 Redistributors: preserve this notice map with the redistributed
 material, and include the applicable texts for any dependency

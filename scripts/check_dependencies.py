@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Asaad Khan.
+# Licensed under the Fluido Software License 1.0.
+# See LICENSE for details.
+
+"""Static include/domain check of the Fluido source tree.
+
+Validates the module graph of ARCHITECTURE.txt section 2 against the actual
+source files: every C++ file under a mapped tree may include only the public
+headers of its own domain and its declared lower domains, its own domain's
+private headers, and explicitly categorized system/vendor headers. Upward
+edges, sibling-private misuse, undeclared public trees and include cycles
+are rejected.
+
+Called by scripts/test.sh (--suite foundation). A narrow negative fixture
+(--self-test) proves that a forbidden edge is actually rejected.
+
+Exit codes: 0 = clean, 1 = violations or usage error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+import tempfile
+
+# ---------------------------------------------------------------------------
+# Domain registry: path roots -> domain, and each domain's permitted lower
+# domains (the "may directly depend on" edges of ARCHITECTURE.txt section 2).
+# Future domains are listed with their planned roots so a stray file under
+# them is policed the moment it appears; only existing files are checked.
+# ---------------------------------------------------------------------------
+
+DOMAINS = {
+    "root": {
+        # The convenience umbrella and the version header at the public
+        # root. The umbrella may include every public header.
+        "public": ["include/fluido/fluido.hpp", "include/fluido/version.hpp"],
+        "private": [],
+        "deps": [],
+    },
+    "foundation": {
+        "public": ["include/fluido/foundation"],
+        "private": ["src/foundation"],
+        "deps": [],
+    },
+    "input": {
+        "public": ["include/fluido/input"],
+        "private": ["src/input"],
+        "deps": ["foundation"],
+    },
+    "animation": {
+        "public": ["include/fluido/animation"],
+        "private": ["src/animation"],
+        "deps": ["foundation"],
+    },
+    "text": {
+        "public": ["include/fluido/text"],
+        "private": ["src/text"],
+        "deps": ["foundation"],
+    },
+    "accessibility": {
+        "public": ["include/fluido/accessibility"],
+        "private": ["src/accessibility"],
+        "deps": ["foundation"],
+    },
+    "graphics": {
+        "public": ["include/fluido/graphics"],
+        "private": ["src/graphics"],
+        "deps": ["foundation", "text"],
+    },
+    "appearance": {
+        "public": ["include/fluido/appearance"],
+        "private": ["src/appearance"],
+        "deps": ["foundation", "text", "graphics", "animation"],
+    },
+    "ui": {
+        "public": ["include/fluido/ui"],
+        "private": ["src/ui"],
+        "deps": ["foundation", "input", "animation", "text",
+                 "accessibility", "graphics", "appearance"],
+    },
+    "controls": {
+        "public": ["include/fluido/controls"],
+        "private": ["src/controls"],
+        "deps": ["ui", "foundation", "input", "animation", "text",
+                 "accessibility", "graphics", "appearance"],
+    },
+    "runtime": {
+        "public": ["include/fluido/runtime"],
+        "private": ["src/runtime"],
+        "deps": ["foundation", "input", "animation", "text",
+                 "accessibility", "graphics", "appearance", "ui"],
+    },
+    "linux": {
+        "public": [],
+        "private": ["src/platform/linux"],
+        "deps": ["runtime", "foundation", "input", "animation", "text",
+                 "accessibility", "graphics", "appearance", "ui"],
+    },
+    "application": {
+        "public": ["include/fluido/application"],
+        "private": ["src/application"],
+        "deps": ["runtime", "foundation", "input", "animation", "text",
+                 "accessibility", "graphics", "appearance", "ui"],
+    },
+    "embedding": {
+        "public": ["include/fluido/embedding"],
+        "private": ["src/embedding"],
+        "deps": ["runtime", "graphics", "foundation"],
+    },
+}
+
+# The umbrella may include every real domain's public header.
+DOMAINS["root"]["deps"] = [d for d in DOMAINS if d != "root"]
+
+# Consumer trees: may use any public header and their own local includes;
+# they are outside the library module graph.
+CONSUMER_TREES = ["tests"]
+
+# Trees outside this checker's scope (separate build projects, research
+# notes, fixtures that are not library source).
+SKIPPED_TREES = ["probes", "research", "build", ".git", "third_party",
+                 "examples", "benchmarks", "playground"]
+
+# Native/vendor includes forbidden everywhere in the library and its
+# consumers: the ordinary public surface must not grow native dependencies
+# (ARCHITECTURE.txt section 11). The opt-in embedding header is the sole
+# future exception, declared when that header exists.
+FORBIDDEN_VENDOR_PREFIXES = (
+    "webgpu/", "dawn/", "wgpu/", "wayland-client", "wayland-server",
+    "xkbcommon", "sdl", "gtk", "glib", "gio", "gdbus", "qt", "skia",
+    "harfbuzz", "freetype", "fontconfig",
+)
+
+SOURCE_EXTENSIONS = (".hpp", ".cpp", ".h", ".cxx", ".cc")
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s*([<"])([^">]+)[">]')
+
+
+def domain_of_path(path: str) -> str | None:
+    """Map a repo-relative file path to a domain via its registered roots."""
+    for domain, spec in DOMAINS.items():
+        for prefix in spec["public"] + spec["private"]:
+            if path == prefix or path.startswith(prefix + "/"):
+                return domain
+    return None
+
+
+def collect_files(root: str):
+    """Yield (mapped, unmapped) repo-relative C++ file lists.
+
+    Files under src/ or include/fluido/ that belong to no registered domain
+    are unmapped and reported as violations by the caller.
+    """
+    mapped, unmapped = [], []
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = os.path.relpath(dirpath, root)
+        if rel_dir == ".":
+            dirnames[:] = [d for d in dirnames if d not in SKIPPED_TREES]
+        rel_dir = "" if rel_dir == "." else rel_dir.replace(os.sep, "/")
+        for name in filenames:
+            if not name.endswith(SOURCE_EXTENSIONS):
+                continue
+            rel = f"{rel_dir}/{name}" if rel_dir else name
+            if domain_of_path(rel) is not None:
+                mapped.append(rel)
+            elif rel.startswith("src/") or rel.startswith("include/fluido/"):
+                unmapped.append(rel)
+    return mapped, unmapped
+
+
+def in_consumer_tree(rel: str) -> bool:
+    return any(rel == t or rel.startswith(t + "/") for t in CONSUMER_TREES)
+
+
+class Checker:
+    """Include-graph checker bound to one repository root."""
+
+    def __init__(self, root: str):
+        self.root = root
+        self.violations: list[str] = []
+        self.include_graph: dict[str, list[str]] = {}
+        self.system_includes = 0
+
+    def scan(self) -> list[str]:
+        mapped, unmapped = collect_files(self.root)
+        for rel in unmapped:
+            self.violations.append(
+                f"{rel}: source file under src/ or include/fluido/ belongs "
+                f"to no registered domain")
+        for rel in mapped:
+            self.scan_file(os.path.join(self.root, rel), rel)
+        self.detect_cycles()
+        return self.violations
+
+    def scan_file(self, abs_path: str, rel: str):
+        domain = domain_of_path(rel)
+        consumer = in_consumer_tree(rel)
+        edges = []
+        with open(abs_path, "r", encoding="utf-8", errors="replace") as handle:
+            for line_no, line in enumerate(handle, start=1):
+                match = INCLUDE_RE.match(line)
+                if not match:
+                    continue
+                bracket, target = match.group(1), match.group(2)
+                where = f"{rel}:{line_no}"
+                if bracket == "<":
+                    resolved = None
+                    if target.startswith("fluido/"):
+                        resolved = f"include/{target}"
+                        if not os.path.isfile(os.path.join(self.root,
+                                                          resolved)):
+                            self.violations.append(
+                                f"{where}: include of missing public header "
+                                f"<{target}>")
+                            continue
+                        if target == "fluido/fluido.hpp" and not consumer:
+                            # The umbrella is consumer-only; library code
+                            # includes its direct headers.
+                            self.violations.append(
+                                f"{where}: library code must include direct "
+                                f"headers, not the umbrella "
+                                f"<fluido/fluido.hpp>")
+                            continue
+                        target_domain = domain_of_path(resolved)
+                        if target_domain is None:
+                            self.violations.append(
+                                f"{where}: include of unmapped public header "
+                                f"<{target}>")
+                            continue
+                        if not consumer and target_domain != domain and \
+                                target_domain not in DOMAINS[domain]["deps"]:
+                            self.violations.append(
+                                f"{where}: domain '{domain}' includes public "
+                                f"header of '{target_domain}', which is not "
+                                f"a declared lower domain (allowed: "
+                                f"{', '.join(DOMAINS[domain]['deps']) or 'none'})")
+                    else:
+                        stripped = target.lower()
+                        if stripped.startswith(FORBIDDEN_VENDOR_PREFIXES):
+                            self.violations.append(
+                                f"{where}: forbidden native/vendor include "
+                                f"<{target}> (the opt-in embedding header is "
+                                f"the sole future exception)")
+                        else:
+                            self.system_includes += 1
+                    if resolved is not None:
+                        edges.append(resolved)
+                else:
+                    # Quoted include: private/local, resolved relative to
+                    # the including file.
+                    base_dir = os.path.dirname(rel)
+                    target_rel = os.path.normpath(
+                        os.path.join(base_dir, target)).replace(os.sep, "/")
+                    if os.path.isfile(os.path.join(self.root, target_rel)):
+                        edges.append(target_rel)
+                        target_domain = domain_of_path(target_rel)
+                        if consumer:
+                            if target_domain is None and \
+                                    not in_consumer_tree(target_rel):
+                                self.violations.append(
+                                    f"{where}: consumer file includes "
+                                    f"non-public \"{target}\"")
+                        elif target_domain != domain:
+                            if target_domain is None:
+                                self.violations.append(
+                                    f"{where}: private include of unmapped "
+                                    f"file \"{target}\"")
+                            else:
+                                self.violations.append(
+                                    f"{where}: domain '{domain}' includes "
+                                    f"private header of domain "
+                                    f"'{target_domain}' (sibling-private "
+                                    f"misuse)")
+                    elif not consumer:
+                        self.violations.append(
+                            f"{where}: quoted include \"{target}\" does not "
+                            f"resolve inside the repository")
+        self.include_graph[rel] = edges
+
+    def detect_cycles(self):
+        colour: dict[str, int] = {}
+
+        def visit(node: str) -> bool:
+            state = colour.get(node, 0)
+            if state == 1:
+                self.violations.append(f"include cycle detected at {node}")
+                return False
+            if state == 2:
+                return True
+            colour[node] = 1
+            for dep in self.include_graph.get(node, []):
+                if dep in self.include_graph:
+                    if not visit(dep):
+                        return False
+            colour[node] = 2
+            return True
+
+        for node in sorted(self.include_graph):
+            if not visit(node):
+                return
+
+
+def run_check(root: str) -> int:
+    checker = Checker(root)
+    violations = checker.scan()
+    if violations:
+        print(f"check_dependencies: {len(violations)} violation(s) in {root}")
+        for item in violations:
+            print(f"  - {item}")
+        return 1
+    print(f"check_dependencies: clean ({checker.system_includes} system "
+          f"includes categorized; 1 enforced domain with files today)")
+    return 0
+
+
+def self_test() -> int:
+    """Negative and positive fixtures over the real domain registry."""
+    with tempfile.TemporaryDirectory() as tmp:
+        good = os.path.join(tmp, "good")
+        bad = os.path.join(tmp, "bad")
+        for tree in (good, bad):
+            os.makedirs(os.path.join(tree, "include/fluido/foundation"))
+            os.makedirs(os.path.join(tree, "include/fluido/ui"))
+            os.makedirs(os.path.join(tree, "src/foundation"))
+            open(os.path.join(tree, "include/fluido/foundation/error.hpp"),
+                 "w").close()
+            open(os.path.join(tree, "include/fluido/ui/view.hpp"), "w").close()
+        # Positive fixture: foundation includes its own domain's public
+        # header.
+        with open(os.path.join(good, "src/foundation/geometry.cpp"),
+                  "w") as handle:
+            handle.write('#include <fluido/foundation/error.hpp>\n')
+        # Negative fixture: foundation includes a HIGHER domain's public
+        # header, an upward edge that is forbidden.
+        with open(os.path.join(bad, "src/foundation/geometry.cpp"),
+                  "w") as handle:
+            handle.write('#include <fluido/ui/view.hpp>\n')
+
+        good_count = len(Checker(good).scan())
+        bad_count = len(Checker(bad).scan())
+        if good_count != 0:
+            print(f"self-test FAILED: positive fixture reported "
+                  f"{good_count} violation(s), expected 0")
+            return 1
+        if bad_count == 0:
+            print("self-test FAILED: the forbidden foundation->ui edge was "
+                  "not rejected")
+            return 1
+        print("self-test PASS: allowed same-domain include accepted; "
+              "forbidden upward edge rejected")
+        return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Static include/domain check of the Fluido source tree")
+    parser.add_argument("--root", default=None,
+                        help="repository root to check (default: this "
+                             "script's repository)")
+    parser.add_argument("--self-test", action="store_true",
+                        help="run the negative/positive fixture self-test")
+    args = parser.parse_args()
+
+    if args.self_test:
+        return self_test()
+
+    root = args.root or os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__)))
+    if not os.path.isdir(os.path.join(root, "include/fluido")):
+        print(f"check_dependencies: {root} is not a Fluido source root",
+              file=sys.stderr)
+        return 1
+    return run_check(root)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

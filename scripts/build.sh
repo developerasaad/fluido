@@ -3,21 +3,30 @@
 # Licensed under the Fluido Software License 1.0.
 # See LICENSE for details.
 
-# Configures and builds the Phase 0 probes through the CMake presets
-# of probes/. The shared dependency cache FLUIDO_DEP_CACHE moves the
-# fetched Dawn source and its build under one directory so CI can cache
-# it by pin.
+# Configures and builds the Fluido library (root CMake project) or the
+# Phase 0 feasibility probes through their CMake presets.
 #
-# Usage: scripts/build.sh [--preset NAME] [targets...]
-#   --preset NAME   configure preset (ci-release, ci-lean); default ci-release
+# Usage: scripts/build.sh [--project library|probes] [--preset NAME] [targets...]
+#   --project library (default)  the Fluido library and its tests
+#   --project probes             the Phase 0 feasibility probe project
+#   --preset NAME               configure preset of the selected project;
+#                               library presets: ci-release, ci-sanitize;
+#                               probe presets: ci-release, ci-lean
+#   targets...                  optional build-target restriction
+#
+# The shared dependency cache FLUIDO_DEP_CACHE (exported by the scripts
+# and CI) moves fetched dependency sources and builds under one directory
+# so CI can cache them by pin (probes project only today).
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
+PROJECT="library"
 PRESET="ci-release"
 TARGETS=()
 while (($#)); do
     case "$1" in
+        --project) shift; PROJECT="${1:?--project requires a value}" ;;
         --preset) shift; PRESET="${1:?--preset requires a value}" ;;
         --*) echo "build.sh: unknown argument: $1" >&2; exit 2 ;;
         *) TARGETS+=("$1") ;;
@@ -25,22 +34,25 @@ while (($#)); do
     shift
 done
 
-case "$PRESET" in
-    ci-release|ci-lean) ;;
-    *) echo "build.sh: unknown preset: $PRESET" >&2; exit 2 ;;
+case "$PROJECT" in
+    library|probes) ;;
+    *) echo "build.sh: unknown project: $PROJECT (library or probes)" >&2; exit 2 ;;
 esac
 
-export FLUIDO_DEP_CACHE="${FLUIDO_DEP_CACHE:-$HOME/.cache/fluido}"
-mkdir -p "$FLUIDO_DEP_CACHE"
+case "$PROJECT:$PRESET" in
+    library:ci-release|library:ci-sanitize) ;;
+    probes:ci-release|probes:ci-lean) ;;
+    *) echo "build.sh: unknown preset '$PRESET' for project '$PROJECT'" >&2; exit 2 ;;
+esac
 
-if [[ ! -f "$ROOT/probes/CMakePresets.json" ]]; then
-    echo "build.sh: probes/CMakePresets.json not found" >&2
-    exit 1
+if [[ "$PROJECT" == "probes" ]]; then
+    export FLUIDO_DEP_CACHE="${FLUIDO_DEP_CACHE:-$HOME/.cache/fluido}"
+    mkdir -p "$FLUIDO_DEP_CACHE"
+    cd "$ROOT/probes"
+else
+    cd "$ROOT"
 fi
 
-# The presets live in probes/; cmake resolves --preset files from the
-# current directory, so configure and build both run from there.
-cd "$ROOT/probes"
 cmake --preset "$PRESET"
 if ((${#TARGETS[@]})); then
     cmake --build --preset "$PRESET" --target "${TARGETS[@]}"

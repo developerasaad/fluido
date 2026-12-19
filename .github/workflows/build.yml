@@ -2,12 +2,12 @@
 # Licensed under the Fluido Software License 1.0.
 # See LICENSE for details.
 
-# Development CI of the Phase 0 dependency and native-feasibility proof.
-# The scripts in scripts/ own all setup/build/test logic; this file only
-# provisions runners (Debian 13 trixie containers), manages the Dawn
-# dependency cache keyed on the pin and uploads proof artifacts.
+# Development CI of Fluido (branch next). The scripts in scripts/ own all
+# setup/build/test/package logic; this file only provisions runners
+# (Debian 13 trixie containers), manages the Dawn dependency cache keyed
+# on the pin in cmake/dependencies.cmake, and uploads proof artifacts.
 
-name: Phase 0 dependency and feasibility proof
+name: Fluido CI
 
 on:
     push:
@@ -15,13 +15,43 @@ on:
     workflow_dispatch:
 
 concurrency:
-    group: phase0-${{ github.ref }}
+    group: fluido-ci-${{ github.ref }}
     cancel-in-progress: true
 
 permissions:
     contents: read
 
 jobs:
+    foundation:
+        name: Foundation library (Debian trixie)
+        runs-on: ubuntu-latest
+        container: debian:trixie
+        timeout-minutes: 30
+        steps:
+            - name: Provision container tools
+              shell: bash
+              run: |
+                  apt-get update
+                  apt-get install -y --no-install-recommends git ca-certificates
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Install toolchain
+              shell: bash
+              run: ./scripts/dependencies.sh --install --suite foundation
+            - name: Build the library (release)
+              shell: bash
+              run: ./scripts/build.sh --preset ci-release
+            - name: Run the foundation suite (release)
+              shell: bash
+              run: ./scripts/test.sh --suite foundation --preset ci-release
+            - name: Build the library (sanitizers)
+              shell: bash
+              run: ./scripts/build.sh --preset ci-sanitize
+            - name: Run the foundation suite (ASan/UBSan)
+              shell: bash
+              run: ./scripts/test.sh --suite foundation --preset ci-sanitize --skip-consumer
+
     native-feasibility:
         name: Native dependency proof (Debian trixie)
         runs-on: ubuntu-latest
@@ -42,10 +72,11 @@ jobs:
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .dep-cache
-                  # The Dawn pin and the FetchContent option set live in
-                  # probes/pins.cmake and probes/CMakeLists.txt; changes to
-                  # library code alone do not rebuild Dawn.
-                  key: phase0-deps-trixie-x86_64-${{ hashFiles('probes/pins.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
+                  # The Dawn pin lives in cmake/dependencies.cmake (the
+                  # single resolution source; probes/ consumes it from
+                  # there); changes to library code alone do not rebuild
+                  # Dawn.
+                  key: dawn-trixie-x86_64-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
             - name: Install toolchain and system dependencies
               shell: bash
               run: ./scripts/dependencies.sh --install
@@ -56,16 +87,16 @@ jobs:
                   vulkaninfo --summary 2>&1 | tee build-vulkaninfo.log
             - name: Build the pinned Dawn dependency
               shell: bash
-              run: ./scripts/build.sh --preset ci-release webgpu_dawn
+              run: ./scripts/build.sh --project probes --preset ci-release webgpu_dawn
             - name: Save Dawn dependency cache
               if: success()
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .dep-cache
-                  key: phase0-deps-trixie-x86_64-${{ hashFiles('probes/pins.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
+                  key: dawn-trixie-x86_64-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
             - name: Build probes
               shell: bash
-              run: ./scripts/build.sh --preset ci-release
+              run: ./scripts/build.sh --project probes --preset ci-release
             - name: Run the native proof suite
               shell: bash
               run: ./scripts/test.sh --suite native --preset ci-release
@@ -98,7 +129,7 @@ jobs:
               run: ./scripts/dependencies.sh --install
             - name: Build Dawn-independent probes
               shell: bash
-              run: ./scripts/build.sh --preset ci-lean
+              run: ./scripts/build.sh --project probes --preset ci-lean
             - name: Run the Wayland presentation suite
               shell: bash
               run: ./scripts/test.sh --suite wayland --preset ci-lean
