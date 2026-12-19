@@ -60,13 +60,13 @@ public:
         Duration,
     };
 
-    [[nodiscard]] static FLUIDO_API Result<AnimationSpec> spring(
+    [[nodiscard]] FLUIDO_API static Result<AnimationSpec> spring(
         double response, double damping);
-    [[nodiscard]] static FLUIDO_API Result<AnimationSpec> spring(
+    [[nodiscard]] FLUIDO_API static Result<AnimationSpec> spring(
         SpringTuning tuning);
-    [[nodiscard]] static FLUIDO_API Result<AnimationSpec> duration(
+    [[nodiscard]] FLUIDO_API static Result<AnimationSpec> duration(
         const DurationCurve& curve, double seconds);
-    [[nodiscard]] static FLUIDO_API Result<AnimationSpec> immediate();
+    [[nodiscard]] FLUIDO_API static Result<AnimationSpec> immediate();
 
     Kind kind() const noexcept { return kind_; }
     const SpringTuning& tuning() const noexcept { return tuning_; }
