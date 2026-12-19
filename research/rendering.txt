@@ -123,10 +123,14 @@ Dependency proof plan (CI)
 --------------------------------------------------------------------------------
 
 DEP-PROOF-CI
-    Classification: FLUIDO DECISION (Phase 0 execution plan following
-    IMPLEMENTATION.txt 6.3)
-    The Phase 0 dependency proof runs in GitHub Actions inside a Debian
-    13 (trixie) container:
+    Classification: FLUIDO DECISION (plan) + OBSERVED (results, CI run
+    50438582455 on commit 77723639, 2026-12-19:
+    https://github.com/developerasaad/fluido/actions/runs/50438582455)
+    The Phase 0 dependency proof ran in GitHub Actions inside a Debian
+    13 (trixie) container with the pinned Dawn build (fetch and build
+    tree cached against the pin; cache reuse verified on the successive
+    runs of the workflow). Observed results (software Vulkan lavapipe /
+    llvmpipe, LLVM 19.1.7):
     1. Install toolchain (g++/cmake/ninja/git/python3, Vulkan loader +
        mesa-vulkan-drivers for lavapipe, wayland client libs, text stack
        system packages).
@@ -142,6 +146,28 @@ DEP-PROOF-CI
        timestamp-query availability (reporting unavailable if the adapter
        lacks it - no invented period), and tears down cleanly with
        explicit failure paths.
+    Observed: dawn_vulkan_probe passed every step - Vulkan adapter
+    selected (backend 6, llvmpipe), device/queue created, RGBA16Float
+    texture created with render+sample+copy usages, WGSL compiled and
+    rendered, readback pixels verified in half-float, sampling plus
+    premultiplied-over blending in linear space verified (out = src +
+    dst*(1-src.a) onto an opaque blue target). TimestampQuery is
+    present on the adapter but the resolve-buffer readback aborted
+    (map status 3) on this software adapter; raw ticks were not
+    obtained and no timing period is claimed.
+    Pin-specific C API facts learned while bringing the probes up
+    (compile/validation evidence, apply to later phases):
+    - WGPU_DEPTH_SLICE_UNDEFINED (UINT32_MAX) must be set on render
+      pass color attachments for 2D views; zero-initialization defines
+      slice 0 and fails submission validation.
+    - Zero-initialized texture descriptors carry sampleCount 0, which
+      is invalid; mipLevelCount and sampleCount must be set explicitly.
+    - Zero-initialized sampler descriptors carry maxAnisotropy 0,
+      which fails validation; an explicit value >= 1 is required.
+    - WGPUMapAsyncStatus has no Unknown value (success/callback
+      cancelled/error/aborted only).
+    - Shared-fence export info is a chained out-structure
+      (WGPUSharedFenceSyncFDExportInfo), not a union member.
     4. Same-device trusted-embedding variant (IMPLEMENTATION.txt 6.4 B):
        host-owned device/queue, one sampled input texture and one output
        texture; render from input into target; readback both and verify
@@ -152,10 +178,42 @@ DEP-PROOF-CI
        dependency resolution only).
     6. Cache the dependency build keyed on the pin + toolchain; a second
        CI run must hit the cache (cache-reuse proof).
+    Observed: same_device_embed passed - the granted input content
+    was sampled into a separate target and the bytes were verified
+    after GPU completion; using one texture simultaneously as the pass
+    attachment and the sampled source is rejected with a validation
+    error (message recorded in the run log), as is a bind group entry
+    whose texture format disagrees with the layout sample type. This
+    establishes the same-device path; the Dawn probe binaries also
+    linked against the substrate stack and the text-stack probe
+    resolved FreeType 2.13.3, HarfBuzz 10.2.0, ICU 76.1, Fontconfig
+    2.15.0, GLib/GIO 2.84.4, wayland-client and xkbcommon from the
+    Debian trixie system packages (system-package resolution per
+    IMPLEMENTATION.txt 4.1; the old port's FreeType 2.15/HarfBuzz 15.2
+    source pins were not used by the Phase 0 proof).
+    dmabuf_interop on the CI runner: llvmpipe advertises
+    VK_KHR_external_memory_fd and VK_EXT_external_memory_dma_buf but
+    lacks VK_KHR_external_fence_fd / VK_KHR_external_semaphore_fd and
+    the environment has no DRM render node, so the independent
+    producer/consumer interop gate is BLOCKED as hardware-only, with
+    the probe retained as the reproducible fixture (exit code 3 = gate
+    blocked; the capability enumeration is the CI-observable result).
+    Wayland presentation proof (labwc 0.8.3 + wlroots 0.18.2 under the
+    headless backend, grim via wlr-screencopy): xdg configure/ack with
+    initial empty commit, opaque red window and premultiplied
+    half-alpha window both accepted and composited (captures verified
+    programmatically), three frame callbacks received, resize
+    committed, clean teardown. Advertised globals recorded in the run
+    log, including xdg_wm_base v3, zwlr_layer_shell_v1 v4,
+    zwp_fractional_scale_manager_v1 v1, wp_viewporter v1,
+    zwp_text_input_manager_v3 v1, wlr_screencopy_manager_v1 v3,
+    wl_seat v9, wl_output v4 (headless output 1280x720, scale 1).
     Note: WGSL/Vulkan deep validation, external-memory import and fence
     semantics are re-verified at the phases that use them against the
     same pin (IMPLEMENTATION.txt 3.3); the pin is fixed in
-    cmake/dependencies.cmake as the single resolution source.
+    probes/pins.cmake for Phase 0 and moves to cmake/dependencies.cmake
+    as the single resolution source when the Phase 1 library build
+    replaces the probe project.
 
 WL-COMPOSITOR-CAPABILITIES
     Classification: OPEN until the CI compositor run reports values

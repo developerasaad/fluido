@@ -4,9 +4,9 @@ Copyright (c) 2026 Asaad Khan.
 
 Repository: https://github.com/developerasaad/fluido
 Development branch: next (base: main 95d2c9152677ebb8f6506b7eeadd11e979d20afd)
-Historical branch: main (preserved unchanged)
-Current authorization: Phase 0 - intake, licensing setup, research, dependency validation, native feasibility checks, CI verification.
-Status: IN_PROGRESS.
+Historical branch: main (preserved unchanged; verified after every push)
+Current authorization: Phase 0 - intake, licensing, research, dependency validation, native feasibility, CI verification.
+Status: IN_PROGRESS (native CI proof green; final checkpoint pending).
 
 AUTHORITATIVE DOCUMENTS
 
@@ -20,14 +20,14 @@ Intake commit 21a0dfd51f1f737dbc10def9db5cfa2abaed01a4 (byte-exact, verified by 
 
 REFERENCES
 
-Old Fluido audited revision: 7f943ad201422d5dbe260bfeb7bc05cf88c55979 (main is 1 commit ahead at 95d2c91; verified)
-rust-glass reference pin: 92ca11a5902f4804cac4dda4d287b0f44c18914d (checked out, verified; read-only at /home/z/my-project/reference/rust-glass, outside the repository)
+Old Fluido audited revision: 7f943ad201422d5dbe260bfeb7bc05cf88c55979 (main is 1 commit ahead at 95d2c91; verified).
+rust-glass reference pin: 92ca11a5902f4804cac4dda4d287b0f44c18914d (checked out, verified; read-only at /home/z/my-project/reference/rust-glass, outside the repository).
 Design kit: Apple macOS 27 UI Kit (27.0.3-era static archive) studied locally read-only outside the repository; no proprietary assets committed.
-Dawn pin under validation: 94b908eb8ace645d6589704360824206c007b98c (commit verified on googlesource).
+Dawn pin: 94b908eb8ace645d6589704360824206c007b98c (verified on googlesource; built and exercised by CI).
 
 PHASE STATUS
 
-Phase 0 - IN_PROGRESS: intake done; research committed; licensing decision pending owner answers; dependency/feasibility CI proof pending.
+Phase 0 - IN_PROGRESS: intake, licensing, research and CI proofs complete; same-device embedding and Wayland presentation proven in CI; external DMA-BUF interop BLOCKED as hardware-only; final checkpoint being pushed.
 Phase 1 - NOT STARTED: Foundation and enforced module boundaries.
 Phase 2 - NOT STARTED: Graphics engine and GPU composition.
 Phase 3 - NOT STARTED: Material optics, appearance and animation.
@@ -39,19 +39,21 @@ Phase 8 - NOT STARTED: End-to-end production validation, performance and package
 
 CURRENT CHECKPOINT
 
-Committed work so far: authoritative documents intake; research/ source registry and topic notes (design, rendering, motion, linux) with evidence IDs.
-Environment findings: no repo.tar / Z refresh mechanism exists in this sandbox (searched project root, home and system paths); GitHub is the primary durable source of truth. Git identity on next matches the repository's own history (Asaad Khan <224515802+developerasaad@users.noreply.github.com>).
-Research gate: Golden Gate web research executed against official Apple sources (WWDC26 102/289 transcripts, macOS 27 release notes, WWDC25 219/356, HIG Materials, NSGlassEffectView/ContainerView, NSScrollEdgeEffectStyle, SwiftUI Glass, WWDC23 10158 spring session); old-code and rust-glass solver study done; supplied kit structure and Change Log verified. Deferred sources recorded with honest status in research/sources.txt.
-Licensing: RESOLVED by owner on 2026-12-19. Approved terms for the Fluido Software License 1.0: proprietary, source-available; free commercial use of unmodified builds; source copying outside the repository permitted for building, CI and study (source publication stays restricted to the repository); verbatim public SDK-header redistribution with notices; modification prohibition with notices retained and third-party rights preserved; no external contributions during initial development; no patent grant; jurisdiction-neutral terms with warranty disclaimer and limitation of liability. LICENSE, NOTICE and LICENSES/ published on next accordingly (drafted to the approved decisions; legal review recommended before wider redistribution). ARCHITECTURE.txt source inventory amended minimally for the new license layout.
-Dependency validation: CI dependency proof (Dawn pin build, C++23 Vulkan probe with RGBA16Float texture, WGSL render, readback, timestamp availability probe, text-stack link check, cache reuse) not yet pushed.
-Native capability proofs: not yet run (see gates below).
-Validation runs: none yet for new work (Phase 0 CI proof pending).
-Hardware-only gates: external DMA-BUF producer/consumer interop expected BLOCKED on software Vulkan CI; reproducible probe to be provided for owner hardware testing.
-Sync mechanism status: absent in sandbox; recorded here.
+Phase 0 CI evidence (run 50438582455, commit 777236394, 2026-12-19, both jobs green):
+https://github.com/developerasaad/fluido/actions/runs/50438582455
+- Native dependency proof (Debian 13 trixie container): dawn_vulkan_probe PASS (Vulkan adapter forced and selected - lavapipe/llvmpipe; device/queue; RGBA16Float texture with render|sample|copy usages; WGSL compile and render; readback pixels verified in half-float; sampling plus premultiplied-over blending in linear space verified; clean teardown). TimestampQuery present on the adapter but the resolve readback aborted on the software adapter; no timing period invented. same_device_embed PASS (granted input sampled into separate target, bytes verified after GPU completion; attachment/sampled-source aliasing and incompatible bind-group format both rejected with recorded validation messages). text_stack_probe PASS (FreeType 2.13.3, HarfBuzz 10.2.0, ICU 76.1, Fontconfig 2.15.0, GLib/GIO 2.84.4, wayland-client, xkbcommon resolved from Debian system packages).
+- Wayland presentation proof (Debian 13 trixie container, labwc 0.8.3 + wlroots 0.18.2 headless, grim captures): xdg configure/ack after the initial empty commit, known opaque window and known premultiplied half-alpha window both accepted and composited (captures verified programmatically: red/blue-dominant region fractions), three frame callbacks, resize committed, clean teardown. Compositor capability record in the run log: xdg_wm_base v3, zwlr_layer_shell_v1 v4, zwp_fractional_scale_manager_v1 v1, wp_viewporter v1, zwp_text_input_manager_v3 v1, wlr_screencopy_manager_v1 v3, wl_seat v9, wl_output v4, headless output 1280x720 scale 1, plus the full globals dump.
+- Dawn dependency cache keyed on probes/pins.cmake + probes/CMakeLists.txt; saved after the Dawn target build, restored and reused on the later runs of the workflow (restore + fast rebuild observed on runs 50412184164 onward).
+- dmabuf_interop: hardware-only gate BLOCKED on CI. llvmpipe advertises VK_KHR_external_memory_fd and VK_EXT_external_memory_dma_buf but lacks the fence-fd extensions and the runner has no DRM render node. The probe remains the reproducible fixture (exit 3 records the blocked gate); run scripts/test.sh --suite native on capable hardware with a DRM render node to execute the full producer/consumer path.
+Licensing: resolved by owner on 2026-12-19; LICENSE (Fluido Software License 1.0), NOTICE and LICENSES/ published at commit c8a9d42 with the terms recorded below in the decision log; ARCHITECTURE.txt source inventory amended minimally for the new license layout.
+Research gate: complete for Phase 0 scope; registry and notes in research/ (sources.txt, design.txt, rendering.txt, motion.txt, linux.txt) with the observed CI results recorded.
+Inaccessible research sources at Phase 0 completion (deferred with status in research/sources.txt, re-read at the phase that needs them): WWDC26 keynote (context only); Adopting Liquid Glass full page (fragments captured); WWDC25 Build an AppKit app with the new design; HIG layout/typography/color/motion and per-control pages (Materials page read); SwiftUI glassEffectID full page; Mac User Guide appearance and accessibility-display pages; Apple Design Resources page; W3C WCAG contrast Understanding pages (definitions already adopted); Core Animation Programming Guide; macOS 27 release notes partially rendered (AppKit design entries captured); Liquid Glass technology overview partially rendered (JS page); SwiftUI Spring property surface read, velocity prose deferred to WWDC23 transcript.
+Sync mechanism status: absent in this sandbox (no repo.tar / Z refresh procedure exists; searched the project root, home and system paths). GitHub is the primary durable source of truth; worktree pushed after every checkpoint.
+Environment: sandbox git identity matches the repository history (Asaad Khan <224515802+developerasaad@users.noreply.github.com>).
 
 NEXT ACTION
 
-Owner answers the licensing questions; then publish LICENSE/NOTICE/LICENSES, then push and verify the Phase 0 CI dependency/feasibility runs on next.
+Owner review of the Phase 0 report; explicit authorization required before Phase 1 (foundation and enforced module boundaries). Phase 1 entry condition: Phase 0 gates accepted or an owner-approved independent-work exception for the hardware-only interop gate.
 
 TRACKER MAINTENANCE
 
