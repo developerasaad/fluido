@@ -64,8 +64,8 @@ fn vs_main(@builtin(vertex_index) vi: u32,
 
 // Maps a pass pixel position into the draw's local space with the inverse
 // transform of the record.
-fn map_to_local(p: DrawParams, target: vec2f) -> vec2f {
-    let d = target - p.inv_t.xy;
+fn map_to_local(p: DrawParams, position_px: vec2f) -> vec2f {
+    let d = position_px - p.inv_t.xy;
     return vec2f(p.inv.x * d.x + p.inv.z * d.y,
                  p.inv.y * d.x + p.inv.w * d.y);
 }
