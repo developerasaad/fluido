@@ -12,6 +12,8 @@
 
 #include "handles.hpp"
 
+#include <fluido/graphics/renderer.hpp> // TargetFormat of the output targets
+
 #include <string>
 
 namespace fluido::graphics::dawn_backend {
