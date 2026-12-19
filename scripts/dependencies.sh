@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Asaad Khan.
 # Licensed under the Fluido Software License 1.0.
-# See LICENSE for details.
+# See LICENSE.txt for details.
 
 # Checks and installs the pinned prerequisites of Fluido on Debian 13
 # (trixie).

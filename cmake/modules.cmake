@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Asaad Khan.
 # Licensed under the Fluido Software License 1.0.
-# See LICENSE for details.
+# See LICENSE.txt for details.
 
 # Private domain modules of the Fluido library (ARCHITECTURE.txt section 2).
 # Each implemented domain is an OBJECT library with the single public

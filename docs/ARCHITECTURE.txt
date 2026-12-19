@@ -540,16 +540,18 @@ fluido/
 +- CMakeLists.txt
 +- CMakePresets.json
 +- README.md
-+- LICENSE                       # Fluido Software License 1.0 (Phase 0 approved amendment)
-+- LICENSES/                    # unaltered third-party license texts
++- LICENSE.txt                  # Fluido Software License 1.0 (Phase 0 approved amendment)
++- LICENSE/                     # unaltered third-party license texts
+|  +- LICENSE-MIT               # retained for historical MIT-licensed material while old-port files exist
+|  +- LICENSE-APACHE            # retained for historical Apache-licensed material while old-port files exist
+|  +- Dawn-BSL-3-Clause.txt     # Dawn build-time dependency license text
 +- NOTICE
-+- LICENSE-MIT                  # retained for historical MIT-licensed material while old-port files exist
-+- LICENSE-APACHE               # retained for historical Apache-licensed material while old-port files exist
-+- ARCHITECTURE.txt
-+- DESIGN.txt
-+- IMPLEMENTATION.txt
-+- RULES.md
-+- TASKS.txt
++- docs/                        # authoritative specifications (owner-approved Phase 2 relocation)
+|  +- ARCHITECTURE.txt
+|  +- DESIGN.txt
+|  +- IMPLEMENTATION.txt
+|  +- RULES.md
+|  +- TASKS.txt
 +- include/fluido/
 |  +- fluido.hpp
 |  +- version.hpp

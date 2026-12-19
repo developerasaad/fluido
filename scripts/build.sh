@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Asaad Khan.
 # Licensed under the Fluido Software License 1.0.
-# See LICENSE for details.
+# See LICENSE.txt for details.
 
 # Configures and builds the Fluido library (root CMake project) or the
 # Phase 0 feasibility probes through their CMake presets.

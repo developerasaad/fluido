@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan.
 // Licensed under the Fluido Software License 1.0.
-// See LICENSE for details.
+// See LICENSE.txt for details.
 
 // Phase 0 dependency proof (IMPLEMENTATION.txt section 6.3).
 //

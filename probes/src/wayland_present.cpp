@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan.
 // Licensed under the Fluido Software License 1.0.
-// See LICENSE for details.
+// See LICENSE.txt for details.
 
 // Phase 0 native capability proof A/D (IMPLEMENTATION.txt section 6.4):
 // Wayland presentation with a real compositor.

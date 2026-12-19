@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan.
 // Licensed under the Fluido Software License 1.0.
-// See LICENSE for details.
+// See LICENSE.txt for details.
 
 // Foundation time tests (IMPLEMENTATION.txt 7.3): explicit-unit duration
 // arithmetic, saturation at the int64 nanoseconds range, and monotonic

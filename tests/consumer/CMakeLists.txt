@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Asaad Khan.
 # Licensed under the Fluido Software License 1.0.
-# See LICENSE for details.
+# See LICENSE.txt for details.
 
 # Independent consumer of the installed Fluido package. This project is
 # configured against a staged install prefix only (never the build tree)

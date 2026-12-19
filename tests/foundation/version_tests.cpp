@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan.
 // Licensed under the Fluido Software License 1.0.
-// See LICENSE for details.
+// See LICENSE.txt for details.
 
 // Version contract tests: the public constants must match the CMake
 // project version (FLUIDO_PROJECT_VERSION is supplied by the test build)

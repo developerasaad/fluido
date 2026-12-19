@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Asaad Khan.
 # Licensed under the Fluido Software License 1.0.
-# See LICENSE for details.
+# See LICENSE.txt for details.
 
 # Fluido: native retained-mode UI framework for the Linux desktop.
 # Development branch: next (the historical immediate-mode port is preserved

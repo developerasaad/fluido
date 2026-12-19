@@ -13,8 +13,8 @@ inversion, linear-premultiplied color with explicit sRGB boundaries,
 monotonic time values, generation-checked identity handles and the
 `Result<T>` error contract. The graphics engine, text stack, view system,
 native Wayland host and controls arrive in later implementation phases;
-see `ARCHITECTURE.txt`, `DESIGN.txt` and `IMPLEMENTATION.txt` for the
-authoritative specifications.
+see `docs/ARCHITECTURE.txt`, `docs/DESIGN.txt` and `docs/IMPLEMENTATION.txt`
+for the authoritative specifications.
 
 ## Build and test
 
@@ -34,7 +34,7 @@ sanitizer configuration (`--preset ci-sanitize`) runs the same tests under
 ASan/UBSan. The Phase 0 dependency and native-feasibility probe fixtures
 under `probes/` build separately with `scripts/build.sh --project probes`
 and validate the pinned Dawn/Vulkan stack and Wayland presentation; see
-`TASKS.txt` for their status.
+`docs/TASKS.txt` for their status.
 
 ## Status and limitations
 
@@ -47,6 +47,6 @@ immediate-mode port unchanged; it is a study reference, not the product.
 ## Licensing
 
 First-party Fluido material is licensed under the Fluido Software License
-1.0 (`LICENSE`); see `NOTICE` for the ownership map, third-party licenses
+1.0 (`LICENSE.txt`); see `NOTICE` for the ownership map, third-party licenses
 and the terms of retained historical material. The repository is
 source-available; it is not open source under the OSI definition.

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan.
 // Licensed under the Fluido Software License 1.0.
-// See LICENSE for details.
+// See LICENSE.txt for details.
 
 // Phase 0 native capability proof B (IMPLEMENTATION.txt section 6.4):
 // same-device trusted embedding.

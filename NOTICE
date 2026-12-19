@@ -3,8 +3,8 @@ FLUIDO NOTICE
 Ownership, licensing partition and third-party notice map.
 Required with every redistribution of Fluido under the Fluido
 Software License 1.0. This file is a notice, not a license; the
-controlling texts are LICENSE for first-party material and the
-individual third-party licenses named below.
+controlling texts are LICENSE.txt for first-party material and the
+individual third-party licenses under LICENSE/ named below.
 
 --------------------------------------------------------------------------------
 1. First-party material (Fluido Software License 1.0)
@@ -13,14 +13,15 @@ individual third-party licenses named below.
 Copyright (c) 2026 Asaad Khan.
 
 New framework material on the development branch (next), including:
-    ARCHITECTURE.txt, DESIGN.txt, IMPLEMENTATION.txt, RULES.md,
-    TASKS.txt, LICENSE, NOTICE and everything under LICENSES/,
-    research/, probes/, the C++23 foundation implementation
+    the authoritative specifications under docs/ (ARCHITECTURE.txt,
+    DESIGN.txt, IMPLEMENTATION.txt, RULES.md, TASKS.txt), LICENSE.txt,
+    NOTICE, the third-party license texts under LICENSE/ and everything
+    under research/, probes/, the C++23 foundation implementation
     (include/fluido/, src/, tests/) and the new-generation scripts,
     CMake and CI configuration.
 
 This material is licensed under the Fluido Software License 1.0
-(see LICENSE). It is proprietary, source-available material. Its
+(see LICENSE.txt). It is proprietary, source-available material. Its
 notices and this file accompany every redistribution.
 
 --------------------------------------------------------------------------------
@@ -32,7 +33,7 @@ Copyright (c) 2026 Asaad Khan.
 The pre-existing C++ immediate-mode port was distributed under the
 terms of the MIT License or the Apache License 2.0 at the recipient's
 option; its full license texts are retained in the repository as
-LICENSE-MIT and LICENSE-APACHE for material under those terms.
+LICENSE/LICENSE-MIT and LICENSE/LICENSE-APACHE for material under those terms.
 Copies of that material, wherever obtained, stay under those terms; the
 Fluido Software License 1.0 does not apply to it and does not revoke
 those grants. At the Phase 1 foundation restart (December 2026) the
@@ -86,7 +87,7 @@ license text remains part of the main branch material.
 Dawn Native, pinned revision 94b908eb8ace645d6589704360824206c007b98c
 (https://dawn.googlesource.com/dawn/), Copyright (c) The Dawn & Tint
 Authors. BSD 3-Clause (Apache-2.0 alternative). Fetched at build time
-by the Phase 0 probe configuration; see LICENSES/Dawn-BSL-3-Clause.txt
+by the Phase 0 probe configuration; see LICENSE/Dawn-BSL-3-Clause.txt
 for the license text that applies to fetched Dawn files. Dawn fetches
 its own public dependencies under their own licenses at configure
 time; no private Google submodule is used.
@@ -117,12 +118,12 @@ there.
 7. License file map
 --------------------------------------------------------------------------------
 
-    LICENSE                       Fluido Software License 1.0 (first-party)
-    LICENSE-MIT                  MIT text (historical port and planned
+    LICENSE.txt                  Fluido Software License 1.0 (first-party)
+    LICENSE/LICENSE-MIT          MIT text (historical port and planned
                                  rust-glass-derived material)
-    LICENSE-APACHE               Apache-2.0 text (historical port)
-    LICENSES/                    further third-party license texts as needed
-    LICENSES/Dawn-BSL-3-Clause.txt  Dawn BSD 3-Clause text (build-time dependency)
+    LICENSE/LICENSE-APACHE       Apache-2.0 text (historical port)
+    LICENSE/                     further third-party license texts as needed
+    LICENSE/Dawn-BSL-3-Clause.txt  Dawn BSD 3-Clause text (build-time dependency)
 
 The stb license text lives in the preserved main branch
 (third_party/stb/LICENSE of the historical port), not on next.

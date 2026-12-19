@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Asaad Khan.
 // Licensed under the Fluido Software License 1.0.
-// See LICENSE for details.
+// See LICENSE.txt for details.
 
 // Foundation error/result tests (IMPLEMENTATION.txt 7.3): ErrorCode
 // classification, Error diagnostics and Result value/error paths.

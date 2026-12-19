@@ -121,6 +121,8 @@ Preserve their provided content exactly at intake. Compare file hashes or actual
 
 Create one new TASKS.txt (plain UTF-8 text). It is the concise current state of this implementation. The old TASKS.md is history and must not be repurposed. Keep the four specs and the tracker visible in GitHub at all times. The research directory defined in section 3 is also version-controlled on next. These are working project records, not ephemeral chat attachments.
 
+Owner-approved relocation (Phase 2, 2026-12-19): ARCHITECTURE.txt, DESIGN.txt, IMPLEMENTATION.txt, RULES.md and TASKS.txt live under docs/; README.md, NOTICE and research/ stay at the repository root; the first-party license text is LICENSE.txt and the third-party license texts live under LICENSE/. Content, license terms and Git history are unchanged by the relocation.
+
 Every phase updates TASKS.txt as work becomes durable. Record statuses for Phase 0 through Phase 8 using the following compact layout; do not create dozens of micro-tasks or paste CI logs.
 
     FLUIDO - TASKS

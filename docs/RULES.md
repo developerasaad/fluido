@@ -102,12 +102,12 @@ The original source may be publicly visible on GitHub once published. GitHub's a
 On next, after owner approval of actual terms, use:
 
 ```text
-LICENSE                 Approved first-party Fluido license.
+LICENSE.txt             Approved first-party Fluido license.
 NOTICE                  Accurate ownership, scope and third-party notice map.
-LICENSES/               Applicable, unaltered third-party license texts.
+LICENSE/                Applicable, unaltered third-party license texts.
 ```
 
-The old main retains its historical root MIT and Apache license files and history. The newer structure is a targeted owner-requested licensing amendment to the old root license-file layout in ARCHITECTURE and IMPLEMENTATION. Make the corresponding minimal, explicit approved amendment in those documents at Phase 0; preserve everything else. Do not silently treat the previous dual-license root layout as licensing the new proprietary implementation, and do not remove or replace historical license texts from relevant retained code merely because the new root license exists.
+The old main retains its historical root MIT and Apache license files and history. The newer structure is a targeted owner-requested licensing amendment to the old root license-file layout in ARCHITECTURE and IMPLEMENTATION. Make the corresponding minimal, explicit approved amendment in those documents at Phase 0; preserve everything else. The Phase 2 owner-requested reorganization (2026-12-19) renamed the first-party text to LICENSE.txt, moved LICENSE-MIT, LICENSE-APACHE and the Dawn text formerly under LICENSES/ into LICENSE/, and relocated the authoritative specifications into docs/; the license terms and Git history are unchanged. Do not silently treat the previous dual-license root layout as licensing the new proprietary implementation, and do not remove or replace historical license texts from relevant retained code merely because the new root license exists.
 
 The NOTICE file is not an invented second license. Explain the licensing partition, identify the actual copyright holders, the historical base and upstream source material with Git revisions, which files/components carry their own terms, redistributed dependency versions and applicable licenses/notices. Include exact required attribution from upstream notices where appropriate, and clear references to the original license text. Use plain precise language and distinguish actual retained material from a dependency only used for development. Do not say that all code in the repository is proprietary when some is MIT, Apache, LGPL, BSD or governed by other terms.
 
@@ -128,7 +128,7 @@ Once the named license and its terms have been approved, original C++ headers, i
 ```cpp
 // Copyright (c) 2026 Asaad Khan.
 // Licensed under the Fluido Software License 1.0.
-// See LICENSE for details.
+// See LICENSE.txt for details.
 ```
 
 If the owner approves a different license designation, use that exact designation. An optionally approved custom SPDX identifier must match a real LICENSE text and use a valid LicenseRef form; do not invent an official SPDX short ID for this custom license. Do not use contradictory headers such as "all rights reserved" without the actual grant or a license identifier referring to a different license.
@@ -141,7 +141,7 @@ Do not hard-code an unapproved license name into production file headers as thou
 
 ### 3.4 Packaging compliance and verification
 
-Build scripts must ship first-party LICENSE and NOTICE, the relevant actual third-party license texts and any required source/relinking instructions or other compliance materials for the distributed components. Exclude unneeded research and protected assets from binary packages. Public SDK usage and ordinary consumer integration must be expressly permitted within approved terms; clean package validation should include the real license payload. The release process checks the actual contents and dynamic/static linkage closure after installation, not an aspirational dependency list. No counterfeit "all rights reserved" headers over copyrighted third-party source, no license text rewriting, and no reliance on binary obfuscation as a licensing mechanism.
+Build scripts must ship first-party LICENSE.txt and NOTICE, the relevant actual third-party license texts and any required source/relinking instructions or other compliance materials for the distributed components. Exclude unneeded research and protected assets from binary packages. Public SDK usage and ordinary consumer integration must be expressly permitted within approved terms; clean package validation should include the real license payload. The release process checks the actual contents and dynamic/static linkage closure after installation, not an aspirational dependency list. No counterfeit "all rights reserved" headers over copyrighted third-party source, no license text rewriting, and no reliance on binary obfuscation as a licensing mechanism.
 
 Verify new original source headers during review; a small targeted check may validate existing tracked original source files using an explicitly known ownership inventory. Do not build a complex compliance framework or mass-edit vendor headers. Inspect the actual diff for missing notices and secrets. When a new component or version changes redistribution obligations, update the notice/license records in the same commit.
 
