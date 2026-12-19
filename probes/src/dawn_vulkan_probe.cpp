@@ -51,6 +51,9 @@ void wait_future(WGPUInstance instance, WGPUFuture future) {
         if (s == WGPUWaitStatus_TimedOut) {
             continue;
         }
+        if (s != WGPUWaitStatus_Success) {
+            std::printf("wait_future: wgpuInstanceWaitAny status=%d\n", static_cast<int>(s));
+        }
         break;
     }
 }
@@ -74,12 +77,16 @@ void on_adapter(WGPURequestAdapterStatus status, WGPUAdapter adapter, WGPUString
 struct DeviceRequest {
     WGPURequestDeviceStatus status = WGPURequestDeviceStatus_Error;
     WGPUDevice device = nullptr;
+    char message[512]{};
 };
 
-void on_device(WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView, void* userdata1, void*) {
+void on_device(WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView message, void* userdata1, void*) {
     auto* out = static_cast<DeviceRequest*>(userdata1);
     out->status = status;
     out->device = device;
+    if (status != WGPURequestDeviceStatus_Success && message.data != nullptr) {
+        std::snprintf(out->message, sizeof(out->message), "%.*s", static_cast<int>(message.length), message.data);
+    }
 }
 
 struct MapRequest {
@@ -303,6 +310,9 @@ int main() {
         info.userdata1 = &request;
         const WGPUFuture future = wgpuAdapterRequestDevice(gpu.adapter, &desc, info);
         wait_future(gpu.instance, future);
+        if (request.status != WGPURequestDeviceStatus_Success) {
+            std::printf("      device request failed: %s\n", request.message);
+        }
         check(request.status == WGPURequestDeviceStatus_Success && request.device != nullptr, "request device");
         gpu.device = request.device;
         if (gpu.device == nullptr) return 1;

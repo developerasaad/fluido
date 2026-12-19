@@ -73,7 +73,7 @@ cmake --version | head -1
 ninja --version
 git --version
 echo "compositor: $(labwc --version 2>&1 | head -1 || echo labwc)"
-echo "capture client: $(grim --version 2>&1 | head -1 || echo grim)"
+echo "capture client: $(grim --version 2>&1 | head -1 || dpkg-query -W -f'grim ${Version}' grim 2>/dev/null || echo grim)"
 echo "vulkan ICD: $VK_DRIVER"
 
 echo "== dependencies resolved =="

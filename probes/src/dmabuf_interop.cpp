@@ -530,11 +530,16 @@ int main() {
     struct DeviceRequest {
         WGPURequestDeviceStatus status = WGPURequestDeviceStatus_Error;
         WGPUDevice device = nullptr;
+        char message[512]{};
     };
-    auto on_device = [](WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView, void* userdata1, void*) {
+    auto on_device = [](WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView message, void* userdata1,
+                        void*) {
         auto* out = static_cast<DeviceRequest*>(userdata1);
         out->status = status;
         out->device = device;
+        if (status != WGPURequestDeviceStatus_Success && message.data != nullptr) {
+            std::snprintf(out->message, sizeof(out->message), "%.*s", static_cast<int>(message.length), message.data);
+        }
     };
     DeviceRequest device_request;
     WGPURequestDeviceCallbackInfo request_device_info{};
@@ -545,7 +550,13 @@ int main() {
     for (;;) {
         const WGPUWaitStatus s = wgpuInstanceWaitAny(wgpu_instance, 1, &wait_info, 1000'000'000ull);
         if (s == WGPUWaitStatus_TimedOut) continue;
+        if (s != WGPUWaitStatus_Success) {
+            std::printf("dmabuf: wgpuInstanceWaitAny status=%d\n", static_cast<int>(s));
+        }
         break;
+    }
+    if (device_request.status != WGPURequestDeviceStatus_Success) {
+        std::printf("dmabuf: Dawn device request failed: %s\n", device_request.message);
     }
     check(device_request.status == WGPURequestDeviceStatus_Success && device_request.device != nullptr,
           "Dawn device");

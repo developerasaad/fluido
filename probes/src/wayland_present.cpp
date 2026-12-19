@@ -183,6 +183,9 @@ bool dispatch_until(Client& client, const bool& flag, int timeout_ms) {
         while (wl_display_prepare_read(client.display) != 0) {
             wl_display_dispatch_pending(client.display);
         }
+        // Send any queued requests (the commit that triggers configure)
+        // before waiting for events.
+        wl_display_flush(client.display);
         pollfd p{fd, POLLIN, 0};
         const int ready = poll(&p, 1, slice);
         if (ready > 0 && (p.revents & POLLIN) != 0) {
