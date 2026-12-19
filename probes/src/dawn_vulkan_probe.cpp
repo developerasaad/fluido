@@ -494,6 +494,8 @@ int main() {
         target_desc.dimension = WGPUTextureDimension_2D;
         target_desc.size = {kSize, kSize, 1};
         target_desc.format = kSceneFormat;
+        target_desc.mipLevelCount = 1;
+        target_desc.sampleCount = 1;
         blend.target = wgpuDeviceCreateTexture(gpu.device, &target_desc);
         if (blend.target != nullptr) blend.target_view = wgpuTextureCreateView(blend.target, nullptr);
         check(blend.target != nullptr && blend.target_view != nullptr, "create premultiplied-alpha target");
