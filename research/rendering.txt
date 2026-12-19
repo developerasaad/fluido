@@ -269,3 +269,93 @@ PHASE1-PIN-SOURCE
     the library against the same pin from the same file.
 
 End of rendering research notes.
+
+--------------------------------------------------------------------------------
+Phase 2 graphics engine record
+--------------------------------------------------------------------------------
+
+PHASE2-RENDER-ARCH
+    Classification: FLUIDO DECISION (implemented per IMPLEMENTATION.txt 8)
+    Source(s): IMPLEMENTATION.txt section 8; ARCHITECTURE.txt sections 5.6,
+    7.4-7.6; the Phase 0 probe evidence above (DAWN-PIN-C-API facts).
+    Finding: the graphics engine implemented in this phase:
+    - Public surface (include/fluido/graphics): Path (builder + both fill
+      rules), Shape (rect/rounded/ellipse), ImagePixels/Image (checked
+      decode boundary, RGBA8 sRGB input converted to linear premultiplied
+      RGBA16Float at create), Material (solid alternative of the tagged
+      value; frost/glass join at their phase), Painter (ordered recording
+      with RAII scope tokens for clip/transform/opacity/isolated groups),
+      RenderFrame (immutable move-only payload with the display list,
+      extents, surface identity and damage policy), Renderer (target
+      acquisition, image lifecycle, render, explicit blocking readback).
+      Clips are enforced exactly under axis-aligned accumulated transforms
+      (scissor); a clip under a rotated/sheared transform is rejected at
+      record time and at plan time with Unsupported instead of degrading
+      into a bounding box (documented phase boundary; masks arrive with
+      material isolation).
+    - Coverage routes: analytic SDF in the fragment shader for the common
+      primitives (one quad, local-space distance through the inverse
+      transform, one-pixel coverage band); ONE bounded rasterization route
+      for general paths and strokes: 4x4 supersampled scanline winding
+      (16 coverage levels, exact on half-plane geometry, deterministic on
+      edge-exact samples) with CPU stroke outline construction (miter with
+      limit, bevel, round joins, butt/round/square caps; the outline fills
+      with the winding rule so self-intersections are the union). No second
+      rasterizer; masks are cached by exact geometry (hash advisory,
+      equality decides).
+    - Scene: persistent per-surface RGBA16Float texture as the source of
+      truth; per-surface CPU scene state keeps the last successfully
+      rendered display list and extent; damage = index-wise diff of the
+      lists with target-space command footprints (scope pushes carry the
+      union of their members' clipped bounds); first frame, extent change
+      or a declared full damage degrade to full repaint. Execution clears
+      the damaged region, re-draws every command intersecting it (each
+      clipped to the damaged region), then one output pass converts the
+      whole scene into the target exactly once (sRGB encode in the shader
+      into a plain unorm attachment; linear premul targets stored as-is).
+      Group isolation renders into pooled full-extent layer textures and
+      composites once at the group opacity.
+    - Validation and loss: each render pushes a validation error scope;
+      the outcomes are drained (blocking, WaitAnyOnly) only at the
+      explicit readback and teardown points, so normal frames never wait
+      on the GPU. A drained validation failure fails the readback with
+      GpuFailure and invalidates the device generation. The pinned C API
+      surface carries no device-lost callback entry point verified by this
+      repository's evidence; loss is handled through generation
+      invalidation and the validation path, and no physical recovery is
+      claimed.
+    Warranted file splits beyond the ARCHITECTURE.txt section 10 inventory,
+    each carrying a real phase responsibility (no empty placeholders):
+    raster.hpp/.cpp (the rasterization route of IMPLEMENTATION 8.1),
+    path_geometry.hpp/.cpp (flattening + stroke outline construction),
+    render_frame.cpp (the public payload's out-of-line members).
+    Implication: the acceptance evidence for the phase is the CI GPU
+    fixture (run links in TASKS.txt); the CPU-side tests
+    (raster/damage/painter/path/image) also pass in the local sandbox
+    against the compiled foundation+graphics CPU code.
+
+PHASE2-DAWN-LINKING
+    Classification: FLUIDO DECISION
+    Source(s): FLUIDO-OLD-DAWN recipe (validated at this pin); PHASE1-PIN-
+    SOURCE.
+    Finding: the library build fetches the pinned Dawn through the same
+    fluido_fetch_dawn() macro of cmake/dependencies.cmake that the probe
+    build uses (single option set: DAWN_FETCH_DEPENDENCIES, Vulkan-only,
+    no samples/tests/GLFW, C++ modules off for GCC). Both consumers set
+    CMAKE_POSITION_INDEPENDENT_CODE ON before fetching so the cached Dawn
+    build is one compatible configuration that links into the shared
+    libfluido.so. The Dawn build directory under FLUIDO_DEP_CACHE is shared
+    by the library and probe projects and CI jobs (the key hashes
+    cmake/dependencies.cmake and probes/CMakeLists.txt; the key changed
+    with this phase's dependencies.cmake, so one full Dawn rebuild is
+    expected on the first Phase 2 run before the cache restabilizes).
+    The sanitizer preset applies its flags only to first-party targets
+    (added after the Dawn targets exist), so the instrumented library
+    reuses the same uninstrumented Dawn objects as the release build.
+    The include/domain checker enforces the declared backend seam: only
+    the private src/graphics/dawn/ units may include <webgpu/webgpu.h>,
+    and only the graphics CPU-side tests may use their designated private
+    seams (display_list, damage_region, scene, render_plan, raster,
+    path_geometry).
+
+End of rendering research notes.
