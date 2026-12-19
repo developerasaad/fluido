@@ -9,17 +9,19 @@
 
 # --- Foundation unit tests ---------------------------------------------------
 set(FLUIDO_FOUNDATION_TESTS
-    foundation/color_tests
-    foundation/error_tests
-    foundation/geometry_tests
-    foundation/identity_tests
-    foundation/time_tests
-    foundation/transform_tests)
+    color
+    error
+    geometry
+    identity
+    time
+    transform)
 
-foreach(test IN LISTS FLUIDO_FOUNDATION_TESTS)
-    add_executable(${test} ${test}.cpp)
+foreach(name IN LISTS FLUIDO_FOUNDATION_TESTS)
+    set(test foundation_${name}_tests)
+    add_executable(${test} foundation/${name}_tests.cpp)
     target_link_libraries(${test} PRIVATE fluido)
-    target_include_directories(${test} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+    target_include_directories(${test}
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
        CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         target_compile_options(${test} PRIVATE -Wall -Wextra)
