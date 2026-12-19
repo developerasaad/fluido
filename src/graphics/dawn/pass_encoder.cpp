@@ -71,13 +71,16 @@ MaskEntry* MaskCache::find(const MaskKey& key) {
     return &it->second.second;
 }
 
-void MaskCache::insert(const MaskKey& key, MaskEntry&& entry) {
+MaskEntry& MaskCache::insert(const MaskKey& key, MaskEntry&& entry) {
     // Bounded: the oldest inserted entry is dropped first.
     if (entries_.size() >= kMaxEntries && !entries_.empty()) {
         entries_.erase(entries_.begin());
     }
-    entries_.emplace(hash_mask_key(key),
-                     std::make_pair(key, std::move(entry)));
+    const auto [it, inserted] =
+        entries_.emplace(hash_mask_key(key),
+                         std::make_pair(key, std::move(entry)));
+    (void)inserted;
+    return it->second.second;
 }
 
 PassEncoder::PassEncoder(const Inputs& inputs) : inputs_(inputs) {}
