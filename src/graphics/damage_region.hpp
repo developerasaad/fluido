@@ -14,6 +14,11 @@
 
 #include <fluido/foundation/geometry.hpp>
 
+// Export control for the designated test seam (see foundation/geometry.hpp).
+#ifndef FLUIDO_API
+#define FLUIDO_API
+#endif
+
 namespace fluido {
 
 class DamageRegion {
@@ -43,12 +48,12 @@ public:
 
     // Rectangles clamped into the given extent; a full region is the whole
     // extent. Pixel coordinates are integers stored in float components.
-    std::vector<Rect> clamped_rects(const PixelSize& extent) const;
-    Rect bounding_rect(const PixelSize& extent) const;
+    FLUIDO_API std::vector<Rect> clamped_rects(const PixelSize& extent) const;
+    FLUIDO_API Rect bounding_rect(const PixelSize& extent) const;
 
     // Exact area of the union of the clamped rectangles, or the full extent
     // area. Computed by a horizontal sweep over the interval set.
-    std::uint64_t pixel_count(const PixelSize& extent) const;
+    FLUIDO_API std::uint64_t pixel_count(const PixelSize& extent) const;
 
     const std::vector<Rect>& rects() const noexcept { return rects_; }
 

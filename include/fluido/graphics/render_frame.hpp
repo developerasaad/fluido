@@ -48,24 +48,24 @@ struct RenderFrameInfo {
 // Ownership is move-only; a moved-from frame is invalid.
 class RenderFrame {
 public:
-    RenderFrame();
-    RenderFrame(RenderFrame&&) noexcept;
-    RenderFrame& operator=(RenderFrame&&) noexcept;
-    ~RenderFrame();
+    FLUIDO_API RenderFrame();
+    FLUIDO_API RenderFrame(RenderFrame&&) noexcept;
+    FLUIDO_API RenderFrame& operator=(RenderFrame&&) noexcept;
+    FLUIDO_API ~RenderFrame();
 
     bool is_valid() const noexcept { return impl_ != nullptr; }
 
-    SurfaceId surface() const noexcept;
-    std::uint64_t scene_generation() const noexcept;
-    MonotonicTime timestamp() const noexcept;
-    Size logical_size() const noexcept;
-    PixelSize pixel_size() const noexcept;
-    Scale scale() const noexcept;
-    bool full_damage() const noexcept;
+    FLUIDO_API SurfaceId surface() const noexcept;
+    FLUIDO_API std::uint64_t scene_generation() const noexcept;
+    FLUIDO_API MonotonicTime timestamp() const noexcept;
+    FLUIDO_API Size logical_size() const noexcept;
+    FLUIDO_API PixelSize pixel_size() const noexcept;
+    FLUIDO_API Scale scale() const noexcept;
+    FLUIDO_API bool full_damage() const noexcept;
 
     // Interior access for the renderer; the display list type itself stays
     // private to the graphics domain.
-    const DisplayList& display_list() const noexcept;
+    FLUIDO_API const DisplayList& display_list() const noexcept;
 
 private:
     friend class Painter;

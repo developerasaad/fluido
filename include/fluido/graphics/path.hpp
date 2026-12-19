@@ -65,12 +65,12 @@ public:
 
     Path() = default;
 
-    Path& move_to(const Point& point);
-    Path& line_to(const Point& point);
-    Path& quadratic_to(const Point& control, const Point& end);
-    Path& cubic_to(const Point& control_a, const Point& control_b,
-                   const Point& end);
-    Path& close();
+    FLUIDO_API Path& move_to(const Point& point);
+    FLUIDO_API Path& line_to(const Point& point);
+    FLUIDO_API Path& quadratic_to(const Point& control, const Point& end);
+    FLUIDO_API Path& cubic_to(const Point& control_a, const Point& control_b,
+                              const Point& end);
+    FLUIDO_API Path& close();
 
     void set_fill_rule(FillRule rule) noexcept { fill_rule_ = rule; }
     FillRule fill_rule() const noexcept { return fill_rule_; }
@@ -79,12 +79,12 @@ public:
     // recorded point is finite; non-finite input records the path invalid
     // and a recording that draws it fails to finish.
     bool is_empty() const noexcept { return segments_.empty(); }
-    bool is_valid() const noexcept;
+    FLUIDO_API bool is_valid() const noexcept;
 
     // Conservative bounds of the recorded geometry: the bounding box of all
     // segment points including curve control points, so no drawn coverage
     // lies outside it. An empty path has an empty bounds.
-    Rect bounds() const noexcept;
+    FLUIDO_API Rect bounds() const noexcept;
 
     const std::vector<Segment>& segments() const noexcept { return segments_; }
 

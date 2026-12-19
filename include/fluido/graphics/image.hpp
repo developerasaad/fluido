@@ -56,7 +56,7 @@ struct ImagePixels {
     // Rgba8Srgb, stride at least one row, total size within a bounded
     // product (checked multiplication), data covering exactly stride *
     // (height - 1) + width * 4 bytes or more.
-    [[nodiscard]] Result<void> validate() const noexcept;
+    [[nodiscard]] FLUIDO_API Result<void> validate() const noexcept;
 };
 
 // A checked image resource handle returned by Renderer::create_image. The

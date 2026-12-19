@@ -63,13 +63,13 @@ struct TargetDescriptor {
 // touched it completes, after which destruction retires it.
 class RenderTarget {
 public:
-    RenderTarget();
-    RenderTarget(RenderTarget&&) noexcept;
-    RenderTarget& operator=(RenderTarget&&) noexcept;
-    ~RenderTarget();
+    FLUIDO_API RenderTarget();
+    FLUIDO_API RenderTarget(RenderTarget&&) noexcept;
+    FLUIDO_API RenderTarget& operator=(RenderTarget&&) noexcept;
+    FLUIDO_API ~RenderTarget();
 
     bool is_valid() const noexcept { return impl_ != nullptr; }
-    const TargetMetadata& metadata() const noexcept;
+    FLUIDO_API const TargetMetadata& metadata() const noexcept;
 
 private:
     friend class Renderer;

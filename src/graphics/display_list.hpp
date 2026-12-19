@@ -22,6 +22,11 @@
 #include <fluido/graphics/path.hpp>
 #include <fluido/graphics/shape.hpp>
 
+// Export control for the designated test seam (see foundation/geometry.hpp).
+#ifndef FLUIDO_API
+#define FLUIDO_API
+#endif
+
 namespace fluido {
 
 class DisplayList {
@@ -100,7 +105,7 @@ public:
     bool pop_if_push_matches(Kind push_kind);
 
     const std::vector<Command>& commands() const noexcept { return commands_; }
-    bool is_balanced() const noexcept;
+    FLUIDO_API bool is_balanced() const noexcept;
     bool is_failed() const noexcept { return failed_; }
     void mark_failed() noexcept { failed_ = true; }
 

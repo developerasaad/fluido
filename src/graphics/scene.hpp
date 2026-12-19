@@ -14,6 +14,11 @@
 
 #include <fluido/graphics/render_frame.hpp>
 
+// Export control for the designated test seam (see foundation/geometry.hpp).
+#ifndef FLUIDO_API
+#define FLUIDO_API
+#endif
+
 namespace fluido {
 
 struct SurfaceSceneState {
@@ -37,7 +42,7 @@ struct SurfaceSceneState {
 // lists. Equal commands render identically wherever the accumulated scope
 // state is equal, and the damaged region is rebuilt from every command
 // intersecting it, so equal commands outside the damage stay valid.
-[[nodiscard]] DamageRegion compute_scene_damage(
+[[nodiscard]] FLUIDO_API DamageRegion compute_scene_damage(
     const SurfaceSceneState& state, const RenderFrame& frame);
 
 } // namespace fluido

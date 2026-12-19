@@ -19,6 +19,11 @@
 #include <fluido/foundation/geometry.hpp>
 #include <fluido/graphics/path.hpp>
 
+// Export control for the designated test seam (see foundation/geometry.hpp).
+#ifndef FLUIDO_API
+#define FLUIDO_API
+#endif
+
 namespace fluido {
 
 struct RasterMask {
@@ -34,7 +39,7 @@ struct RasterMask {
 // beyond the extent; the winding sweep still accounts for their crossings
 // so partial coverage at the mask edges is correct. Degenerate subpaths
 // (fewer than three points) contribute nothing.
-[[nodiscard]] RasterMask rasterize_region(
+[[nodiscard]] FLUIDO_API RasterMask rasterize_region(
     std::uint32_t width, std::uint32_t height,
     const std::vector<std::vector<Point>>& subpaths, FillRule rule);
 
