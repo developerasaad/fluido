@@ -161,7 +161,7 @@ public:
     const SpacingTokens& spacing() const noexcept { return spacing_; }
 
     // Resolved text style of one role under the effective text scale.
-    TextStyle text_style(TextRole role) const noexcept;
+    FLUIDO_API TextStyle text_style(TextRole role) const noexcept;
 
     // Preference echoes consumed by later phases (borders, motion,
     // direction, activity, text scale).
@@ -215,5 +215,10 @@ private:
     ContrastPreference contrast_ = ContrastPreference::Standard;
     TransparencyPreference transparency_ = TransparencyPreference::Standard;
 };
+
+// Equality of resolved snapshots is part of the exported surface: the
+// deterministic resolution checks of the tests compare generations.
+FLUIDO_API bool operator==(const AppearanceSnapshot& a,
+                           const AppearanceSnapshot& b) noexcept;
 
 } // namespace fluido

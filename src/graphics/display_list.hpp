@@ -121,7 +121,7 @@ public:
     // Conservative local-space bounds of one command's visual footprint,
     // including the stroke width padding of stroked paths. Returns an empty
     // rect for scope-only commands and degenerate draws.
-    Rect command_bounds(const Command& command) const;
+    FLUIDO_API Rect command_bounds(const Command& command) const;
 
     friend bool operator==(const DisplayList& a, const DisplayList& b) noexcept {
         return a.commands_ == b.commands_;

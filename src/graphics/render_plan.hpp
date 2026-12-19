@@ -74,6 +74,7 @@ struct RenderPlan {
 // accumulated transform (the painter already rejects them at record time;
 // this is the owning re-check), and returns the ordered entries with
 // resolved state.
-[[nodiscard]] Result<RenderPlan> build_render_plan(const RenderFrame& frame);
+[[nodiscard]] FLUIDO_API Result<RenderPlan> build_render_plan(
+    const RenderFrame& frame);
 
 } // namespace fluido
