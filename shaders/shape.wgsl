@@ -6,24 +6,7 @@
 // image draws and the damage clear write. Composited with common.wgsl.
 
 fn shape_distance(p: DrawParams, local: vec2f) -> f32 {
-    let b = p.bounds;
-    let extent = vec2f((b.z - b.x) * 0.5, (b.w - b.y) * 0.5);
-    let center = vec2f((b.z + b.x) * 0.5, (b.w + b.y) * 0.5);
-    let d = local - center;
-    let kind = p.shape.x;
-    if (kind == 0.0) {
-        let q = abs(d) - extent;
-        return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0);
-    }
-    if (kind == 1.0) {
-        let r = clamp(p.shape.y, 0.0, min(extent.x, extent.y));
-        let q = abs(d) - extent + vec2f(r);
-        return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
-    }
-    // Ellipse: normalized radial distance scaled by the minor semi-axis;
-    // exact for circles and a bounded approximation otherwise.
-    let nd = length(d / max(extent, vec2f(1e-9)));
-    return (nd - 1.0) * min(extent.x, extent.y);
+    return shape_local_distance(p.bounds, p.shape, local);
 }
 
 @fragment

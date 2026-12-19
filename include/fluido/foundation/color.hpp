@@ -73,6 +73,17 @@ public:
     // Straight-alpha sRGB bytes: unassociate alpha, encode each channel.
     FLUIDO_API Srgb8 to_srgb8() const;
 
+    // Relative luminance in the WCAG 2.2 sense (design.txt 4.4 adopts it as
+    // the measurable instrument): the sRGB-defined weighted sum of the
+    // straight linear channels. A fully transparent color has no visible
+    // luminance and reads as zero.
+    [[nodiscard]] FLUIDO_API double relative_luminance() const noexcept;
+
+    // WCAG 2.2 contrast ratio (L1 + 0.05) / (L2 + 0.05) of two colors by
+    // relative luminance; 1 is identical, 21 the black/white extreme.
+    [[nodiscard]] FLUIDO_API static double contrast_ratio(
+        const Color& a, const Color& b) noexcept;
+
     constexpr bool is_transparent() const noexcept { return a_ == 0.0F; }
     constexpr bool is_opaque() const noexcept { return a_ == 1.0F; }
 

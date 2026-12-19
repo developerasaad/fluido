@@ -34,6 +34,14 @@ public:
     WGPURenderPipeline image() const { return image_.get(); }
     WGPURenderPipeline clear() const { return clear_.get(); }
     WGPURenderPipeline layer() const { return layer_.get(); }
+    // Material pass pipelines: the backdrop seed, the two blur-chain
+    // stages and the material shader itself.
+    WGPURenderPipeline seed() const { return seed_.get(); }
+    WGPURenderPipeline downsample() const { return downsample_.get(); }
+    WGPURenderPipeline upsample() const { return upsample_.get(); }
+    WGPURenderPipeline material() const { return material_.get(); }
+    // The debug luminance statistics compute shader.
+    WGPUComputePipeline luminance() const { return luminance_.get(); }
     // The output conversion runs into the target's native format; one
     // pipeline exists per supported target format.
     WGPURenderPipeline output(TargetFormat target_format) const;
@@ -43,6 +51,17 @@ public:
     }
     WGPUBindGroupLayout source_layout() const {
         return source_layout_.get();
+    }
+    // The blur bind group: fine and coarse textures plus the sampler.
+    WGPUBindGroupLayout blur_layout() const { return blur_layout_.get(); }
+    // The material records bind group (parameters and shapes storages).
+    WGPUBindGroupLayout materials_layout() const {
+        return materials_layout_.get();
+    }
+    // The luminance bind group layout (uniform, statistics storage,
+    // measured texture and sampler).
+    WGPUBindGroupLayout luminance_layout() const {
+        return luminance_layout_.get();
     }
     WGPUSampler nearest_sampler() const { return nearest_.get(); }
     WGPUSampler linear_sampler() const { return linear_.get(); }
@@ -54,6 +73,19 @@ public:
     [[nodiscard]] BindGroupHandle make_source_group(
         WGPUDevice device, WGPUTextureView view,
         WGPUSampler sampler) const;
+    // Bind group of the blur chain (fine texture, sampler, coarse
+    // texture) for the blur pipeline's group 1.
+    [[nodiscard]] BindGroupHandle make_blur_group(
+        WGPUDevice device, WGPUTextureView fine, WGPUTextureView second,
+        WGPUSampler sampler) const;
+    // Bind group of the material records (parameters and shapes).
+    [[nodiscard]] BindGroupHandle make_materials_group(
+        WGPUDevice device, WGPUBuffer parameters, WGPUBuffer shapes) const;
+    // Bind group of the luminance measurement (info uniform, statistics
+    // storage, measured texture and sampler).
+    [[nodiscard]] BindGroupHandle make_luminance_group(
+        WGPUDevice device, WGPUBuffer info, WGPUBuffer stats,
+        WGPUTextureView measured, WGPUSampler sampler) const;
 
 private:
     ShaderModuleHandle module_;
@@ -62,12 +94,24 @@ private:
     RenderPipelineHandle image_;
     RenderPipelineHandle clear_;
     RenderPipelineHandle layer_;
+    RenderPipelineHandle seed_;
+    RenderPipelineHandle downsample_;
+    RenderPipelineHandle upsample_;
+    RenderPipelineHandle material_;
+    ComputePipelineHandle luminance_;
     RenderPipelineHandle output_rgba8_;
     RenderPipelineHandle output_rgba16_;
     BindGroupLayoutHandle params_layout_;
     BindGroupLayoutHandle source_layout_;
+    BindGroupLayoutHandle blur_layout_;
+    BindGroupLayoutHandle materials_layout_;
+    BindGroupLayoutHandle luminance_layout_;
+    BindGroupLayoutHandle empty_luminance_layout_;
     PipelineLayoutHandle params_pipeline_layout_;
     PipelineLayoutHandle source_pipeline_layout_;
+    PipelineLayoutHandle blur_pipeline_layout_;
+    PipelineLayoutHandle material_pipeline_layout_;
+    PipelineLayoutHandle luminance_pipeline_layout_;
     SamplerHandle nearest_;
     SamplerHandle linear_;
 };

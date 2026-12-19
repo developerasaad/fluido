@@ -59,7 +59,7 @@ endif()
 # ---------------------------------------------------------------------------
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_shaders.cmake)
 embed_fluido_shaders(
-    SOURCES common shape composite
+    SOURCES common shape composite blur glass luminance
     OUT FLUIDO_EMBEDDED_SHADERS)
 
 fluido_add_domain_module(
@@ -70,6 +70,24 @@ fluido_add_domain_module(
         src/foundation/color.cpp)
 
 fluido_add_domain_module(
+    animation
+    SOURCES
+        src/animation/spring.cpp
+        src/animation/curve.cpp
+        src/animation/animation.cpp
+        src/animation/timeline.cpp
+        src/animation/transaction.cpp
+    DEPENDS_ON
+        foundation)
+
+fluido_add_domain_module(
+    text
+    SOURCES
+        src/text/text_style.cpp
+    DEPENDS_ON
+        foundation)
+
+fluido_add_domain_module(
     graphics
     SOURCES
         src/graphics/path.cpp
@@ -77,6 +95,7 @@ fluido_add_domain_module(
         src/graphics/raster.cpp
         src/graphics/shape.cpp
         src/graphics/image.cpp
+        src/graphics/material.cpp
         src/graphics/painter.cpp
         src/graphics/display_list.cpp
         src/graphics/damage_region.cpp
@@ -93,7 +112,20 @@ fluido_add_domain_module(
         src/graphics/dawn/readback.cpp
         ${FLUIDO_EMBEDDED_SHADERS}
     DEPENDS_ON
-        foundation)
+        foundation
+        text)
+
+fluido_add_domain_module(
+    appearance
+    SOURCES
+        src/appearance/appearance.cpp
+        src/appearance/tokens.cpp
+        src/appearance/material_recipes.cpp
+    DEPENDS_ON
+        foundation
+        text
+        graphics
+        animation)
 
 # The graphics backend is the declared narrow vendor seam of
 # ARCHITECTURE.txt section 2: only the private Dawn implementation units

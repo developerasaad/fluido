@@ -182,4 +182,141 @@ ReadbackOutcome read_target_pixels(WGPUInstance instance, WGPUDevice device,
     return outcome;
 }
 
+namespace {
+
+// Blocking map helper shared by the pixel readback; returns nullptr on a
+// failed map.
+const void* map_and_wait(WGPUInstance instance, WGPUBuffer buffer,
+                         WGPUMapMode mode, std::uint64_t bytes) {
+    struct MapRequest {
+        WGPUMapAsyncStatus status = WGPUMapAsyncStatus_Error;
+    };
+    MapRequest request;
+    WGPUBufferMapCallbackInfo info{};
+    info.mode = WGPUCallbackMode_WaitAnyOnly;
+    info.callback = [](WGPUMapAsyncStatus status, WGPUStringView, void* d1,
+                       void*) {
+        static_cast<MapRequest*>(d1)->status = status;
+    };
+    info.userdata1 = &request;
+    const WGPUFuture future =
+        wgpuBufferMapAsync(buffer, mode, 0, bytes, info);
+    wait_future(instance, future);
+    if (request.status != WGPUMapAsyncStatus_Success) {
+        return nullptr;
+    }
+    return mode == WGPUMapMode_Read
+               ? wgpuBufferGetConstMappedRange(buffer, 0, bytes)
+               : wgpuBufferGetMappedRange(buffer, 0, bytes);
+}
+
+} // namespace
+
+LuminanceOutcome measure_target_luminance(
+    WGPUInstance instance, WGPUDevice device, WGPUQueue queue,
+    const Pipelines& pipelines, WGPUTextureView measured, const Rect& roi,
+    const PixelSize& extent) {
+    LuminanceOutcome outcome;
+    // Uniform record: roi (vec4) + tex_size (vec2) + padding to the
+    // 16-byte uniform stride.
+    float info_bytes[8] = {roi.left(), roi.top(), roi.right(),
+                           roi.bottom(), float(extent.width),
+                           float(extent.height), 0.0F, 0.0F};
+
+    BufferHandle info_buffer;
+    {
+        WGPUBufferDescriptor desc{};
+        desc.label = sv("luminance-info");
+        desc.size = sizeof(info_bytes);
+        desc.usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst;
+        info_buffer = BufferHandle(wgpuDeviceCreateBuffer(device, &desc));
+        if (!info_buffer) {
+            outcome.failure = "luminance info buffer creation failed";
+            return outcome;
+        }
+    }
+    BufferHandle stats_buffer;
+    {
+        WGPUBufferDescriptor desc{};
+        desc.label = sv("luminance-stats");
+        desc.size = 8;
+        desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc |
+                      WGPUBufferUsage_MapRead;
+        stats_buffer = BufferHandle(wgpuDeviceCreateBuffer(device, &desc));
+        if (!stats_buffer) {
+            outcome.failure = "luminance stats buffer creation failed";
+            return outcome;
+        }
+    }
+    wgpuQueueWriteBuffer(queue, info_buffer.get(), 0, info_bytes,
+                          sizeof(info_bytes));
+
+    BindGroupHandle group = pipelines.make_luminance_group(
+        device, info_buffer.get(), stats_buffer.get(), measured,
+        pipelines.nearest_sampler());
+    if (!group) {
+        outcome.failure = "luminance bind group creation failed";
+        return outcome;
+    }
+
+    wgpuDevicePushErrorScope(device, WGPUErrorFilter_Validation);
+    {
+        WGPUCommandEncoderDescriptor desc{};
+        desc.label = sv("luminance-measure");
+        CommandEncoderHandle encoder(
+            wgpuDeviceCreateCommandEncoder(device, &desc));
+        if (!encoder) {
+            outcome.failure = "luminance encoder creation failed";
+            return outcome;
+        }
+        WGPUComputePassEncoder compute =
+            wgpuCommandEncoderBeginComputePass(encoder.get(), nullptr);
+        wgpuComputePassEncoderSetPipeline(compute, pipelines.luminance());
+        wgpuComputePassEncoderSetBindGroup(compute, 3, group.get(), 0, nullptr);
+        wgpuComputePassEncoderDispatchWorkgroups(compute, 1, 1, 1);
+        wgpuComputePassEncoderEnd(compute);
+        wgpuComputePassEncoderRelease(compute);
+        CommandBufferScope commands(
+            wgpuCommandEncoderFinish(encoder.get(), nullptr));
+        if (!commands.get()) {
+            outcome.failure = "luminance command encoding failed";
+            return outcome;
+        }
+        WGPUCommandBuffer command = commands.get();
+        wgpuQueueSubmit(queue, 1, &command);
+    }
+    {
+        PopOutcome pop;
+        WGPUPopErrorScopeCallbackInfo pop_info{};
+        pop_info.mode = WGPUCallbackMode_WaitAnyOnly;
+        pop_info.callback = &on_pop;
+        pop_info.userdata1 = &pop;
+        const WGPUFuture pop_future =
+            wgpuDevicePopErrorScope(device, pop_info);
+        wait_future(instance, pop_future);
+        if (pop.called && !pop.ok) {
+            outcome.failure = std::string("luminance measure failed validation: ") +
+                              pop.message;
+            return outcome;
+        }
+        if (!pop.called) {
+            outcome.failure = "luminance error scope outcome did not arrive";
+            return outcome;
+        }
+    }
+    const void* mapped = map_and_wait(instance, stats_buffer.get(),
+                                      WGPUMapMode_Read, 8);
+    if (mapped == nullptr) {
+        outcome.failure = "luminance stats map failed";
+        return outcome;
+    }
+    float stats[2] = {0.0F, 0.0F};
+    std::memcpy(stats, mapped, sizeof(stats));
+    wgpuBufferUnmap(stats_buffer.get());
+    outcome.mean = double(stats[0]);
+    outcome.deviation = double(stats[1]);
+    outcome.ok = true;
+    return outcome;
+}
+
 } // namespace fluido::graphics::dawn_backend

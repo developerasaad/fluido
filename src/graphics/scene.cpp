@@ -59,7 +59,8 @@ std::vector<Rect> command_footprints(const DisplayList& list,
         case DisplayList::Kind::PushClip:
         case DisplayList::Kind::PushTransform:
         case DisplayList::Kind::PushOpacity:
-        case DisplayList::Kind::BeginGroup: {
+        case DisplayList::Kind::BeginGroup:
+        case DisplayList::Kind::PushMaterialGroup: {
             ScopeAccumulator scope;
             scope.push_index = i;
             if (command.kind == DisplayList::Kind::PushClip) {
@@ -80,7 +81,8 @@ std::vector<Rect> command_footprints(const DisplayList& list,
         case DisplayList::Kind::PopClip:
         case DisplayList::Kind::PopTransform:
         case DisplayList::Kind::PopOpacity:
-        case DisplayList::Kind::EndGroup: {
+        case DisplayList::Kind::EndGroup:
+        case DisplayList::Kind::PopMaterialGroup: {
             // Scopes nest properly (the painter's LIFO stack), so the pop
             // closes the innermost open scope.
             if (!scopes.empty()) {

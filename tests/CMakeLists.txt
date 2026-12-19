@@ -38,6 +38,28 @@ target_compile_definitions(foundation_version_tests PRIVATE
     FLUIDO_PROJECT_VERSION="${PROJECT_VERSION}")
 add_test(NAME foundation_version_tests COMMAND foundation_version_tests)
 
+# --- Animation tests ------------------------------------------------------------
+add_executable(animation_tests animation/animation_tests.cpp)
+target_link_libraries(animation_tests PRIVATE fluido)
+target_include_directories(animation_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(animation_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME animation_tests COMMAND animation_tests)
+
+# --- Appearance tests ------------------------------------------------------------
+add_executable(appearance_tests appearance/appearance_tests.cpp)
+target_link_libraries(appearance_tests PRIVATE fluido)
+target_include_directories(appearance_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(appearance_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME appearance_tests COMMAND appearance_tests)
+
 # --- Graphics tests ------------------------------------------------------------
 # CPU-side tests use the designated private seams of the graphics domain
 # (ARCHITECTURE.txt: tests may depend on declared private seams); the GPU
@@ -47,7 +69,8 @@ set(FLUIDO_GRAPHICS_CPU_TESTS
     graphics_raster
     graphics_painter
     graphics_damage
-    graphics_image)
+    graphics_image
+    graphics_material)
 
 function(fluido_graphics_cpu_test name)
     set(test ${name}_tests)
@@ -80,12 +103,27 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
 endif()
 add_test(NAME graphics_render_tests COMMAND graphics_render_tests)
 
+# The GPU material laboratory (DESIGN.txt 13.1 subset of this phase): the
+# same device requirement as graphics_render_tests.
+add_executable(material_render_tests graphics/material_render_tests.cpp)
+target_link_libraries(material_render_tests PRIVATE fluido)
+target_include_directories(material_render_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(material_render_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME material_render_tests COMMAND material_render_tests)
+
 # --- Header isolation: every public header compiles as the first include ----
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/header_isolation")
 set(FLUIDO_PUBLIC_HEADERS
     fluido.hpp version.hpp
     foundation/color.hpp foundation/error.hpp foundation/geometry.hpp
     foundation/identity.hpp foundation/time.hpp foundation/transform.hpp
+    animation/animation.hpp animation/curve.hpp animation/spring.hpp
+    text/text_style.hpp
+    appearance/appearance.hpp appearance/preferences.hpp
     graphics/image.hpp graphics/material.hpp graphics/painter.hpp
     graphics/path.hpp graphics/render_frame.hpp graphics/renderer.hpp
     graphics/shape.hpp)

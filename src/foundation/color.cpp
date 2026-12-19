@@ -72,4 +72,29 @@ Srgb8 Color::to_srgb8() const {
                                                : alpha_byte)};
 }
 
+double Color::relative_luminance() const noexcept {
+    if (a_ <= 0.0F) {
+        // A fully transparent color has no visible luminance.
+        return 0.0;
+    }
+    const double alpha = double(a_);
+    // Straight linear channels (the WCAG definition operates on the
+    // displayed color, not the premultiplied storage form).
+    const double r = double(r_) / alpha;
+    const double g = double(g_) / alpha;
+    const double b = double(b_) / alpha;
+    auto channel = [](double c) noexcept {
+        return c < 0.0 ? 0.0 : c > 1.0 ? 1.0 : c;
+    };
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+double Color::contrast_ratio(const Color& a, const Color& b) noexcept {
+    const double l1 = a.relative_luminance();
+    const double l2 = b.relative_luminance();
+    const double lighter = l1 > l2 ? l1 : l2;
+    const double darker = l1 > l2 ? l2 : l1;
+    return (lighter + 0.05) / (darker + 0.05);
+}
+
 } // namespace fluido

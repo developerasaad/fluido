@@ -82,6 +82,15 @@ public:
     // Scoped state. clip() and the drawing methods validate their inputs;
     // recording failures mark the painter failed and finish() reports them.
     class Scope;
+    // Explicit material group scope (DESIGN.txt 7.5): the frost/glass
+    // shapes recorded inside merge smoothly within `merge_distance`
+    // logical units through a bounded SDF union. The group's members must
+    // be Shape draws with material descriptions; a plain solid draw inside
+    // the scope is a normal draw, not a member. The id identifies the
+    // logical cluster; nesting material groups is not supported.
+    [[nodiscard]] FLUIDO_API Scope material_group(MaterialGroupId id,
+                                                  float merge_distance);
+
     [[nodiscard]] FLUIDO_API Scope clip(const Rect& rect);
     [[nodiscard]] FLUIDO_API Scope transform(const Transform& transform);
     [[nodiscard]] FLUIDO_API Scope opacity(float alpha);

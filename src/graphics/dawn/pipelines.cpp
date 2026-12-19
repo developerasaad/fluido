@@ -14,6 +14,9 @@ namespace fluido::graphics::dawn_backend {
 extern const char* const common_wgsl;
 extern const char* const shape_wgsl;
 extern const char* const composite_wgsl;
+extern const char* const blur_wgsl;
+extern const char* const glass_wgsl;
+extern const char* const luminance_wgsl;
 
 namespace {
 
@@ -84,7 +87,10 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
                            std::string& failure) {
     const std::string source = std::string(common_wgsl) + "\n" +
                                std::string(shape_wgsl) + "\n" +
-                               std::string(composite_wgsl) + "\n";
+                               std::string(composite_wgsl) + "\n" +
+                               std::string(blur_wgsl) + "\n" +
+                               std::string(glass_wgsl) + "\n" +
+                               std::string(luminance_wgsl) + "\n";
     wgpuDevicePushErrorScope(device, WGPUErrorFilter_Validation);
     module_ = ShaderModuleHandle(
         make_module(device, "fluido-draw-shaders", source));
@@ -150,6 +156,80 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
             return false;
         }
     }
+    // Group 1 (blur variant): the fine source, the sampler and the coarse
+    // second texture of the blur-chain stages.
+    {
+        WGPUBindGroupLayoutEntry entries[3]{};
+        entries[0].binding = 0;
+        entries[0].visibility = WGPUShaderStage_Fragment;
+        entries[0].texture.sampleType = WGPUTextureSampleType_Float;
+        entries[0].texture.viewDimension = WGPUTextureViewDimension_2D;
+        entries[1].binding = 1;
+        entries[1].visibility = WGPUShaderStage_Fragment;
+        entries[1].sampler.type = WGPUSamplerBindingType_Filtering;
+        entries[2].binding = 2;
+        entries[2].visibility = WGPUShaderStage_Fragment;
+        entries[2].texture.sampleType = WGPUTextureSampleType_Float;
+        entries[2].texture.viewDimension = WGPUTextureViewDimension_2D;
+        WGPUBindGroupLayoutDescriptor desc{};
+        desc.label = sv("blur-layout");
+        desc.entryCount = 3;
+        desc.entries = entries;
+        blur_layout_ =
+            BindGroupLayoutHandle(wgpuDeviceCreateBindGroupLayout(device, &desc));
+        if (!blur_layout_) {
+            failure = "blur bind group layout creation failed";
+            return false;
+        }
+    }
+    // Group 2 (material): the material parameter and shape storages.
+    {
+        WGPUBindGroupLayoutEntry entries[2]{};
+        entries[0].binding = 0;
+        entries[0].visibility = WGPUShaderStage_Fragment;
+        entries[0].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+        entries[1].binding = 1;
+        entries[1].visibility = WGPUShaderStage_Fragment;
+        entries[1].buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+        WGPUBindGroupLayoutDescriptor desc{};
+        desc.label = sv("materials-layout");
+        desc.entryCount = 2;
+        desc.entries = entries;
+        materials_layout_ = BindGroupLayoutHandle(
+            wgpuDeviceCreateBindGroupLayout(device, &desc));
+        if (!materials_layout_) {
+            failure = "materials bind group layout creation failed";
+            return false;
+        }
+    }
+    // Group 3 (luminance): the uniform info, the statistics storage, the
+    // measured texture and the sampler of the debug statistics shader.
+    {
+        WGPUBindGroupLayoutEntry entries[4]{};
+        entries[0].binding = 0;
+        entries[0].visibility = WGPUShaderStage_Compute;
+        entries[0].buffer.type = WGPUBufferBindingType_Uniform;
+        entries[1].binding = 1;
+        entries[1].visibility = WGPUShaderStage_Compute;
+        entries[1].buffer.type = WGPUBufferBindingType_Storage;
+        entries[2].binding = 2;
+        entries[2].visibility = WGPUShaderStage_Compute;
+        entries[2].texture.sampleType = WGPUTextureSampleType_Float;
+        entries[2].texture.viewDimension = WGPUTextureViewDimension_2D;
+        entries[3].binding = 3;
+        entries[3].visibility = WGPUShaderStage_Compute;
+        entries[3].sampler.type = WGPUSamplerBindingType_NonFiltering;
+        WGPUBindGroupLayoutDescriptor desc{};
+        desc.label = sv("luminance-layout");
+        desc.entryCount = 4;
+        desc.entries = entries;
+        luminance_layout_ = BindGroupLayoutHandle(
+            wgpuDeviceCreateBindGroupLayout(device, &desc));
+        if (!luminance_layout_) {
+            failure = "luminance bind group layout creation failed";
+            return false;
+        }
+    }
     {
         WGPUBindGroupLayout layout = params_layout_.get();
         WGPUPipelineLayoutDescriptor desc{};
@@ -174,6 +254,66 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
             wgpuDeviceCreatePipelineLayout(device, &desc));
         if (!source_pipeline_layout_) {
             failure = "source pipeline layout creation failed";
+            return false;
+        }
+    }
+    {
+        WGPUBindGroupLayout layouts[2] = {params_layout_.get(),
+                                           blur_layout_.get()};
+        WGPUPipelineLayoutDescriptor desc{};
+        desc.label = sv("blur-pipeline-layout");
+        desc.bindGroupLayoutCount = 2;
+        desc.bindGroupLayouts = layouts;
+        blur_pipeline_layout_ = PipelineLayoutHandle(
+            wgpuDeviceCreatePipelineLayout(device, &desc));
+        if (!blur_pipeline_layout_) {
+            failure = "blur pipeline layout creation failed";
+            return false;
+        }
+    }
+    {
+        WGPUBindGroupLayout layouts[3] = {params_layout_.get(),
+                                           source_layout_.get(),
+                                           materials_layout_.get()};
+        WGPUPipelineLayoutDescriptor desc{};
+        desc.label = sv("material-pipeline-layout");
+        desc.bindGroupLayoutCount = 3;
+        desc.bindGroupLayouts = layouts;
+        material_pipeline_layout_ = PipelineLayoutHandle(
+            wgpuDeviceCreatePipelineLayout(device, &desc));
+        if (!material_pipeline_layout_) {
+            failure = "material pipeline layout creation failed";
+            return false;
+        }
+    }
+    // The luminance compute pipeline uses group 3; the three leading
+    // groups of its layout are empty (nothing before group 3 is declared
+    // by the shader).
+    {
+        WGPUBindGroupLayout empty = nullptr;
+        {
+            WGPUBindGroupLayoutDescriptor desc{};
+            desc.label = sv("empty-layout");
+            desc.entryCount = 0;
+            desc.entries = nullptr;
+            empty = wgpuDeviceCreateBindGroupLayout(device, &desc);
+        }
+        if (empty == nullptr) {
+            failure = "empty bind group layout creation failed";
+            return false;
+        }
+        // Kept alive by the pipeline layout below through member order.
+        empty_luminance_layout_ = BindGroupLayoutHandle(empty);
+        WGPUBindGroupLayout layouts[4] = {empty, empty, empty,
+                                          luminance_layout_.get()};
+        WGPUPipelineLayoutDescriptor desc{};
+        desc.label = sv("luminance-pipeline-layout");
+        desc.bindGroupLayoutCount = 4;
+        desc.bindGroupLayouts = layouts;
+        luminance_pipeline_layout_ = PipelineLayoutHandle(
+            wgpuDeviceCreatePipelineLayout(device, &desc));
+        if (!luminance_pipeline_layout_) {
+            failure = "luminance pipeline layout creation failed";
             return false;
         }
     }
@@ -240,6 +380,20 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
         make_pipeline("damage-clear", "fs_clear", params_pipeline_layout_.get(), nullptr));
     layer_ = RenderPipelineHandle(
         make_pipeline("layer-composite", "fs_layer", source_pipeline_layout_.get(), &over));
+    // Material pass pipelines: the seed and the two blur stages store
+    // without blending (each level is written once); the material shader
+    // composites onto the scene with the premultiplied over blend.
+    seed_ = RenderPipelineHandle(
+        make_pipeline("backdrop-seed", "fs_seed", blur_pipeline_layout_.get(), nullptr));
+    downsample_ = RenderPipelineHandle(
+        make_pipeline("blur-downsample", "fs_downsample",
+                      blur_pipeline_layout_.get(), nullptr));
+    upsample_ = RenderPipelineHandle(
+        make_pipeline("blur-upsample", "fs_upsample",
+                      blur_pipeline_layout_.get(), nullptr));
+    material_ = RenderPipelineHandle(
+        make_pipeline("material-pass", "fs_material",
+                      material_pipeline_layout_.get(), &over));
     // The output conversion stores into the target without blending; the
     // pipeline's color format must match the target attachment, so one
     // variant exists per native target format.
@@ -270,7 +424,23 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
     output_rgba16_ = RenderPipelineHandle(
         make_output("output-rgba16", WGPUTextureFormat_RGBA16Float));
 
-    if (!shape_ || !mask_ || !image_ || !clear_ || !layer_ || !output_rgba8_ ||
+    // The debug luminance statistics compute pipeline.
+    {
+        WGPUComputePipelineDescriptor desc{};
+        desc.label = sv("luminance-compute");
+        desc.layout = luminance_pipeline_layout_.get();
+        desc.compute.module = module_.get();
+        desc.compute.entryPoint = sv("fs_luminance");
+        luminance_ = ComputePipelineHandle(
+            wgpuDeviceCreateComputePipeline(device, &desc));
+        if (!luminance_) {
+            failure = "luminance compute pipeline creation failed";
+            return false;
+        }
+    }
+
+    if (!shape_ || !mask_ || !image_ || !clear_ || !layer_ || !seed_ ||
+        !downsample_ || !upsample_ || !material_ || !output_rgba8_ ||
         !output_rgba16_) {
         failure = "render pipeline creation failed";
         return false;
@@ -312,6 +482,69 @@ BindGroupHandle Pipelines::make_source_group(WGPUDevice device,
     desc.label = sv("source-group");
     desc.layout = source_layout_.get();
     desc.entryCount = 2;
+    desc.entries = entries;
+    return BindGroupHandle(wgpuDeviceCreateBindGroup(device, &desc));
+}
+
+BindGroupHandle Pipelines::make_blur_group(WGPUDevice device,
+                                           WGPUTextureView fine,
+                                           WGPUTextureView second,
+                                           WGPUSampler sampler) const {
+    WGPUBindGroupEntry entries[3]{};
+    entries[0].binding = 0;
+    entries[0].textureView = fine;
+    entries[1].binding = 1;
+    entries[1].sampler = sampler;
+    entries[2].binding = 2;
+    entries[2].textureView = second;
+    WGPUBindGroupDescriptor desc{};
+    desc.label = sv("blur-group");
+    desc.layout = blur_layout_.get();
+    desc.entryCount = 3;
+    desc.entries = entries;
+    return BindGroupHandle(wgpuDeviceCreateBindGroup(device, &desc));
+}
+
+BindGroupHandle Pipelines::make_materials_group(WGPUDevice device,
+                                               WGPUBuffer parameters,
+                                               WGPUBuffer shapes) const {
+    WGPUBindGroupEntry entries[2]{};
+    entries[0].binding = 0;
+    entries[0].buffer = parameters;
+    entries[0].offset = 0;
+    entries[0].size = WGPU_WHOLE_SIZE;
+    entries[1].binding = 1;
+    entries[1].buffer = shapes;
+    entries[1].offset = 0;
+    entries[1].size = WGPU_WHOLE_SIZE;
+    WGPUBindGroupDescriptor desc{};
+    desc.label = sv("materials-group");
+    desc.layout = materials_layout_.get();
+    desc.entryCount = 2;
+    desc.entries = entries;
+    return BindGroupHandle(wgpuDeviceCreateBindGroup(device, &desc));
+}
+
+BindGroupHandle Pipelines::make_luminance_group(
+    WGPUDevice device, WGPUBuffer info, WGPUBuffer stats,
+    WGPUTextureView measured, WGPUSampler sampler) const {
+    WGPUBindGroupEntry entries[4]{};
+    entries[0].binding = 0;
+    entries[0].buffer = info;
+    entries[0].offset = 0;
+    entries[0].size = WGPU_WHOLE_SIZE;
+    entries[1].binding = 1;
+    entries[1].buffer = stats;
+    entries[1].offset = 0;
+    entries[1].size = WGPU_WHOLE_SIZE;
+    entries[2].binding = 2;
+    entries[2].textureView = measured;
+    entries[3].binding = 3;
+    entries[3].sampler = sampler;
+    WGPUBindGroupDescriptor desc{};
+    desc.label = sv("luminance-group");
+    desc.layout = luminance_layout_.get();
+    desc.entryCount = 4;
     desc.entries = entries;
     return BindGroupHandle(wgpuDeviceCreateBindGroup(device, &desc));
 }

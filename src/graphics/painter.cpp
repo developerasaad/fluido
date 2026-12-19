@@ -169,6 +169,23 @@ Painter::Scope Painter::group(float group_opacity) {
     return Scope(this);
 }
 
+Painter::Scope Painter::material_group(MaterialGroupId id,
+                                       float merge_distance) {
+    if (!id.is_valid() || !std::isfinite(merge_distance) ||
+        merge_distance < 0.0F || merge_distance > 64.0F) {
+        impl_->list.mark_failed();
+        return Scope(nullptr);
+    }
+    DisplayList::Command command;
+    command.kind = DisplayList::Kind::PushMaterialGroup;
+    command.material_group = id;
+    command.merge_distance = merge_distance;
+    impl_->list.push(command);
+    impl_->open_scopes.push_back(
+        DisplayList::Kind::PushMaterialGroup);
+    return Scope(this);
+}
+
 namespace {
 
 // Records the pop command matching a scope push kind.
@@ -186,6 +203,9 @@ namespace {
         break;
     case DisplayList::Kind::BeginGroup:
         command.kind = DisplayList::Kind::EndGroup;
+        break;
+    case DisplayList::Kind::PushMaterialGroup:
+        command.kind = DisplayList::Kind::PopMaterialGroup;
         break;
     default:
         break;

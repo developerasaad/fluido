@@ -55,6 +55,8 @@ using QueueHandle = WgpuHandle<WGPUQueue, &wgpuQueueRelease>;
 using ShaderModuleHandle = WgpuHandle<WGPUShaderModule, &wgpuShaderModuleRelease>;
 using RenderPipelineHandle =
     WgpuHandle<WGPURenderPipeline, &wgpuRenderPipelineRelease>;
+using ComputePipelineHandle =
+    WgpuHandle<WGPUComputePipeline, &wgpuComputePipelineRelease>;
 using BindGroupLayoutHandle =
     WgpuHandle<WGPUBindGroupLayout, &wgpuBindGroupLayoutRelease>;
 using BindGroupHandle = WgpuHandle<WGPUBindGroup, &wgpuBindGroupRelease>;

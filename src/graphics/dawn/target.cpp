@@ -37,7 +37,8 @@ Result<TargetImpl> create_target_impl(WGPUDevice device,
     TargetImpl impl;
     WGPUTextureDescriptor desc{};
     desc.label = sv("render-target");
-    desc.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc;
+    desc.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc |
+                 WGPUTextureUsage_TextureBinding;
     desc.dimension = WGPUTextureDimension_2D;
     desc.size = {descriptor.extent.width, descriptor.extent.height, 1};
     desc.format = texture_format.value();

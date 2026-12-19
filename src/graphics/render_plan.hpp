@@ -27,6 +27,24 @@ struct PlanDraw {
                              // or the full extent rect when no clip is open
     Rect bounds{};           // target-space raster bounds: the transformed
                              // draw bounds clipped to the clip
+    Rect coverage_bounds{};  // unclipped transformed bounds including the
+                             // material effect reach (material route only)
+    int material_group = -1; // index into RenderPlan::material_groups;
+                             // -1 for ungrouped draws
+};
+
+// One explicit material group: its member draws (Shape-form draws with
+// frost/glass or shadowed solid material descriptions recorded inside the
+// group scope) merge through a bounded SDF union in one material pass.
+// The merged pass executes at the first member's position in the entry
+// order; non-member draws recorded between members render above the whole
+// merged surface (a group is one logical functional cluster, DESIGN.txt
+// 7.5).
+struct MaterialGroupPlan {
+    MaterialGroupId id{};
+    float merge_distance = 0.0F;
+    std::vector<std::size_t> members; // entry indices of member draws
+    Rect bounds{};                    // union of member coverage bounds
 };
 
 struct PlanEntry {
@@ -43,9 +61,13 @@ struct PlanEntry {
 
 struct RenderPlan {
     std::vector<PlanEntry> entries;
+    std::vector<MaterialGroupPlan> material_groups;
     DamageRegion damage;      // filled by the renderer from the scene diff
     bool full_damage = true;
     std::uint32_t draw_count = 0;
+    // Draws routed through the material pass (grouped or standalone):
+    // sizes the renderer's material record buffers before encoding.
+    std::uint32_t material_draw_count = 0;
 };
 
 // Builds the plan of a frame. Rejects clips pushed under a non-axis-aligned

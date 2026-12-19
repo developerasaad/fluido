@@ -55,11 +55,16 @@ closed-form damped-spring solver); that material was removed from the
 next branch with the rest of the historical port at Phase 1 and lives
 in the preserved main history.
 
-Planned reuse in the new framework (recorded in research/rendering.txt
-and research/motion.txt): the spring solver family and the shader
-algorithms may be adapted in later phases under those MIT / Apache-2.0
-terms, with the upstream attribution preserved in the adopting files
-and this notice updated to name them when they land. The MIT and
+Adopted in the new framework (Phase 3, December 2026): the closed-form
+damped-spring solver (src/animation/spring.cpp) is a C++ adaptation of
+the MIT/Apache-2.0 rust-glass solver at the pinned revision, extended
+with the overdamped branch; the material pass shaders
+(shaders/blur.wgsl, shaders/glass.wgsl, shaders/luminance.wgsl) adapt
+the downsample tent kernel, the smooth-union/logistic-shadow techniques
+and the statistics-shader approach from the same MIT/Apache-2.0 source,
+reparameterized for Fluido's own material contracts and values. Each
+adopting file carries its provenance comment; the MIT and Apache texts
+in LICENSE/ are the license texts of this adapted material. The MIT and
 Apache texts remain in the repository as the license texts of that
 future adapted material and of any historical-port material a
 recipient takes from the main branch.

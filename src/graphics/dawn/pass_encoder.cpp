@@ -15,6 +15,53 @@ namespace fluido::graphics::dawn_backend {
 
 namespace {
 
+// Whether one resolved plan draw routes through the material pass.
+bool is_material_draw(const PlanDraw& draw) noexcept {
+    const Material& material = draw.draw.material;
+    return draw.draw.form == DisplayList::Draw::Form::Shape &&
+           (material.is_frost() || material.is_glass() ||
+            (material.is_solid() &&
+             material.solid().shadow.max_alpha > 0.0F));
+}
+
+// Blur-chain level count of one frost/glass draw: the dual-filter chain
+// halves the capture per level, so the level count follows the target
+// diffusion radius (DESIGN.txt 7.3: the actual measured reach of the
+// implemented chain is authoritative; the fixture measures it).
+int blur_levels(float sigma_px) noexcept {
+    if (sigma_px < 1.0F) {
+        return 0;
+    }
+    const float levels = std::ceil(std::log2(std::max(sigma_px, 2.0F)));
+    return int(std::clamp(levels, 1.0F, 6.0F));
+}
+
+// Pixel-aligned intersection of a float rect with the target extent.
+Rect pixel_rect(const Rect& rect, const PixelSize& extent) noexcept {
+    if (rect.is_empty()) {
+        return Rect{};
+    }
+    const float fw = float(extent.width);
+    const float fh = float(extent.height);
+    const float x0 = std::max(0.0F, std::floor(rect.left()));
+    const float y0 = std::max(0.0F, std::floor(rect.top()));
+    const float x1 = std::min(fw, std::ceil(rect.right()));
+    const float y1 = std::min(fh, std::ceil(rect.bottom()));
+    if (x1 <= x0 || y1 <= y0 || x1 > fw || y1 > fh) {
+        return Rect{};
+    }
+    return Rect{Point{x0, y0}, Size{x1 - x0, y1 - y0}};
+}
+
+PixelSize rect_pixels(const Rect& rect) noexcept {
+    return PixelSize{std::uint32_t(rect.size.width),
+                     std::uint32_t(rect.size.height)};
+}
+
+} // namespace
+
+namespace {
+
 std::uint64_t hash_mask_key(const MaskKey& key) {
     std::uint64_t hash = 1469598103934665603ull;
     const auto mix = [&hash](const void* data, std::size_t bytes) {
@@ -463,6 +510,360 @@ Result<MaskEntry> PassEncoder::rasterize_mask(const MaskKey& key) {
     return entry;
 }
 
+TexturePool::Entry PassEncoder::acquire_scratch(const PixelSize& extent,
+                                                 const char* label) {
+    return inputs_.pool->acquire(inputs_.device, extent,
+                                 WGPUTextureFormat_RGBA16Float,
+                                 WGPUTextureUsage_RenderAttachment |
+                                     WGPUTextureUsage_TextureBinding,
+                                 label);
+}
+
+void PassEncoder::full_quad(GpuDrawParams& p, const PixelSize& extent) {
+    set_quad(p, 0.0F, 0.0F, float(extent.width), float(extent.height));
+    set_extent(p);
+}
+
+Result<void> PassEncoder::encode_material_pass(
+    WGPUCommandEncoder encoder, const std::vector<MaterialDraw>& draws,
+    float merge_distance_px) {
+    if (draws.empty()) {
+        return {};
+    }
+
+    // Union capture region of the draws. The coverage bounds already
+    // include each material's effect reach; partial damage narrows the
+    // capture to what the damaged pixels can sample from.
+    Rect region;
+    bool any_blur = false;
+    float sigma_px = 0.0F;
+    const Material& representative = draws.front().draw->draw.material;
+    for (const MaterialDraw& material_draw : draws) {
+        const PlanDraw& draw = *material_draw.draw;
+        region = region.unite(draw.coverage_bounds);
+        const Material& material = draw.draw.material;
+        if (material.is_frost()) {
+            any_blur = true;
+            sigma_px = std::max(sigma_px,
+                                material.frost().blur_sigma * inputs_.scale);
+        } else if (material.is_glass()) {
+            any_blur = true;
+            sigma_px = std::max(
+                sigma_px, material.glass().frost.blur_sigma * inputs_.scale);
+        }
+    }
+    Rect roi = pixel_rect(region, inputs_.extent);
+    if (roi.is_empty()) {
+        return {};
+    }
+    if (!inputs_.full_damage) {
+        const float reach = representative.effect_reach() * inputs_.scale;
+        const Rect& damage = inputs_.damage_bounds;
+        const Rect sample_zone =
+            Rect{Point{damage.left() - reach, damage.top() - reach},
+                 Size{damage.size.width + 2.0F * reach,
+                      damage.size.height + 2.0F * reach}};
+        roi = pixel_rect(roi.intersection(sample_zone), inputs_.extent);
+        if (roi.is_empty()) {
+            return {};
+        }
+    }
+    const Rect scissor = scissor_rect(roi);
+    if (scissor.is_empty()) {
+        // Nothing in the material's own region is damaged: the scene
+        // content beneath is unchanged and the material stays as-is.
+        return {};
+    }
+    const PixelSize roi_size = rect_pixels(roi);
+
+    end_open_pass();
+
+    // Shape records: each member's local mapping of the target space.
+    const std::size_t shape_start = mat_shapes_.size();
+    for (const MaterialDraw& material_draw : draws) {
+        const PlanDraw& draw = *material_draw.draw;
+        const Transform& t = draw.transform;
+        const float determinant = t.m11() * t.m22() - t.m12() * t.m21();
+        if (!std::isfinite(determinant) ||
+            std::fabs(determinant) < 1e-12F) {
+            return std::unexpected(Error(
+                ErrorCode::InvalidArgument,
+                "material pass: singular shape transform"));
+        }
+        const float inv_det = 1.0F / determinant;
+        GpuMatShape shape{};
+        const Rect& local = draw.draw.shape.bounds;
+        shape.bounds[0] = local.left();
+        shape.bounds[1] = local.top();
+        shape.bounds[2] = local.right();
+        shape.bounds[3] = local.bottom();
+        shape.shape[0] = draw.draw.shape.kind == ShapeKind::Rectangle
+                             ? 0.0F
+                         : draw.draw.shape.kind == ShapeKind::RoundedRectangle
+                             ? 1.0F
+                             : 2.0F;
+        shape.shape[1] = draw.draw.shape.corner_radius;
+        shape.shape[2] = std::max(
+            std::sqrt(t.m11() * t.m11() + t.m21() * t.m21()),
+            std::sqrt(t.m12() * t.m12() + t.m22() * t.m22()));
+        shape.shape[3] = 0.0F;
+        shape.inv[0] = t.m22() * inv_det;
+        shape.inv[1] = -t.m21() * inv_det;
+        shape.inv[2] = -t.m12() * inv_det;
+        shape.inv[3] = t.m11() * inv_det;
+        shape.inv_t[0] = -(shape.inv[0] * t.dx() + shape.inv[2] * t.dy());
+        shape.inv_t[1] = -(shape.inv[1] * t.dx() + shape.inv[3] * t.dy());
+        shape.inv_t[2] = float(inputs_.extent.width);
+        shape.inv_t[3] = float(inputs_.extent.height);
+        mat_shapes_.push_back(shape);
+    }
+
+    // Parameter records: one per member; grouped members share the shape
+    // run [shape_start, shape_start + count) and the merge distance.
+    const float merge_px = draws.size() > 1 ? merge_distance_px : 0.0F;
+    for (const MaterialDraw& material_draw : draws) {
+        const PlanDraw& draw = *material_draw.draw;
+        const Material& material = draw.draw.material;
+        GpuMatParams mp{};
+        // The tint/solid color is linear premultiplied; the shader treats
+        // the record's channels as the straight tint color.
+        const Color tint = material.is_solid() ? material.solid().color
+                                                : material.frost().tint_color;
+        const float unassociate =
+            tint.alpha() > 0.0F ? 1.0F / tint.alpha() : 0.0F;
+        mp.color[0] = tint.red() * unassociate;
+        mp.color[1] = tint.green() * unassociate;
+        mp.color[2] = tint.blue() * unassociate;
+        mp.color[3] = 1.0F;
+
+        const ShadowSpec* shadow = nullptr;
+        if (material.is_solid()) {
+            mp.group[3] = 0.0F; // solid kind
+            mp.mat[2] = material.solid().color.alpha();
+            shadow = &material.solid().shadow;
+        } else if (material.is_frost()) {
+            const FrostMaterial& frost = material.frost();
+            mp.mat[0] = frost.blur_sigma * inputs_.scale;
+            mp.mat[1] = frost.tint_weight;
+            mp.mat[2] = frost.opacity;
+            mp.group[3] = 1.0F; // frost kind
+            shadow = &frost.shadow;
+        } else {
+            const GlassMaterial glass = material.glass();
+            mp.mat[0] = glass.frost.blur_sigma * inputs_.scale;
+            mp.mat[1] = glass.frost.tint_weight;
+            mp.mat[2] = glass.frost.opacity;
+            mp.mat[3] = glass.edge_width * inputs_.scale;
+            mp.optics[0] = glass.max_offset * inputs_.scale;
+            mp.optics[1] = glass.dispersion * 0.35F * inputs_.scale;
+            mp.optics[2] = glass.highlight;
+            mp.optics[3] = glass.edge_darkening;
+            mp.group[3] = 2.0F; // glass kind
+            shadow = &glass.frost.shadow;
+        }
+        if (shadow != nullptr) {
+            mp.shadow[0] = std::max(shadow->sigma * inputs_.scale, 0.1F);
+            mp.shadow[1] = shadow->offset_y * inputs_.scale;
+            mp.shadow[2] = shadow->max_alpha;
+            mp.shadow[3] = 0.0F;
+        }
+        mp.group[0] = float(shape_start);
+        mp.group[1] = float(draws.size());
+        mp.group[2] = merge_px * inputs_.scale;
+        mp.capture[0] = roi.left();
+        mp.capture[1] = roi.top();
+        mp.capture[2] = roi.right();
+        mp.capture[3] = roi.bottom();
+        mat_params_.push_back(mp);
+    }
+
+    // Backdrop chain: seed the capture with the scene composited over the
+    // render background (identity on transparent targets), then the
+    // dual-filter blur levels. Shadow-only solids need no backdrop.
+    TexturePool::Entry blurred;
+    if (any_blur) {
+        TexturePool::Entry capture = acquire_scratch(roi_size, "material-capture");
+        if (!capture.texture) {
+            return std::unexpected(Error(
+                ErrorCode::GpuFailure, "material capture texture failed"));
+        }
+
+        // Seed pass over the capture: reads the scene, writes the capture.
+        // The blur layout carries the scene view twice (the seed does not
+        // reference the second slot).
+        {
+            GpuDrawParams& p = append_param();
+            full_quad(p, roi_size);
+            const Color& seed = inputs_.backdrop_seed;
+            p.color[0] = seed.red();
+            p.color[1] = seed.green();
+            p.color[2] = seed.blue();
+            p.color[3] = seed.alpha();
+            BindGroupHandle seed_group = inputs_.pipelines->make_blur_group(
+                inputs_.device, inputs_.scene_view, inputs_.scene_view,
+                inputs_.pipelines->linear_sampler());
+            if (!seed_group) {
+                return std::unexpected(Error(
+                    ErrorCode::GpuFailure,
+                    "material seed bind group creation failed"));
+            }
+            scratch_groups_.push_back(std::move(seed_group));
+            begin_pass(encoder, capture.view.get(), true, "material-seed");
+            draw_quad(Rect{Point{}, Size{float(roi_size.width),
+                                         float(roi_size.height)}},
+                      inputs_.pipelines->seed(),
+                      scratch_groups_.back().get());
+            end_open_pass();
+        }
+        // Dual-filter chain: downsample levels, then the accumulating
+        // upsample levels back to the capture resolution. Every level is
+        // kept alive on the scratch list until the submission is queued.
+        std::vector<TexturePool::Entry> levels;
+        std::vector<BindGroupHandle>& groups = scratch_groups_;
+        const int level_count = blur_levels(sigma_px);
+        levels.push_back(std::move(capture));
+        for (int level = 1; level <= level_count; ++level) {
+            const PixelSize previous = levels.back().extent;
+            const PixelSize next{std::max(previous.width / 2, 1u),
+                                 std::max(previous.height / 2, 1u)};
+            TexturePool::Entry entry = acquire_scratch(next, "blur-down");
+            if (!entry.texture) {
+                return std::unexpected(Error(
+                    ErrorCode::GpuFailure, "blur level texture failed"));
+            }
+            groups.push_back(inputs_.pipelines->make_blur_group(
+                inputs_.device, levels.back().view.get(),
+                levels.back().view.get(),
+                inputs_.pipelines->linear_sampler()));
+            GpuDrawParams& p = append_param();
+            full_quad(p, next);
+            begin_pass(encoder, entry.view.get(), true, "blur-down");
+            draw_quad(Rect{Point{}, Size{float(next.width),
+                                         float(next.height)}},
+                      inputs_.pipelines->downsample(), groups.back().get());
+            end_open_pass();
+            levels.push_back(std::move(entry));
+        }
+        // Accumulated upsample levels: accum[i] holds the accumulated
+        // result at level (levels.size() - 1 - i).
+        std::vector<TexturePool::Entry> accum;
+        for (int level = level_count; level >= 1; --level) {
+            TexturePool::Entry& fine = levels[std::size_t(level)];
+            // The coarse accumulation of the immediately lower resolution
+            // is the previous iteration's result; the coarsest level
+            // accumulates from its own detail.
+            const WGPUTextureView coarse =
+                level == level_count
+                    ? levels[std::size_t(level)].view.get()
+                    : accum.back().view.get();
+            TexturePool::Entry entry =
+                acquire_scratch(fine.extent, "blur-up");
+            if (!entry.texture) {
+                return std::unexpected(Error(
+                    ErrorCode::GpuFailure, "blur accumulation texture failed"));
+            }
+            groups.push_back(inputs_.pipelines->make_blur_group(
+                inputs_.device, fine.view.get(), coarse,
+                inputs_.pipelines->linear_sampler()));
+            GpuDrawParams& p = append_param();
+            full_quad(p, fine.extent);
+            begin_pass(encoder, entry.view.get(), true, "blur-up");
+            draw_quad(Rect{Point{}, Size{float(fine.extent.width),
+                                         float(fine.extent.height)}},
+                      inputs_.pipelines->upsample(), groups.back().get());
+            end_open_pass();
+            accum.push_back(std::move(entry));
+        }
+        if (!accum.empty()) {
+            // The final level-0 accumulation mixes the seeded capture
+            // with the coarsest accumulated result.
+            TexturePool::Entry final_level =
+                acquire_scratch(roi_size, "blur-final");
+            if (!final_level.texture) {
+                return std::unexpected(Error(
+                    ErrorCode::GpuFailure, "final blur texture failed"));
+            }
+            groups.push_back(inputs_.pipelines->make_blur_group(
+                inputs_.device, levels.front().view.get(),
+                accum.back().view.get(),
+                inputs_.pipelines->linear_sampler()));
+            GpuDrawParams& p = append_param();
+            full_quad(p, roi_size);
+            begin_pass(encoder, final_level.view.get(), true, "blur-final");
+            draw_quad(Rect{Point{}, Size{float(roi_size.width),
+                                         float(roi_size.height)}},
+                      inputs_.pipelines->upsample(), groups.back().get());
+            end_open_pass();
+            blurred = std::move(final_level);
+        } else {
+            blurred = std::move(levels.front());
+        }
+        // The final blurred texture stays directly referenced; every other
+        // chain texture moves to the scratch list.
+        if (layers_in_use_.empty() ||
+            layers_in_use_.back().texture.get() != blurred.texture.get()) {
+            layers_in_use_.push_back(std::move(blurred));
+        }
+        for (TexturePool::Entry& level : levels) {
+            scratch_in_use_.push_back(std::move(level));
+        }
+        for (TexturePool::Entry& entry : accum) {
+            scratch_in_use_.push_back(std::move(entry));
+        }
+    }
+
+    // The material pass onto the scene: one quad per member over the
+    // region, scissored to the damaged part, sampling the blurred capture.
+    {
+        const std::size_t mat_base = mat_params_.size() - draws.size();
+        for (std::size_t i = 0; i < draws.size(); ++i) {
+            GpuDrawParams& p = append_param();
+            set_quad(p, roi.left(), roi.top(), roi.right(), roi.bottom());
+            set_extent(p);
+            // uv.x carries this draw's material record index; the identity
+            // inverse only keeps the record finite.
+            p.uv[0] = float(mat_base + i);
+            p.inv[0] = 1.0F;
+            p.inv[3] = 1.0F;
+        }
+        WGPUTextureView sampled =
+            any_blur
+                ? layers_in_use_.back().view.get()
+                : inputs_.dummy_view;
+        if (sampled == nullptr) {
+            return std::unexpected(Error(
+                ErrorCode::GpuFailure,
+                "material pass: no backdrop texture available"));
+        }
+        BindGroupHandle source = inputs_.pipelines->make_source_group(
+            inputs_.device, sampled, inputs_.pipelines->linear_sampler());
+        if (!source) {
+            return std::unexpected(Error(
+                ErrorCode::GpuFailure, "material pass source group failed"));
+        }
+        begin_pass(encoder, inputs_.scene_view, false, "material");
+        wgpuRenderPassEncoderSetBindGroup(scene_pass_, 2,
+                                          inputs_.materials_group, 0, nullptr);
+        for (std::size_t i = 0; i < draws.size(); ++i) {
+            wgpuRenderPassEncoderSetPipeline(scene_pass_,
+                                             inputs_.pipelines->material());
+            wgpuRenderPassEncoderSetBindGroup(scene_pass_, 0,
+                                              inputs_.params_group, 0,
+                                              nullptr);
+            wgpuRenderPassEncoderSetBindGroup(scene_pass_, 1, source.get(),
+                                               0, nullptr);
+            set_scissor(scene_pass_, scissor);
+            wgpuRenderPassEncoderDraw(scene_pass_, 4, 1, 0,
+                                      std::uint32_t(params_.size() -
+                                                    draws.size() + i));
+            ++draw_calls_;
+        }
+        end_open_pass();
+        layer_groups_.push_back(std::move(source));
+    }
+    return {};
+}
+
 Result<void> PassEncoder::encode(WGPUCommandEncoder encoder,
                                  const RenderTarget& target,
                                  const RenderOptions& options) {
@@ -484,9 +885,46 @@ Result<void> PassEncoder::encode(WGPUCommandEncoder encoder,
         draw_quad(damage, inputs_.pipelines->clear(), nullptr);
     }
 
-    for (const PlanEntry& entry : inputs_.plan->entries) {
+    const std::vector<PlanEntry>& entries = inputs_.plan->entries;
+    for (std::size_t entry_index = 0; entry_index < entries.size();
+         ++entry_index) {
+        const PlanEntry& entry = entries[entry_index];
         switch (entry.kind) {
         case PlanEntry::Kind::Draw: {
+            if (is_material_draw(entry.draw)) {
+                // Material route: a grouped draw renders once with its
+                // whole group at the first member's position; the other
+                // members were covered by that pass.
+                if (entry.draw.material_group >= 0) {
+                    const MaterialGroupPlan& group =
+                        inputs_.plan->material_groups[std::size_t(
+                            entry.draw.material_group)];
+                    if (group.members.empty() ||
+                        group.members.front() != entry_index) {
+                        break;
+                    }
+                    std::vector<MaterialDraw> members;
+                    members.reserve(group.members.size());
+                    for (const std::size_t member : group.members) {
+                        members.push_back(
+                            MaterialDraw{&entries[member].draw, 0});
+                    }
+                    const Result<void> material = encode_material_pass(
+                        encoder, members, group.merge_distance);
+                    if (!material.has_value()) {
+                        return std::unexpected(material.error());
+                    }
+                    break;
+                }
+                std::vector<MaterialDraw> single;
+                single.push_back(MaterialDraw{&entry.draw, 0});
+                const Result<void> material =
+                    encode_material_pass(encoder, single, 0.0F);
+                if (!material.has_value()) {
+                    return std::unexpected(material.error());
+                }
+                break;
+            }
             const Result<void> drawn = encode_draw(entry.draw);
             if (!drawn.has_value()) {
                 return std::unexpected(drawn.error());

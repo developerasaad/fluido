@@ -40,6 +40,7 @@ bool DisplayList::is_balanced() const noexcept {
     int transform = 0;
     int opacity = 0;
     int groups = 0;
+    int material_groups = 0;
     for (const Command& command : commands_) {
         switch (command.kind) {
         case Kind::PushClip: ++clip; break;
@@ -50,13 +51,17 @@ bool DisplayList::is_balanced() const noexcept {
         case Kind::PopOpacity: --opacity; break;
         case Kind::BeginGroup: ++groups; break;
         case Kind::EndGroup: --groups; break;
+        case Kind::PushMaterialGroup: ++material_groups; break;
+        case Kind::PopMaterialGroup: --material_groups; break;
         case Kind::Draw: break;
         }
-        if (clip < 0 || transform < 0 || opacity < 0 || groups < 0) {
+        if (clip < 0 || transform < 0 || opacity < 0 || groups < 0 ||
+            material_groups < 0) {
             return false;
         }
     }
-    return clip == 0 && transform == 0 && opacity == 0 && groups == 0;
+    return clip == 0 && transform == 0 && opacity == 0 && groups == 0 &&
+           material_groups == 0;
 }
 
 namespace {
@@ -79,7 +84,10 @@ Rect DisplayList::command_bounds(const Command& command) const {
     const Draw& draw = command.draw;
     switch (draw.form) {
     case Draw::Form::Shape:
-        return draw.shape.bounds;
+        // Frost/glass (and shadowed solids) read the backdrop beyond the
+        // shape: the command footprint carries the material's own effect
+        // reach so damage and capture regions stay conservative.
+        return pad_bounds(draw.shape.bounds, draw.material.effect_reach());
     case Draw::Form::PathFill:
         return draw.path.bounds();
     case Draw::Form::PathStroke: {

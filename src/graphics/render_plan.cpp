@@ -56,6 +56,18 @@ struct PlanBuilder {
     // Group bounds accumulation: one entry per open group.
     std::vector<Rect> group_bounds;
     std::vector<std::size_t> group_entry_index;
+    // Open material group scopes: entry index into plan.material_groups.
+    std::vector<int> open_material_groups;
+
+    // Whether one draw routes through the material pass: frost, glass or
+    // a solid that carries an elevation shadow.
+    static bool is_material_draw(const DisplayList::Draw& draw) noexcept {
+        const Material& material = draw.material;
+        return draw.form == DisplayList::Draw::Form::Shape &&
+               (material.is_frost() || material.is_glass() ||
+                (material.is_solid() &&
+                 material.solid().shadow.max_alpha > 0.0F));
+    }
 
     explicit PlanBuilder(const RenderFrame& frame_in)
         : frame(frame_in),
@@ -143,6 +155,21 @@ struct PlanBuilder {
                 push_entry(entry);
                 break;
             }
+            case DisplayList::Kind::PushMaterialGroup: {
+                MaterialGroupPlan group;
+                group.id = command.material_group;
+                group.merge_distance = command.merge_distance;
+                plan.material_groups.push_back(group);
+                open_material_groups.push_back(
+                    int(plan.material_groups.size()) - 1);
+                break;
+            }
+            case DisplayList::Kind::PopMaterialGroup: {
+                if (!open_material_groups.empty()) {
+                    open_material_groups.pop_back();
+                }
+                break;
+            }
             case DisplayList::Kind::Draw: {
                 PlanEntry entry;
                 entry.kind = PlanEntry::Kind::Draw;
@@ -152,14 +179,35 @@ struct PlanBuilder {
                 entry.draw.clip = clip;
                 const Rect draw_bounds =
                     list.command_bounds(command);
-                const Rect bounds = transform_bounds(draw_bounds, transform)
-                                        .intersection(clip);
+                const Rect transformed_bounds =
+                    transform_bounds(draw_bounds, transform);
+                const Rect bounds =
+                    transformed_bounds.intersection(clip);
                 entry.draw.bounds = bounds;
+                if (is_material_draw(command.draw)) {
+                    entry.draw.coverage_bounds = transformed_bounds;
+                    if (!open_material_groups.empty()) {
+                        entry.draw.material_group =
+                            open_material_groups.back();
+                    }
+                }
                 for (Rect& group : group_bounds) {
                     group = group.unite(bounds);
                 }
+                const std::size_t entry_index = plan.entries.size();
                 push_entry(entry);
                 ++plan.draw_count;
+                if (entry.draw.material_group >= 0 || is_material_draw(command.draw)) {
+                    ++plan.material_draw_count;
+                }
+                if (entry.draw.material_group >= 0) {
+                    MaterialGroupPlan& group =
+                        plan.material_groups[std::size_t(
+                            entry.draw.material_group)];
+                    group.members.push_back(entry_index);
+                    group.bounds = group.bounds.unite(
+                        entry.draw.coverage_bounds);
+                }
                 break;
             }
             }

@@ -123,6 +123,14 @@ struct CapturedImage {
     std::vector<std::byte> data{};
 };
 
+// Luminance statistics of one target region (the BT.601 luma mean and
+// standard deviation over an 8x8 grid), produced by the debug luminance
+// measurement shader. Values are in the target's stored encoding.
+struct LuminanceStatistics {
+    double mean = 0.0;
+    double deviation = 0.0;
+};
+
 // The single graphics engine: owns the private GPU device, queues and
 // resources, consumes immutable RenderFrames and renders them into leased
 // targets. One renderer instance is one device generation; device loss
@@ -169,6 +177,12 @@ public:
     // This is deliberately not part of normal rendering; it waits for the
     // GPU work of the renderer to complete.
     FLUIDO_API Result<CapturedImage> read_pixels(const RenderTarget& target);
+
+    // Explicit blocking debug/headless luminance statistics of one region
+    // of a target (target-space rect). The same availability policy as
+    // read_pixels: never part of a normal frame.
+    FLUIDO_API Result<LuminanceStatistics> read_luminance(
+        const RenderTarget& target, const Rect& roi);
 
 private:
     // Drains the pushed validation error scopes at the explicit blocking

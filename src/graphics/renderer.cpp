@@ -76,6 +76,16 @@ struct Renderer::Impl {
     dawn_backend::BindGroupHandle params_group;
     std::uint64_t params_capacity_bytes = 0;
 
+    // Material records of the material passes (grown like the draw
+    // parameter buffer) and the 1x1 texture shadow-only solids sample.
+    dawn_backend::BufferHandle mat_params_buffer;
+    dawn_backend::BufferHandle mat_shapes_buffer;
+    dawn_backend::BindGroupHandle materials_group;
+    std::uint64_t mat_params_capacity_bytes = 0;
+    std::uint64_t mat_shapes_capacity_bytes = 0;
+    dawn_backend::TextureHandle dummy_texture;
+    dawn_backend::TextureViewHandle dummy_view;
+
     // Error-scope stack depth pushed by renders and drained at the explicit
     // blocking points (readback, teardown); the pop outcome of every
     // rendered frame is checked there.
@@ -106,6 +116,29 @@ Result<std::unique_ptr<Renderer>> Renderer::create() {
         return std::unexpected(Error(
             ErrorCode::GpuFailure,
             "Renderer::create: " + pipeline_failure));
+    }
+    // The 1x1 texture shadow-only solid materials sample in place of a
+    // backdrop (their pass never reads the scene).
+    {
+        WGPUTextureDescriptor desc{};
+        desc.label = sv("material-dummy");
+        desc.usage = WGPUTextureUsage_TextureBinding;
+        desc.dimension = WGPUTextureDimension_2D;
+        desc.size = {1, 1, 1};
+        desc.format = WGPUTextureFormat_RGBA16Float;
+        desc.mipLevelCount = 1;
+        desc.sampleCount = 1;
+        impl.dummy_texture = dawn_backend::TextureHandle(
+            wgpuDeviceCreateTexture(impl.gpu.device(), &desc));
+        if (impl.dummy_texture) {
+            impl.dummy_view = dawn_backend::TextureViewHandle(
+                wgpuTextureCreateView(impl.dummy_texture.get(), nullptr));
+        }
+        if (!impl.dummy_texture || !impl.dummy_view) {
+            return std::unexpected(Error(
+                ErrorCode::GpuFailure,
+                "Renderer::create: material dummy texture failed"));
+        }
     }
     return renderer;
 }
@@ -375,6 +408,66 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
     inputs.images = &impl.images;
     inputs.masks = &impl.masks;
     inputs.pool = &impl.pool;
+    inputs.materials_group = impl.materials_group.get();
+    inputs.dummy_view = impl.dummy_view.get();
+    // Opaque targets seed the material backdrop with the render
+    // background; transparent targets sample the raw scene (the tint
+    // fallback covers the missing content).
+    inputs.backdrop_seed = metadata.alpha == TargetAlpha::Opaque
+                               ? options.background
+                               : Color::from_linear(0.0F, 0.0F, 0.0F, 0.0F);
+    inputs.scale = frame.scale().value;
+
+    // Material record storage: grown like the draw parameter buffer.
+    {
+        const auto ensure = [&impl](dawn_backend::BufferHandle& buffer,
+                                    std::uint64_t& capacity,
+                                    std::uint64_t needed,
+                                    const char* label) {
+            if (capacity >= needed && buffer) {
+                return true;
+            }
+            std::uint64_t grown = capacity == 0 ? 4096 : capacity;
+            while (grown < needed) {
+                grown *= 2;
+            }
+            WGPUBufferDescriptor desc{};
+            desc.label = sv(label);
+            desc.size = grown;
+            desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst;
+            buffer = dawn_backend::BufferHandle(
+                wgpuDeviceCreateBuffer(impl.gpu.device(), &desc));
+            if (!buffer) {
+                return false;
+            }
+            capacity = grown;
+            return true;
+        };
+        // Sized from the plan before encoding: the material pass appends
+        // exactly one parameter and one shape record per material draw.
+        const std::uint64_t needed_params =
+            (std::uint64_t(plan.material_draw_count) + 1) *
+            std::uint64_t(sizeof(dawn_backend::GpuMatParams));
+        const std::uint64_t needed_shapes =
+            (std::uint64_t(plan.material_draw_count) + 1) *
+            std::uint64_t(sizeof(dawn_backend::GpuMatShape));
+        if (!ensure(impl.mat_params_buffer, impl.mat_params_capacity_bytes,
+                   needed_params, "mat-params") ||
+            !ensure(impl.mat_shapes_buffer, impl.mat_shapes_capacity_bytes,
+                    needed_shapes, "mat-shapes")) {
+            return std::unexpected(Error(
+                ErrorCode::GpuFailure,
+                "render: material record buffer creation failed"));
+        }
+        impl.materials_group = impl.pipelines.make_materials_group(
+            impl.gpu.device(), impl.mat_params_buffer.get(),
+            impl.mat_shapes_buffer.get());
+        if (!impl.materials_group) {
+            return std::unexpected(Error(
+                ErrorCode::GpuFailure,
+                "render: material bind group creation failed"));
+        }
+    }
 
     dawn_backend::PassEncoder pass(inputs);
     const Result<void> encoded = pass.encode(encoder, target, options);
@@ -387,6 +480,18 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
                              pass.params().data(),
                              pass.params().size() *
                                  sizeof(dawn_backend::GpuDrawParams));
+    }
+    if (!pass.mat_params().empty()) {
+        wgpuQueueWriteBuffer(impl.gpu.queue(), impl.mat_params_buffer.get(),
+                             0, pass.mat_params().data(),
+                             pass.mat_params().size() *
+                                 sizeof(dawn_backend::GpuMatParams));
+    }
+    if (!pass.mat_shapes().empty()) {
+        wgpuQueueWriteBuffer(impl.gpu.queue(), impl.mat_shapes_buffer.get(),
+                             0, pass.mat_shapes().data(),
+                             pass.mat_shapes().size() *
+                                 sizeof(dawn_backend::GpuMatShape));
     }
 
     WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, nullptr);
@@ -455,6 +560,55 @@ Result<CapturedImage> Renderer::read_pixels(const RenderTarget& target) {
     captured.alpha = target.impl_->metadata.alpha;
     captured.data = std::move(outcome.bytes);
     return captured;
+}
+
+Result<LuminanceStatistics> Renderer::read_luminance(
+    const RenderTarget& target, const Rect& roi) {
+    if (impl_ == nullptr) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidState, "Renderer is not initialized"));
+    }
+    if (!target.is_valid()) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidArgument,
+            "read_luminance: the target must be valid"));
+    }
+    const TargetMetadata& metadata = target.metadata();
+    if (target.impl_->owner != this) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidArgument,
+            "read_luminance: the target lease belongs to another renderer"));
+    }
+    if (metadata.device_generation != impl_->gpu.generation()) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidState,
+            "read_luminance: the target belongs to another device generation"));
+    }
+    const Rect region = roi.intersection(Rect{
+        Point{0.0F, 0.0F},
+        Size{float(metadata.extent.width), float(metadata.extent.height)}});
+    if (region.is_empty()) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidArgument,
+            "read_luminance: the region must intersect the target"));
+    }
+    // The blocking debug contract of read_pixels: the error scopes of the
+    // frames since the last drain are checked here.
+    const Result<void> validation = drain_error_scopes(false);
+    if (!validation.has_value()) {
+        return std::unexpected(validation.error());
+    }
+    const dawn_backend::LuminanceOutcome outcome =
+        dawn_backend::measure_target_luminance(
+            impl_->gpu.instance(), impl_->gpu.device(), impl_->gpu.queue(),
+            impl_->pipelines, target.impl_->view.get(), region,
+            metadata.extent);
+    if (!outcome.ok) {
+        return std::unexpected(Error(
+            ErrorCode::GpuFailure,
+            "read_luminance: " + outcome.failure));
+    }
+    return LuminanceStatistics{outcome.mean, outcome.deviation};
 }
 
 Result<void> Renderer::drain_error_scopes(bool log_only) {

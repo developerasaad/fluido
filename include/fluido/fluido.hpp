@@ -17,6 +17,15 @@
 #include <fluido/foundation/time.hpp>
 #include <fluido/foundation/transform.hpp>
 
+#include <fluido/animation/animation.hpp>
+#include <fluido/animation/curve.hpp>
+#include <fluido/animation/spring.hpp>
+
+#include <fluido/text/text_style.hpp>
+
+#include <fluido/appearance/appearance.hpp>
+#include <fluido/appearance/preferences.hpp>
+
 #include <fluido/graphics/image.hpp>
 #include <fluido/graphics/material.hpp>
 #include <fluido/graphics/painter.hpp>

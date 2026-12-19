@@ -42,6 +42,11 @@ public:
         PopOpacity,
         BeginGroup,
         EndGroup,
+        // Explicit material group: related optical shapes of one logical
+        // functional cluster that may merge within the bounded merge
+        // distance (DESIGN.txt 7.5).
+        PushMaterialGroup,
+        PopMaterialGroup,
         // Ordered draws.
         Draw,
     };
@@ -87,11 +92,15 @@ public:
                                     // accumulated transform)
         float opacity = 1.0F;      // Kind::PushOpacity (multiplied later)
         float group_opacity = 1.0F; // Kind::BeginGroup
+        MaterialGroupId material_group{}; // Kind::PushMaterialGroup
+        float merge_distance = 0.0F; // Kind::PushMaterialGroup (LU)
 
         friend bool operator==(const Command& a, const Command& b) noexcept {
             return a.kind == b.kind && a.draw == b.draw && a.clip == b.clip &&
                    a.transform == b.transform && a.opacity == b.opacity &&
-                   a.group_opacity == b.group_opacity;
+                   a.group_opacity == b.group_opacity &&
+                   a.material_group == b.material_group &&
+                   a.merge_distance == b.merge_distance;
         }
         friend bool operator!=(const Command& a, const Command& b) noexcept {
             return !(a == b);

@@ -39,6 +39,26 @@ struct GpuDrawParams {
 };
 static_assert(sizeof(GpuDrawParams) == 128, "storage layout drift");
 
+// CPU mirrors of the WGSL material records; layout order matches the
+// WGSL struct member order exactly.
+struct GpuMatParams {
+    float color[4];
+    float mat[4];
+    float optics[4];
+    float shadow[4];
+    float group[4];
+    float capture[4];
+};
+static_assert(sizeof(GpuMatParams) == 96, "storage layout drift");
+
+struct GpuMatShape {
+    float bounds[4];
+    float shape[4];
+    float inv[4];
+    float inv_t[4];
+};
+static_assert(sizeof(GpuMatShape) == 64, "storage layout drift");
+
 // Exact cache key of one rasterized coverage mask.
 struct MaskKey {
     bool is_stroke = false;
@@ -92,6 +112,14 @@ public:
         ImageRegistry* images = nullptr;
         MaskCache* masks = nullptr;
         TexturePool* pool = nullptr;
+        // Material pass context: the material records bind group, the
+        // scale for logical-unit parameters and the seeded backdrop color
+        // (zero alpha on transparent targets: the raw scene is the
+        // backdrop and the tint fallback applies).
+        WGPUBindGroup materials_group = nullptr;
+        WGPUTextureView dummy_view = nullptr; // sampled by shadow-only solids
+        Color backdrop_seed{};
+        float scale = 1.0F;
     };
 
     explicit PassEncoder(const Inputs& inputs);
@@ -106,10 +134,22 @@ public:
     const std::vector<GpuDrawParams>& params() const noexcept {
         return params_;
     }
-    // Layer textures held open during encoding; the caller returns them to
-    // the pool after the encoder is finished and submitted.
+    const std::vector<GpuMatParams>& mat_params() const noexcept {
+        return mat_params_;
+    }
+    const std::vector<GpuMatShape>& mat_shapes() const noexcept {
+        return mat_shapes_;
+    }
+    // Scratch textures held open during encoding (layers, material
+    // captures and blur-chain levels); the caller returns them to the pool
+    // after the encoder is finished and the submission is queued.
     std::vector<TexturePool::Entry> take_used_layers() {
-        return std::move(layers_in_use_);
+        std::vector<TexturePool::Entry> used = std::move(layers_in_use_);
+        used.insert(used.end(),
+                    std::make_move_iterator(scratch_in_use_.begin()),
+                    std::make_move_iterator(scratch_in_use_.end()));
+        scratch_in_use_.clear();
+        return used;
     }
     std::uint32_t render_passes() const noexcept { return render_passes_; }
     std::uint32_t draw_calls() const noexcept { return draw_calls_; }
@@ -141,9 +181,31 @@ private:
     [[nodiscard]] Result<const MaskEntry*> ensure_mask(const PlanDraw& draw);
     [[nodiscard]] Result<MaskEntry> rasterize_mask(const MaskKey& key);
 
+    // Material route: one frost/glass/(shadowed solid) draw or one explicit
+    // material group rendered as a single pass over the blurred backdrop
+    // capture.
+    struct MaterialDraw {
+        const PlanDraw* draw;
+        std::size_t shape_start; // index into mat_shapes_
+    };
+    [[nodiscard]] Result<void> encode_material_pass(
+        WGPUCommandEncoder encoder, const std::vector<MaterialDraw>& draws,
+        float merge_distance_px);
+    [[nodiscard]] TexturePool::Entry acquire_scratch(
+        const PixelSize& extent, const char* label);
+    void full_quad(GpuDrawParams& p, const PixelSize& extent);
+
     Inputs inputs_;
     std::vector<GpuDrawParams> params_;
+    std::vector<GpuMatParams> mat_params_;
+    std::vector<GpuMatShape> mat_shapes_;
     std::vector<TexturePool::Entry> layers_in_use_;
+    // Blur-chain and capture scratch of the material passes: kept alive
+    // until the submission is queued, then returned to the pool.
+    std::vector<TexturePool::Entry> scratch_in_use_;
+    // Blur-chain bind groups, held until the encoder is destroyed after
+    // the submission is queued.
+    std::vector<BindGroupHandle> scratch_groups_;
     std::vector<BindGroupHandle> layer_groups_;
     WGPURenderPassEncoder scene_pass_ = nullptr;
     std::uint32_t render_passes_ = 0;
