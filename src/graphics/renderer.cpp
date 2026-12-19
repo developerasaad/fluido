@@ -100,7 +100,7 @@ Result<std::unique_ptr<Renderer>> Renderer::create() {
     impl.adapter_description = device.adapter_description;
 
     std::string pipeline_failure;
-    if (!impl.pipelines.initialize(impl.gpu.device(),
+    if (!impl.pipelines.initialize(impl.gpu.instance(), impl.gpu.device(),
                                     WGPUTextureFormat_RGBA16Float,
                                     pipeline_failure)) {
         return std::unexpected(Error(

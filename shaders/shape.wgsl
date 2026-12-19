@@ -7,23 +7,23 @@
 
 fn shape_distance(p: DrawParams, local: vec2f) -> f32 {
     let b = p.bounds;
-    let half = vec2f((b.z - b.x) * 0.5, (b.w - b.y) * 0.5);
+    let extent = vec2f((b.z - b.x) * 0.5, (b.w - b.y) * 0.5);
     let center = vec2f((b.z + b.x) * 0.5, (b.w + b.y) * 0.5);
     let d = local - center;
     let kind = p.shape.x;
     if (kind == 0.0) {
-        let q = abs(d) - half;
+        let q = abs(d) - extent;
         return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0);
     }
     if (kind == 1.0) {
-        let r = clamp(p.shape.y, 0.0, min(half.x, half.y));
-        let q = abs(d) - half + vec2f(r);
+        let r = clamp(p.shape.y, 0.0, min(extent.x, extent.y));
+        let q = abs(d) - extent + vec2f(r);
         return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
     }
     // Ellipse: normalized radial distance scaled by the minor semi-axis;
     // exact for circles and a bounded approximation otherwise.
-    let nd = length(d / max(half, vec2f(1e-9)));
-    return (nd - 1.0) * min(half.x, half.y);
+    let nd = length(d / max(extent, vec2f(1e-9)));
+    return (nd - 1.0) * min(extent.x, extent.y);
 }
 
 @fragment

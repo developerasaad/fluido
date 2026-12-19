@@ -4,6 +4,7 @@
 
 #include "pipelines.hpp"
 
+#include <cstring>
 #include <string>
 
 namespace fluido::graphics::dawn_backend {
@@ -40,16 +41,37 @@ WGPUBlendState premultiplied_over() {
 
 } // namespace
 
-bool Pipelines::initialize(WGPUDevice device, WGPUTextureFormat scene_format,
+bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
+                           WGPUTextureFormat scene_format,
                            std::string& failure) {
     const std::string source = std::string(common_wgsl) + "\n" +
                                std::string(shape_wgsl) + "\n" +
                                std::string(composite_wgsl) + "\n";
+    wgpuDevicePushErrorScope(device, WGPUErrorFilter_Validation);
     module_ = ShaderModuleHandle(
         make_module(device, "fluido-draw-shaders", source));
     if (!module_) {
-        failure = "WGSL module compilation failed";
+        failure = "WGSL module creation failed";
         return false;
+    }
+    {
+        ModuleScopeOutcome outcome;
+        WGPUPopErrorScopeCallbackInfo pop_info{};
+        pop_info.mode = WGPUCallbackMode_WaitAnyOnly;
+        pop_info.callback = &on_module_error;
+        pop_info.userdata1 = &outcome;
+        const WGPUFuture pop_future =
+            wgpuDevicePopErrorScope(device, pop_info);
+        wait_future(instance, pop_future);
+        if (outcome.called && !outcome.ok) {
+            failure = std::string("WGSL compilation failed: ") +
+                      outcome.message;
+            return false;
+        }
+        if (!outcome.called) {
+            failure = "WGSL module error scope outcome did not arrive";
+            return false;
+        }
     }
 
     // Group 0: the draw-parameter storage read by vertex and fragment.

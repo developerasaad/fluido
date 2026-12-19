@@ -171,7 +171,9 @@ Result<RenderFrame> make_frame(const FixtureScene& scene, Size logical,
 } // namespace
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     // --- Renderer creation: hard requirement of a Vulkan adapter. -----
+    std::printf("render fixture: requesting renderer\n");
     auto renderer_result = Renderer::create();
     if (!renderer_result.has_value()) {
         std::printf("graphics_render_tests: renderer creation failed: %s\n",
@@ -179,6 +181,7 @@ int main() {
         return 1;
     }
     std::unique_ptr<Renderer> renderer = std::move(renderer_result.value());
+    std::printf("render fixture: renderer created\n");
     CHECK(renderer->device_generation() == 1);
 
     const Color background = Color::from_srgb8(240, 240, 240, 255);
@@ -186,6 +189,7 @@ int main() {
     options.background = background;
 
     // --- The fixture at scale 1 over an opaque target. -------------------
+    std::printf("render fixture: scale-1 scene\n");
     {
         const PixelSize extent{64, 64};
         auto target_result = renderer->create_target(
@@ -331,6 +335,7 @@ int main() {
     }
 
     // --- Image draws: texel sampling through bilinear at integer scale. --
+    std::printf("render fixture: image section\n");
     {
         std::vector<std::byte> image_bytes(4 * 4 * 4);
         auto* rgba = reinterpret_cast<unsigned char*>(image_bytes.data());
@@ -398,6 +403,7 @@ int main() {
     }
 
     // --- Full versus partial redraw on identical deterministic scenes. --
+    std::printf("render fixture: differential section\n");
     {
         const PixelSize extent{64, 64};
         FixtureScene scene_a;
@@ -471,6 +477,7 @@ int main() {
     }
 
     // --- Scales 1, 1.25, 1.5 and 2 over an opaque target. ---------------
+    std::printf("render fixture: scales section\n");
     {
         const float scales[] = {1.0F, 1.25F, 1.5F, 2.0F};
         for (const float scale : scales) {
@@ -522,6 +529,7 @@ int main() {
     }
 
     // --- Linear premultiplied RGBA16Float target: exact linear math. -----
+    std::printf("render fixture: linear target section\n");
     {
         const PixelSize extent{16, 16};
         auto target_result = renderer->create_target(
@@ -567,6 +575,7 @@ int main() {
     }
 
     // --- Negative paths. ---------------------------------------------------
+    std::printf("render fixture: negative paths\n");
     {
         // A frame and a target of mismatched extents.
         auto target = renderer->create_target(
@@ -622,6 +631,7 @@ int main() {
     }
 
     // --- Premultiplied encoded target conventions. -----------------------
+    std::printf("render fixture: premultiplied target section\n");
     {
         const PixelSize extent{16, 16};
         auto target_result = renderer->create_target(

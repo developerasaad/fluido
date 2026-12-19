@@ -19,9 +19,11 @@ namespace fluido::graphics::dawn_backend {
 class Pipelines {
 public:
     // Compiles the shader module and the six pipelines against the scene
-    // format. Returns false with a message when creation or validation
-    // failed; the renderer treats that as a fatal create error.
-    [[nodiscard]] bool initialize(WGPUDevice device,
+    // format, draining a validation error scope around the module so a
+    // shader compilation failure is reported verbatim. Returns false with
+    // a message when creation or validation failed; the renderer treats
+    // that as a fatal create error.
+    [[nodiscard]] bool initialize(WGPUInstance instance, WGPUDevice device,
                                   WGPUTextureFormat scene_format,
                                   std::string& failure);
 
