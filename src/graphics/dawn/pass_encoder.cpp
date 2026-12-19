@@ -485,7 +485,9 @@ Result<void> PassEncoder::encode(WGPUCommandEncoder encoder,
             LayerFrame layer;
             layer.texture = inputs_.pool->acquire(
                 inputs_.device, inputs_.extent, WGPUTextureFormat_RGBA16Float,
-                WGPUTextureUsage_RenderAttachment, "layer");
+                WGPUTextureUsage_RenderAttachment |
+                    WGPUTextureUsage_TextureBinding,
+                "layer");
             if (!layer.texture.texture) {
                 return std::unexpected(Error(
                     ErrorCode::GpuFailure,
