@@ -32,10 +32,10 @@ struct Shape {
     Rect bounds{};
     float corner_radius = 0.0F;
 
-    static FLUIDO_API Shape rectangle(const Rect& bounds) noexcept;
-    static FLUIDO_API Shape rounded_rect(const Rect& bounds,
+    FLUIDO_API static Shape rectangle(const Rect& bounds) noexcept;
+    FLUIDO_API static Shape rounded_rect(const Rect& bounds,
                                          float corner_radius) noexcept;
-    static FLUIDO_API Shape ellipse(const Rect& bounds) noexcept;
+    FLUIDO_API static Shape ellipse(const Rect& bounds) noexcept;
 
     // Finite bounds with a nonnegative extent; a degenerate (zero-extent)
     // shape is valid but covers no area.
