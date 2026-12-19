@@ -124,8 +124,9 @@ echo "compositor socket: $SOCK"
 export XDG_RUNTIME_DIR="$RUNTIME"
 export WAYLAND_DISPLAY="$SOCK"
 
-echo "== running wayland_present =="
-run_probe wayland_present "$CAPTURE_DIR"
+echo "== running wayland_present (Wayland protocol debug on) =="
+XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$SOCK" WAYLAND_DEBUG=1 \
+    run_probe wayland_present "$CAPTURE_DIR"
 
 echo "== verifying captures =="
 python3 "$SCRIPT_DIR/verify_captures.py" "$CAPTURE_DIR/capture-1.png" "$CAPTURE_DIR/capture-2.png" "$CAPTURE_DIR/capture-3.png" | tee "$ART/verify_captures.log"
