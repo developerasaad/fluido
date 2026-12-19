@@ -128,3 +128,50 @@ RUSTGLASS-SPRING
     overdamped extension happens at Phase 3 with tests.
 
 End of motion research notes.
+
+--------------------------------------------------------------------------------
+Phase 3 follow-up: the overdamped extension and its validation plan
+--------------------------------------------------------------------------------
+
+FLUIDO-SPRING-OVERDAMPED
+    Classification: FLUIDO DECISION (mathematical extension of
+    RUSTGLASS-SPRING; the reference implements zeta <= 1 only and
+    ARCHITECTURE.txt 8.3 requires underdamped, critically damped and
+    overdamped regimes).
+    Source(s): RUSTGLASS-SPRING; the standard closed form of the
+    overdamped harmonic oscillator (textbook damped-oscillator solution
+    family; presented here as the derivation this repository owns).
+    Finding: for zeta > 1 with omega = 2*pi/T and
+        r1 = omega * ( zeta + sqrt(zeta^2 - 1))   (faster decay)
+        r2 = omega * ( zeta - sqrt(zeta^2 - 1))   (slower decay)
+    the exact solution with x(0) = x0, v(0) = v0 is
+        x(t) = (v0 + r2*x0)/(r2 - r1) * e^(-r1 t)
+             + (v0 + r1*x0)/(r1 - r2) * e^(-r2 t)
+        v(t) = -(r1*(v0 + r2*x0)/(r2 - r1)) * e^(-r1 t)
+             - (r2*(v0 + r1*x0)/(r1 - r2)) * e^(-r2 t).
+    Because r1 > r2 > 0, the remaining-motion envelope bound is
+        reach = |x| + |v + r2*x| / (e * r2)
+    derived the same way as the reference's critical case: from any
+    state the future |x| is bounded by |x| + (max future |v| term)/r2,
+    and the peak of t*e^(-r2 t) is 1/(e*r2). Settling snaps to target
+    when reach < precision. Monotone approach: no overshoot for x0 > 0,
+    v0 = 0 (both coefficients of like sign), mirroring the reference
+    underdamped test's expectation.
+    Verification: animation tests compare the closed-form position and
+    velocity against a fine fixed-step RK4 numeric integration of
+    x'' = -2 zeta w x' - w^2 x (independent reference), retarget cases
+    preserve position+velocity, and the frame-rate independence test
+    (run(1/60) == run(1/240) stepping) extends over all three regimes.
+
+APPLE-SPRING-API-READ
+    Classification: DOCUMENTED
+    Source(s): APPLE-SWIFTUI-SPRING (revisited 2026-12-20; the page
+    still exposes the property surface stiffness/damping/mass/bounce/
+    duration/settlingDuration without velocity-continuity prose).
+    Finding/limit: unchanged from Phase 0. The velocity-continuity
+    contract keeps resting on APPLE-WWDC23-10158 (motion.txt
+    APPLE-SPRING-VELOCITY); no numeric conversion relationship between
+    SwiftUI's parameters and Fluido's response/damping exists in public
+    documentation, so none is invented.
+
+End of Phase 3 follow-up.

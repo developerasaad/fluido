@@ -8,7 +8,8 @@ DECISION, OPEN). Apple and other proprietary material is studied, never
 committed; only concise original paraphrases and short quoted fragments
 needed as evidence are kept in the notes.
 
-Access window for the web sources below: 2026-12-19 (agent session).
+Access window for the web sources below: 2026-12-19 and 2026-12-20 (agent
+sessions; the Phase 3 follow-up re-reads noted per source).
 Verification of deferred sources happens in the phase that needs them.
 
 --------------------------------------------------------------------------------
@@ -63,8 +64,8 @@ APPLE-LIQUID-GLASS-TO
 APPLE-ADOPTING-LG
     Adopting Liquid Glass, Apple developer documentation.
     https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass
-    Status: UNAVAILABLE in this session (fetch limit); adoption guidance
-    fragments captured via APPLE-LIQUID-GLASS-TO. Re-read at Phase 3/7.
+    Accessed 2026-12-20 (Phase 3 follow-up). Status: READ.
+    Cited by: design.txt APPLE-ADOPTING-LG-READ.
 
 APPLE-WWDC25-219
     Meet Liquid Glass, WWDC25, Apple Inc.
@@ -99,9 +100,11 @@ APPLE-HIG-INDEX, APPLE-HIG-LAYOUT, APPLE-HIG-TYPOGRAPHY, APPLE-HIG-COLOR,
 APPLE-HIG-MOTION
     Human Interface Guidelines index and per-topic pages, Apple Inc.
     https://developer.apple.com/design/human-interface-guidelines/
-    Status: PARTIAL/deferred. Materials page read this session; the remaining
-    pages are the Phase 3/7 follow-up set named by DESIGN.txt section 15.
-    Do not treat as covered before they are actually read.
+    Motion and Color pages read 2026-12-20 (Phase 3 follow-up; see
+    design.txt APPLE-HIG-MOTION-READ, APPLE-HIG-COLOR-READ). Materials
+    page read in Phase 0. Layout/Typography/index remain deferred to
+    Phase 7 control/typography work. Do not treat a deferred page as
+    covered before it is actually read.
 
 APPLE-SWIFTUI-GLASS
     Glass structure, SwiftUI documentation, Apple Inc.
@@ -112,9 +115,8 @@ APPLE-SWIFTUI-GLASS
 APPLE-SWIFTUI-GLASSEFFECTID
     glassEffectID(_:in:), SwiftUI documentation, Apple Inc.
     https://developer.apple.com/documentation/swiftui/view/glasseffectid%28_%3Ain%3A%29
-    Status: UNAVAILABLE in this session (fetch limit); morph-identity evidence
-    captured through APPLE-SWIFTUI-GLASS and APPLE-WWDC26-289. Re-read at
-    Phase 3 before implementing morph grouping.
+    Accessed 2026-12-20 (Phase 3 follow-up). Status: READ.
+    Cited by: design.txt APPLE-GLASSEFFECTID-READ.
 
 APPLE-APPKIT-NSGLASSEFFECTVIEW
     NSGlassEffectView, AppKit documentation, Apple Inc.
@@ -190,8 +192,9 @@ W3C-WCAG22-CONTRAST
     WCAG 2.2 Understanding: contrast minimum and non-text contrast.
     https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum
     https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast
-    Status: deferred (DESIGN.txt already adopts the ratio definitions as a
-    measurable target; re-read at Phase 3 contrast work).
+    Accessed 2026-12-20 (Phase 3 follow-up). Status: READ (both pages,
+    formulas and thresholds captured verbatim in design.txt
+    W3C-CONTRAST-READ).
 
 KIT-MACOS27-UIKIT
     Apple macOS 27 UI Kit, static .sketch archive supplied by the owner.

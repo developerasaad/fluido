@@ -367,3 +367,103 @@ window corner radius values. None of these block Fluido's independent
 baseline; DESIGN.txt sections 4-12 own the Fluido values.
 
 End of design research notes.
+
+--------------------------------------------------------------------------------
+Phase 3 research follow-up (accessed 2026-12-20, agent session)
+--------------------------------------------------------------------------------
+
+APPLE-ADOPTING-LG-READ
+    Classification: DOCUMENTED
+    Source(s): APPLE-ADOPTING-LG (page rendered this session).
+    Finding: guidance confirmed verbatim fragments: "Liquid Glass applies
+    to the topmost layer of the interface, where you define your
+    navigation. Key navigation elements like tab bars and sidebars float
+    in this Liquid Glass layer to help people focus on the underlying
+    content."; "overusing this material in multiple custom controls can
+    provide a subpar user experience... Limit these effects to the most
+    important functional elements in your app."; "If you apply Liquid
+    Glass effects to a custom control, do so sparingly."; grouping:
+    "Group items that perform similar actions or affect the same part of
+    the interface, and maintain consistent groupings and placement";
+    accessibility: "people can choose a preferred look for Liquid Glass
+    in their device's settings, or turn on accessibility settings that
+    reduce transparency or motion... These settings can remove or modify
+    certain effects."; scroll edge: "Scroll views offer a scroll edge
+    effect that helps maintain sufficient legibility and contrast for
+    controls by obscuring content that scrolls beneath them."
+    Implication: no conflict with DESIGN.txt 7.2/7.5/4.2 (reserve glass
+    for functional layer; explicit grouping; preference and accessibility
+    modes replace/modify effects). No numeric values are exposed.
+    Unknown/limit: still no shader constants; the page gives usage
+    guidance only.
+
+APPLE-GLASSEFFECTID-READ
+    Classification: DOCUMENTED
+    Source(s): APPLE-SWIFTUI-GLASSEFFECTID (page rendered this session).
+    Finding: "You use this modifier with the glassEffect(_:in:) view
+    modifier and a GlassEffectContainer view. When used together, SwiftUI
+    uses the identifier to animate shapes to and from each other during
+    transitions." Signature: an optional Hashable & Sendable identity in
+    a namespace. Platform floor macOS 26.0+. Related public surface
+    named by the page: glassEffect, glassEffectTransition,
+    glassEffectUnion, GlassEffectContainer.
+    Implication: identity-keyed linked shapes inside an explicit
+    container is the documented morph contract; Fluido's MaterialGroup
+    (stable id + bounded merge distance, ARCHITECTURE.txt 8.2, DESIGN.txt
+    7.5) is the independent equivalent. No geometry or timing constants.
+
+APPLE-HIG-MOTION-READ
+    Classification: DOCUMENTED
+    Source(s): APPLE-HIG-MOTION (page rendered this session).
+    Finding: "Add motion purposefully, supporting the experience without
+    overshadowing it."; "Make motion optional."; "Let people cancel
+    motion. As much as possible, don't make people wait for an animation
+    to complete..."; "In apps, generally avoid adding motion to UI
+    interactions that occur frequently."; brevity: "When animated
+    feedback is brief and precise, it tends to feel lightweight and
+    unobtrusive"; input-specific: "the movement of Liquid Glass responds
+    to direct touch interaction with greater emphasis to reinforce the
+    feeling of a tactile experience, but produces a more subdued effect
+    when a person interacts using a trackpad."
+    Implication: matches DESIGN.txt 11.1-11.3 (interruptible motion,
+    reduced-motion policy, restrained pointer feedback, no perpetual
+    motion). No durations or spring values are published.
+
+APPLE-HIG-COLOR-READ
+    Classification: DOCUMENTED
+    Source(s): APPLE-HIG-COLOR (page rendered this session).
+    Finding: "Make sure all your app's colors work well in light, dark,
+    and increased contrast contexts."; custom colors should supply
+    "light and dark variants, and an increased contrast option for each
+    variant"; accent: "Apply color sparingly to the Liquid Glass
+    material... reserve it for elements that truly benefit from
+    emphasis"; "Avoid relying solely on color to differentiate between
+    objects, indicate interactivity, or communicate essential
+    information."
+    Implication: DESIGN.txt 4.3's light/dark palette pairs, increased
+    contrast treatment and not-color-alone rules are the same guidance
+    class; Fluido's increased-contrast resolution stays centrally
+    enforced (no per-control variants).
+
+W3C-CONTRAST-READ
+    Classification: DOCUMENTED
+    Source(s): W3C-WCAG22-CONTRAST (both Understanding pages rendered
+      this session).
+    Finding: the contrast ratio definition, verbatim:
+    "(L1 + 0.05) / (L2 + 0.05), where L1 is the relative luminance of the
+    lighter of the colors, and L2 is the relative luminance of the
+    darker"; relative luminance for sRGB: "L = 0.2126 * R + 0.7152 * G +
+    0.0722 * B" with each channel linearized by
+    "if RsRGB <= 0.04045 then R = RsRGB/12.92 else
+    R = ((RsRGB+0.055)/1.055)^2.4". Ratios: 4.5:1 normal text (3:1 large
+    text), 1.4.11 non-text UI components 3:1 "against adjacent colors"
+    covering state indicators and focus indicators; inactive components
+    exempt; computed values are thresholds not to be rounded up from a
+    failing value (4.499:1 fails 4.5:1).
+    Implication: the measurable instrument DESIGN.txt 4.4 adopts for the
+    opaque role pairs and the 4.5/3/7 targets. Implemented in the
+    foundation color math and asserted by the appearance tests on the
+    DESIGN palette pairs (light TextPrimary on Canvas ~13.85:1 etc.).
+    Fluido states it as a design target, not a WCAG conformance claim.
+
+End of Phase 3 follow-up.
