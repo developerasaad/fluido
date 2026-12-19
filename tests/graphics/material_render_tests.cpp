@@ -80,6 +80,21 @@ PixelRgba linear_mix(std::uint8_t r0, std::uint8_t g0, std::uint8_t b0,
     return bytes(mixed.r, mixed.g, mixed.b, 255);
 }
 
+// Prints the diagnostic of a failed Result and reports the check; the
+// early return keeps a failed render from cascading into further GPU work.
+#define CHECK_RESULT(expr, label)                                        \
+    do {                                                                 \
+        auto&& _r = (expr);                                              \
+        if (!_r.has_value()) {                                           \
+            std::printf("material_render_tests: %s failed: %s\n",       \
+                        label, _r.error().message().c_str());            \
+        }                                                                \
+        CHECK(_r.has_value());                                           \
+        if (!_r.has_value()) {                                           \
+            return ::fluido::test::summary("material_render_tests");     \
+        }                                                                \
+    } while (false)
+
 GlassMaterial functional_glass() {
     // The GlassFunctional commissioning parameters of DESIGN.txt 7.3
     // resolved from the light appearance at the default strength.
@@ -118,7 +133,7 @@ int main() {
         auto target_result = renderer->create_target(
             TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
                              TargetAlpha::Opaque});
-        CHECK(target_result.has_value());
+        CHECK_RESULT(target_result, "frost case target");
         RenderTarget target = std::move(*target_result);
 
         Painter painter;
@@ -137,13 +152,13 @@ int main() {
         info.pixel_size = extent;
         info.scale = Scale{1.0F};
         const Result<RenderFrame> frame = painter.finish(info);
-        CHECK(frame.has_value());
+        CHECK_RESULT(frame, "frost case frame");
         const Result<Submission> submitted =
             renderer->render(*frame, target, options);
-        CHECK(submitted.has_value());
+        CHECK_RESULT(submitted, "frost case render");
         CHECK(submitted->stats().render_passes >= 3);
         const Result<CapturedImage> read = renderer->read_pixels(target);
-        CHECK(read.has_value());
+        CHECK_RESULT(read, "frost case readback");
 
         // Interior of the frost: mix(red backdrop, raised-content tint,
         // 0.76) in linear light (DESIGN.txt 7.3 baseline).
@@ -179,10 +194,11 @@ int main() {
         info.pixel_size = extent;
         info.scale = Scale{1.0F};
         const Result<RenderFrame> frame = painter.finish(info);
-        CHECK(frame.has_value());
-        CHECK(renderer->render(*frame, target, options).has_value());
+        CHECK_RESULT(frame, "glass case frame");
+        CHECK_RESULT(renderer->render(*frame, target, options),
+                     "glass case render");
         const Result<CapturedImage> read = renderer->read_pixels(target);
-        CHECK(read.has_value());
+        CHECK_RESULT(read, "glass case readback");
 
         // Interior (deep inside the optical band): the plain glass tint
         // mix of the uniform backdrop.
@@ -231,9 +247,19 @@ int main() {
             const Result<RenderFrame> frame = painter.finish(info);
             Result<Submission> submitted =
                 renderer->render(*frame, *target_result, options);
+            if (!submitted.has_value()) {
+                std::printf("material_render_tests: reach case render "
+                            "failed: %s\n",
+                            submitted.error().message().c_str());
+            }
             CHECK(submitted.has_value());
             Result<CapturedImage> read =
                 renderer->read_pixels(*target_result);
+            if (!read.has_value()) {
+                std::printf("material_render_tests: reach case readback "
+                            "failed: %s\n",
+                            read.error().message().c_str());
+            }
             CHECK(read.has_value());
             return read;
         };
@@ -276,10 +302,11 @@ int main() {
         info.pixel_size = extent;
         info.scale = Scale{1.0F};
         const Result<RenderFrame> frame = painter.finish(info);
-        CHECK(frame.has_value());
-        CHECK(renderer->render(*frame, target, options).has_value());
+        CHECK_RESULT(frame, "fallback case frame");
+        CHECK_RESULT(renderer->render(*frame, target, options),
+                     "fallback case render");
         const Result<CapturedImage> read = renderer->read_pixels(target);
-        CHECK(read.has_value());
+        CHECK_RESULT(read, "fallback case readback");
 
         // No scene content behind: the frost provides its own tint color
         // at the tint weight (the honest fallback of DESIGN.txt 7.2). The
@@ -384,9 +411,23 @@ int main() {
             info.scale = Scale{1.0F};
             const Result<RenderFrame> frame = painter.finish(info);
             CHECK(frame.has_value());
-            CHECK(renderer->render(*frame, *target_result, options)
-                      .has_value());
-            return renderer->read_pixels(*target_result);
+            const Result<Submission> submitted =
+                renderer->render(*frame, *target_result, options);
+            if (!submitted.has_value()) {
+                std::printf("material_render_tests: group case render "
+                            "failed: %s\n",
+                            submitted.error().message().c_str());
+            }
+            CHECK(submitted.has_value());
+            Result<CapturedImage> read =
+                renderer->read_pixels(*target_result);
+            if (!read.has_value()) {
+                std::printf("material_render_tests: group case readback "
+                            "failed: %s\n",
+                            read.error().message().c_str());
+            }
+            CHECK(read.has_value());
+            return read;
         };
         const Result<CapturedImage> merged = render(true);
         const Result<CapturedImage> separate = render(false);
@@ -423,10 +464,11 @@ int main() {
         info.pixel_size = extent;
         info.scale = Scale{1.0F};
         const Result<RenderFrame> frame = painter.finish(info);
-        CHECK(frame.has_value());
-        CHECK(renderer->render(*frame, target, options).has_value());
+        CHECK_RESULT(frame, "shadow case frame");
+        CHECK_RESULT(renderer->render(*frame, target, options),
+                     "shadow case render");
         const Result<CapturedImage> read = renderer->read_pixels(target);
-        CHECK(read.has_value());
+        CHECK_RESULT(read, "shadow case readback");
 
         // The fill itself is the raised-content color.
         const Srgb8 fill = light.colors().raised_content.to_srgb8();
@@ -462,19 +504,20 @@ int main() {
         };
         // A: content at 4; B: content moved to 44 (under the frost).
         const Result<RenderFrame> first = record(4.0F);
-        CHECK(first.has_value());
+        CHECK_RESULT(first, "damage case first frame");
 
         auto target_partial_result = renderer->create_target(
             TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
                              TargetAlpha::Opaque});
         RenderTarget target_partial = std::move(*target_partial_result);
-        CHECK(renderer->render(*first, target_partial, options).has_value());
+        CHECK_RESULT(renderer->render(*first, target_partial, options),
+                     "damage case first render");
 
         const Result<RenderFrame> second = record(44.0F);
-        CHECK(second.has_value());
+        CHECK_RESULT(second, "damage case second frame");
         const Result<Submission> partial =
             renderer->render(*second, target_partial, options);
-        CHECK(partial.has_value());
+        CHECK_RESULT(partial, "damage case partial render");
         CHECK(partial->stats().damaged_pixels < extent.pixels());
 
         // A fresh surface with a full-damage frame of the same scene.
@@ -494,19 +537,20 @@ int main() {
             info.scale = Scale{1.0F};
             return painter.finish(info);
         }();
-        CHECK(fresh.has_value());
+        CHECK_RESULT(fresh, "damage case fresh frame");
         auto target_full_result = renderer->create_target(
             TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
                              TargetAlpha::Opaque});
         RenderTarget target_full = std::move(*target_full_result);
-        CHECK(renderer->render(*fresh, target_full, options).has_value());
+        CHECK_RESULT(renderer->render(*fresh, target_full, options),
+                     "damage case full render");
 
         const Result<CapturedImage> partial_read =
             renderer->read_pixels(target_partial);
+        CHECK_RESULT(partial_read, "damage case partial readback");
         const Result<CapturedImage> full_read =
             renderer->read_pixels(target_full);
-        CHECK(partial_read.has_value());
-        CHECK(full_read.has_value());
+        CHECK_RESULT(full_read, "damage case full readback");
         int mismatches = 0;
         for (std::uint32_t y = 0; y < extent.height; ++y) {
             for (std::uint32_t x = 0; x < extent.width; ++x) {
@@ -544,10 +588,11 @@ int main() {
         info.pixel_size = extent;
         info.scale = Scale{scale};
         const Result<RenderFrame> frame = painter.finish(info);
-        CHECK(frame.has_value());
-        CHECK(renderer->render(*frame, target, options).has_value());
+        CHECK_RESULT(frame, "scale case frame");
+        CHECK_RESULT(renderer->render(*frame, target, options),
+                     "scale case render");
         const Result<CapturedImage> read = renderer->read_pixels(target);
-        CHECK(read.has_value());
+        CHECK_RESULT(read, "scale case readback");
         // The interior mix is the same logical recipe at every scale.
         const Srgb8 tint = light.colors().raised_content.to_srgb8();
         const PixelRgba expected =
@@ -584,10 +629,11 @@ int main() {
         info.pixel_size = extent;
         info.scale = Scale{1.0F};
         const Result<RenderFrame> frame = painter.finish(info);
-        CHECK(frame.has_value());
-        CHECK(renderer->render(*frame, target, options).has_value());
+        CHECK_RESULT(frame, "reduced case frame");
+        CHECK_RESULT(renderer->render(*frame, target, options),
+                     "reduced case render");
         const Result<CapturedImage> read = renderer->read_pixels(target);
-        CHECK(read.has_value());
+        CHECK_RESULT(read, "reduced case readback");
         // The solid recipe fills exactly (interior pixel).
         const Color fill = solid_recipe.solid().color;
         const Srgb8 encoded = fill.to_srgb8();
@@ -622,8 +668,9 @@ int main() {
         info.pixel_size = extent;
         info.scale = Scale{1.0F};
         const Result<RenderFrame> frame = painter.finish(info);
-        CHECK(frame.has_value());
-        CHECK(renderer->render(*frame, target, options).has_value());
+        CHECK_RESULT(frame, "luminance case frame");
+        CHECK_RESULT(renderer->render(*frame, target, options),
+                     "luminance case render");
 
         const Result<LuminanceStatistics> white_region = renderer->read_luminance(
             target, Rect{Point{4.0F, 4.0F}, Size{32.0F, 32.0F}});
