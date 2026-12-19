@@ -19,6 +19,7 @@
 #include "pipelines.hpp"
 #include "texture_pool.hpp"
 
+#include "../path_geometry.hpp"
 #include "../render_plan.hpp"
 
 #include <fluido/graphics/renderer.hpp>

@@ -26,6 +26,10 @@
 
 namespace fluido {
 
+// The backend namespace of the graphics domain, referenced unqualified
+// throughout this implementation unit.
+using graphics::dawn_backend;
+
 namespace {
 
 using dawn_backend::sv;
@@ -57,6 +61,8 @@ const TargetMetadata& RenderTarget::metadata() const noexcept {
     static const TargetMetadata kInvalid{};
     return impl_ ? impl_->metadata : kInvalid;
 }
+
+Renderer::Renderer() = default;
 
 struct Renderer::Impl {
     dawn_backend::DeviceContext gpu;

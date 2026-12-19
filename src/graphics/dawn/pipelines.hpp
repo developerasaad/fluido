@@ -12,6 +12,8 @@
 
 #include "handles.hpp"
 
+#include <string>
+
 namespace fluido::graphics::dawn_backend {
 
 class Pipelines {

@@ -136,6 +136,11 @@ public:
     Renderer& operator=(const Renderer&) = delete;
     FLUIDO_API ~Renderer();
 
+private:
+    Renderer(); // constructed only by create()
+
+public:
+
     // Generation of the device this renderer owns. Increments when the
     // device is lost; metadata of targets created before that carries the
     // old generation and render() rejects them.
