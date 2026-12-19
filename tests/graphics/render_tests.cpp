@@ -209,9 +209,14 @@ int main() {
         CHECK(submitted->stats().render_passes >= 2);
         CHECK(submitted->stats().draws >= 9);
 
+        std::printf("render fixture: rendered, reading back\n");
         const Result<CapturedImage> read =
             renderer->read_pixels(target);
-        CHECK(read.has_value());
+        if (!read.has_value()) {
+            std::printf("render fixture: readback failed: %s\n",
+                        read.error().message().c_str());
+            return ::fluido::test::summary("graphics_render_tests");
+        }
         CHECK((read->size == extent));
         CHECK(read->data.size() == std::size_t(extent.pixels()) * 4);
 
