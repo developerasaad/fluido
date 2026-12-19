@@ -42,10 +42,14 @@ struct ScopeAccumulator {
 
 } // namespace
 
-std::vector<Rect> command_footprints(const DisplayList& list) {
+std::vector<Rect> command_footprints(const DisplayList& list,
+                                     const Scale& scale) {
     const std::size_t count = list.commands().size();
     std::vector<Rect> footprints(count, Rect{});
-    Transform accumulated = Transform::identity();
+    // Footprints live in target pixels: the scale maps the recorded
+    // logical geometry before the scope transforms compose on it.
+    Transform accumulated =
+        Transform::scaling(scale.value, scale.value);
     std::vector<Transform> transform_stack;
     std::vector<Rect> clip_stack; // target-space; empty = unbounded
     std::vector<ScopeAccumulator> scopes;
@@ -116,15 +120,17 @@ DamageRegion compute_scene_damage(const SurfaceSceneState& state,
                                   const RenderFrame& frame) {
     const PixelSize extent = frame.pixel_size();
     DamageRegion damage;
+    // A scale change rewrites the logical-to-buffer mapping of the whole
+    // scene even when the pixel extent stays the same.
     if (!state.has_last || frame.full_damage() ||
-        state.extent != extent) {
+        state.extent != extent || !(state.last_scale == frame.scale())) {
         damage.mark_full();
         return damage;
     }
     const std::vector<Rect> old_footprints =
-        command_footprints(state.last_list);
+        command_footprints(state.last_list, frame.scale());
     const std::vector<Rect> new_footprints =
-        command_footprints(frame.display_list());
+        command_footprints(frame.display_list(), frame.scale());
     const std::size_t old_count = old_footprints.size();
     const std::size_t new_count = new_footprints.size();
     const std::size_t common = std::max(old_count, new_count);

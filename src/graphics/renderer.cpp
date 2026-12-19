@@ -406,6 +406,7 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
     // The scene state advances only on a submitted frame.
     surface.scene.last_list = frame.display_list();
     surface.scene.extent = frame.pixel_size();
+    surface.scene.last_scale = frame.scale();
     surface.scene.has_last = true;
     if (target.impl_ != nullptr) {
         target.impl_->last_used_submission = impl.next_submission_token;

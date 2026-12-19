@@ -44,7 +44,10 @@ struct PlanBuilder {
     RenderPlan plan;
     std::string failure;
 
-    Transform transform{Transform::identity()};
+    // The logical-to-buffer mapping: recorded scopes compose on top of
+    // the frame scale, so every resolved bound below is in target pixels.
+    Transform transform{Transform::scaling(frame.scale().value,
+                                           frame.scale().value)};
     std::vector<Transform> transform_stack;
     float opacity = 1.0F;
     std::vector<float> opacity_stack;

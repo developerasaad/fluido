@@ -24,6 +24,7 @@ namespace fluido {
 struct SurfaceSceneState {
     DisplayList last_list;
     PixelSize extent{};
+    Scale last_scale{};
     bool has_last = false;
 };
 
@@ -32,8 +33,8 @@ struct SurfaceSceneState {
 // (the union of the draws inside it, plus the clip rectangle itself), so a
 // changed opacity, transform or clip value damages the pixels it governs.
 // Pops carry no footprint of their own.
-[[nodiscard]] std::vector<Rect> command_footprints(
-    const DisplayList& list);
+[[nodiscard]] std::vector<Rect> command_footprints(const DisplayList& list,
+                                                 const Scale& scale);
 
 // Effective damage of a frame against a surface scene state: the declared
 // full-damage flag, a first frame, an extent change or an unprovable
