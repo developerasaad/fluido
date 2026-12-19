@@ -636,6 +636,7 @@ int main() {
         WGPUTextureView target_view = target != nullptr ? wgpuTextureCreateView(target, nullptr) : nullptr;
         WGPUTextureView shared_view = wgpuTextureCreateView(shared_texture, nullptr);
         WGPUSamplerDescriptor sampler_desc{};
+        sampler_desc.maxAnisotropy = 1;
         WGPUSampler sampler = wgpuDeviceCreateSampler(dawn_device, &sampler_desc);
         WGPUShaderSourceWGSL wgsl{};
         wgsl.chain.sType = WGPUSType_ShaderSourceWGSL;

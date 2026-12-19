@@ -375,6 +375,7 @@ int main() {
     {
         WGPUSamplerDescriptor sampler_desc{};
         sampler_desc.label = sv("embed-sampler");
+        sampler_desc.maxAnisotropy = 1;
         sampler = wgpuDeviceCreateSampler(gpu.device, &sampler_desc);
         mod = make_module(
             gpu.device, "embed",

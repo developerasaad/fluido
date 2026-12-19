@@ -503,6 +503,7 @@ int main() {
 
         WGPUSamplerDescriptor sampler_desc{};
         sampler_desc.label = sv("probe-sampler");
+        sampler_desc.maxAnisotropy = 1;
         blend.sampler = wgpuDeviceCreateSampler(gpu.device, &sampler_desc);
 
         blend.blend_mod = make_module(
