@@ -286,6 +286,7 @@ bool take_capture(const std::string& dir, const char* name) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("wayland_present: Phase 0 capability proof A (presentation + capability record)\n");
     const char* capture_dir = argc > 1 ? argv[1] : ".";
 

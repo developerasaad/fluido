@@ -182,6 +182,7 @@ const char* find_render_node() {
 }  // namespace
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("dmabuf_interop: Phase 0 capability proof C (independent producer/consumer)\n");
 
     VulkanCaps caps;

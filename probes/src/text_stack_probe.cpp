@@ -39,6 +39,7 @@ void check(bool ok, const char* step) {
 }  // namespace
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("text_stack_probe: substrate dependency resolution\n");
 
     // FreeType: initialize the library object and report its version.

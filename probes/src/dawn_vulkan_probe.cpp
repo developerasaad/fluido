@@ -229,6 +229,7 @@ bool readback_and_verify(Gpu& gpu, WGPUTexture texture, const char* step,
 }  // namespace
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("dawn_vulkan_probe: Phase 0 dependency proof\n");
 
     Gpu gpu;
