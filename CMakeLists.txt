@@ -30,6 +30,21 @@ option(FLUIDO_SANITIZE
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/dependencies.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules.cmake)
 
+# The fetched Dawn objects must link into the shared library: every
+# subsequently defined target of this project (the domain modules, Dawn's
+# included) is position independent.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# Dawn Native, pinned in cmake/dependencies.cmake; the graphics domain
+# compiles against its generated C API headers and the shared library
+# links dawn::webgpu_dawn privately. The dependency cache location mirrors
+# the probe project so CI caches one Dawn build per pin for both.
+if(DEFINED ENV{FLUIDO_DEP_CACHE} AND NOT DEFINED FETCHCONTENT_BASE_DIR)
+    set(FETCHCONTENT_BASE_DIR "$ENV{FLUIDO_DEP_CACHE}/fetch" CACHE PATH
+        "Where the fetched dependencies live")
+endif()
+fluido_fetch_dawn()
+
 if(FLUIDO_SANITIZE)
     # Applied to every target of this project (library, domains, tests) so
     # instrumented code and instrumented tests stay consistent. CI only.
@@ -39,14 +54,53 @@ endif()
 
 # ---------------------------------------------------------------------------
 # Private domain modules (ARCHITECTURE.txt section 2). Each domain gains its
-# entry here when its implementation lands; foundation alone is real today.
+# entry here when its implementation lands; foundation and graphics are real
+# today.
 # ---------------------------------------------------------------------------
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_shaders.cmake)
+embed_fluido_shaders(
+    SOURCES common shape composite
+    OUT FLUIDO_EMBEDDED_SHADERS)
+
 fluido_add_domain_module(
     foundation
     SOURCES
         src/foundation/geometry.cpp
         src/foundation/transform.cpp
         src/foundation/color.cpp)
+
+fluido_add_domain_module(
+    graphics
+    SOURCES
+        src/graphics/path.cpp
+        src/graphics/path_geometry.cpp
+        src/graphics/raster.cpp
+        src/graphics/shape.cpp
+        src/graphics/image.cpp
+        src/graphics/painter.cpp
+        src/graphics/display_list.cpp
+        src/graphics/damage_region.cpp
+        src/graphics/scene.cpp
+        src/graphics/render_plan.cpp
+        src/graphics/render_frame.cpp
+        src/graphics/renderer.cpp
+        src/graphics/dawn/device.cpp
+        src/graphics/dawn/pipelines.cpp
+        src/graphics/dawn/texture_pool.cpp
+        src/graphics/dawn/images.cpp
+        src/graphics/dawn/target.cpp
+        src/graphics/dawn/pass_encoder.cpp
+        src/graphics/dawn/readback.cpp
+        ${FLUIDO_EMBEDDED_SHADERS}
+    DEPENDS_ON
+        foundation)
+
+# The graphics backend is the declared narrow vendor seam of
+# ARCHITECTURE.txt section 2: only the private Dawn implementation units
+# include the pinned C API headers and link the Dawn target.
+target_link_libraries(fluido_graphics PRIVATE dawn::webgpu_dawn)
+target_include_directories(fluido_graphics PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/fluido/shaders)
 
 get_property(FLUIDO_MODULES GLOBAL PROPERTY FLUIDO_DOMAIN_MODULES)
 
@@ -58,6 +112,9 @@ add_library(fluido::fluido ALIAS fluido)
 foreach(module IN LISTS FLUIDO_MODULES)
     target_link_libraries(fluido PRIVATE fluido_${module})
 endforeach()
+# Dawn links privately into the shared library (the graphics domain's
+# backend); the public headers carry no Dawn type.
+target_link_libraries(fluido PRIVATE dawn::webgpu_dawn)
 
 target_compile_features(fluido PUBLIC cxx_std_23)
 target_include_directories(

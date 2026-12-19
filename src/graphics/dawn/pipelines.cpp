@@ -1,0 +1,224 @@
+// Copyright (c) 2026 Asaad Khan.
+// Licensed under the Fluido Software License 1.0.
+// See LICENSE.txt for details.
+
+#include "pipelines.hpp"
+
+#include <string>
+
+namespace fluido::graphics::dawn_backend {
+
+// The embedded WGSL sources of shaders/, declared by the generated header
+// of cmake/embed_shaders.cmake and defined in shader_sources.cpp.
+extern const char* const common_wgsl;
+extern const char* const shape_wgsl;
+extern const char* const composite_wgsl;
+
+namespace {
+
+WGPUShaderModule make_module(WGPUDevice device, const char* label,
+                             const std::string& code) {
+    WGPUShaderSourceWGSL wgsl{};
+    wgsl.chain.sType = WGPUSType_ShaderSourceWGSL;
+    wgsl.code = WGPUStringView{code.data(), code.length()};
+    WGPUShaderModuleDescriptor desc{};
+    desc.label = sv(label);
+    desc.nextInChain = &wgsl.chain;
+    return wgpuDeviceCreateShaderModule(device, &desc);
+}
+
+WGPUBlendState premultiplied_over() {
+    WGPUBlendState blend{};
+    blend.color.operation = WGPUBlendOperation_Add;
+    blend.color.srcFactor = WGPUBlendFactor_One;
+    blend.color.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
+    blend.alpha.operation = WGPUBlendOperation_Add;
+    blend.alpha.srcFactor = WGPUBlendFactor_One;
+    blend.alpha.dstFactor = WGPUBlendFactor_OneMinusSrcAlpha;
+    return blend;
+}
+
+} // namespace
+
+bool Pipelines::initialize(WGPUDevice device, WGPUTextureFormat scene_format,
+                           std::string& failure) {
+    const std::string source = std::string(common_wgsl) + "\n" +
+                               std::string(shape_wgsl) + "\n" +
+                               std::string(composite_wgsl) + "\n";
+    module_ = ShaderModuleHandle(
+        make_module(device, "fluido-draw-shaders", source));
+    if (!module_) {
+        failure = "WGSL module compilation failed";
+        return false;
+    }
+
+    // Group 0: the draw-parameter storage read by vertex and fragment.
+    {
+        WGPUBindGroupLayoutEntry entry{};
+        entry.binding = 0;
+        entry.visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+        entry.buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+        WGPUBindGroupLayoutDescriptor desc{};
+        desc.label = sv("params-layout");
+        desc.entryCount = 1;
+        desc.entries = &entry;
+        params_layout_ =
+            BindGroupLayoutHandle(wgpuDeviceCreateBindGroupLayout(device, &desc));
+        if (!params_layout_) {
+            failure = "params bind group layout creation failed";
+            return false;
+        }
+    }
+    // Group 1: the sampled source texture and sampler.
+    {
+        WGPUBindGroupLayoutEntry entries[2]{};
+        entries[0].binding = 0;
+        entries[0].visibility = WGPUShaderStage_Fragment;
+        entries[0].texture.sampleType = WGPUTextureSampleType_Float;
+        entries[0].texture.viewDimension = WGPUTextureViewDimension_2D;
+        entries[1].binding = 1;
+        entries[1].visibility = WGPUShaderStage_Fragment;
+        entries[1].sampler.type = WGPUSamplerBindingType_Filtering;
+        WGPUBindGroupLayoutDescriptor desc{};
+        desc.label = sv("source-layout");
+        desc.entryCount = 2;
+        desc.entries = entries;
+        source_layout_ =
+            BindGroupLayoutHandle(wgpuDeviceCreateBindGroupLayout(device, &desc));
+        if (!source_layout_) {
+            failure = "source bind group layout creation failed";
+            return false;
+        }
+    }
+    {
+        WGPUBindGroupLayout layout = params_layout_.get();
+        WGPUPipelineLayoutDescriptor desc{};
+        desc.label = sv("params-pipeline-layout");
+        desc.bindGroupLayoutCount = 1;
+        desc.bindGroupLayouts = &layout;
+        params_pipeline_layout_ = PipelineLayoutHandle(
+            wgpuDeviceCreatePipelineLayout(device, &desc));
+        if (!params_pipeline_layout_) {
+            failure = "params pipeline layout creation failed";
+            return false;
+        }
+    }
+    {
+        WGPUBindGroupLayout layouts[2] = {params_layout_.get(),
+                                           source_layout_.get()};
+        WGPUPipelineLayoutDescriptor desc{};
+        desc.label = sv("source-pipeline-layout");
+        desc.bindGroupLayoutCount = 2;
+        desc.bindGroupLayouts = layouts;
+        source_pipeline_layout_ = PipelineLayoutHandle(
+            wgpuDeviceCreatePipelineLayout(device, &desc));
+        if (!source_pipeline_layout_) {
+            failure = "source pipeline layout creation failed";
+            return false;
+        }
+    }
+    // Samplers: nearest for rasterized coverage masks (one mask texel per
+    // pass pixel), linear for images, layers and the scene.
+    {
+        WGPUSamplerDescriptor nearest_desc{};
+        nearest_desc.label = sv("mask-sampler");
+        nearest_desc.magFilter = WGPUFilterMode_Nearest;
+        nearest_desc.minFilter = WGPUFilterMode_Nearest;
+        nearest_desc.mipmapFilter = WGPUMipmapFilterMode_Nearest;
+        nearest_desc.maxAnisotropy = 1;
+        nearest_ = SamplerHandle(wgpuDeviceCreateSampler(device, &nearest_desc));
+        WGPUSamplerDescriptor linear_desc{};
+        linear_desc.label = sv("source-sampler");
+        linear_desc.magFilter = WGPUFilterMode_Linear;
+        linear_desc.minFilter = WGPUFilterMode_Linear;
+        linear_desc.mipmapFilter = WGPUMipmapFilterMode_Nearest;
+        linear_desc.maxAnisotropy = 1;
+        linear_ = SamplerHandle(wgpuDeviceCreateSampler(device, &linear_desc));
+        if (!nearest_ || !linear_) {
+            failure = "sampler creation failed";
+            return false;
+        }
+    }
+
+    // The pipeline factory shared by all draw pipelines; only the fragment
+    // entry, layout and blend state differ.
+    const auto make_pipeline = [&](const char* label, const char* entry,
+                                   WGPUPipelineLayout layout,
+                                   const WGPUBlendState* blend) {
+        WGPUColorTargetState target{};
+        target.format = scene_format;
+        target.writeMask = WGPUColorWriteMask_All;
+        target.blend = blend;
+        WGPUFragmentState fragment{};
+        fragment.module = module_.get();
+        fragment.entryPoint = sv(entry);
+        fragment.targetCount = 1;
+        fragment.targets = &target;
+        WGPURenderPipelineDescriptor desc{};
+        desc.label = sv(label);
+        desc.layout = layout;
+        desc.vertex.module = module_.get();
+        desc.vertex.entryPoint = sv("vs_main");
+        desc.primitive.topology = WGPUPrimitiveTopology_TriangleStrip;
+        desc.primitive.frontFace = WGPUFrontFace_CCW;
+        desc.multisample.count = 1;
+        desc.multisample.mask = 0xFFFFFFFFu;
+        desc.fragment = &fragment;
+        return wgpuDeviceCreateRenderPipeline(device, &desc);
+    };
+
+    const WGPUBlendState over = premultiplied_over();
+    shape_ = RenderPipelineHandle(
+        make_pipeline("shape-fill", "fs_shape", params_pipeline_layout_.get(), &over));
+    mask_ = RenderPipelineHandle(
+        make_pipeline("mask-fill", "fs_mask", source_pipeline_layout_.get(), &over));
+    image_ = RenderPipelineHandle(
+        make_pipeline("image-draw", "fs_image", source_pipeline_layout_.get(), &over));
+    // The clear write replaces the damaged scene content with transparent
+    // zero; no blend state means the store replaces.
+    clear_ = RenderPipelineHandle(
+        make_pipeline("damage-clear", "fs_clear", params_pipeline_layout_.get(), nullptr));
+    layer_ = RenderPipelineHandle(
+        make_pipeline("layer-composite", "fs_layer", source_pipeline_layout_.get(), &over));
+    output_ = RenderPipelineHandle(
+        make_pipeline("output-encode", "fs_output", source_pipeline_layout_.get(), nullptr));
+
+    if (!shape_ || !mask_ || !image_ || !clear_ || !layer_ || !output_) {
+        failure = "render pipeline creation failed";
+        return false;
+    }
+    return true;
+}
+
+BindGroupHandle Pipelines::make_params_group(WGPUDevice device,
+                                             WGPUBuffer buffer) {
+    WGPUBindGroupEntry entry{};
+    entry.binding = 0;
+    entry.buffer = buffer;
+    entry.offset = 0;
+    entry.size = WGPU_WHOLE_SIZE;
+    WGPUBindGroupDescriptor desc{};
+    desc.label = sv("params-group");
+    desc.layout = params_layout_.get();
+    desc.entryCount = 1;
+    desc.entries = &entry;
+    return BindGroupHandle(wgpuDeviceCreateBindGroup(device, &desc));
+}
+
+BindGroupHandle Pipelines::make_source_group(WGPUDevice device,
+                                             WGPUTextureView view,
+                                             WGPUSampler sampler) {
+    WGPUBindGroupEntry entries[2]{};
+    entries[0].binding = 0;
+    entries[0].textureView = view;
+    entries[1].binding = 1;
+    entries[1].sampler = sampler;
+    WGPUBindGroupDescriptor desc{};
+    desc.label = sv("source-group");
+    desc.layout = source_layout_.get();
+    desc.entryCount = 2;
+    desc.entries = entries;
+    return BindGroupHandle(wgpuDeviceCreateBindGroup(device, &desc));
+}
+
+} // namespace fluido::graphics::dawn_backend

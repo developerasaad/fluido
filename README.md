@@ -7,14 +7,19 @@ desktop shells and compositor-embedded interfaces that use the same view,
 layout, material, text, input and animation systems.
 
 The framework is in active development on the `next` branch. The current
-build implements the foundation domain: logical geometry (point, size,
-rect, insets, pixel extent, scale), affine transforms with checked
-inversion, linear-premultiplied color with explicit sRGB boundaries,
-monotonic time values, generation-checked identity handles and the
-`Result<T>` error contract. The graphics engine, text stack, view system,
-native Wayland host and controls arrive in later implementation phases;
-see `docs/ARCHITECTURE.txt`, `docs/DESIGN.txt` and `docs/IMPLEMENTATION.txt`
-for the authoritative specifications.
+build implements the foundation domain (logical geometry, affine
+transforms with checked inversion, linear-premultiplied color with
+explicit sRGB boundaries, monotonic time values, generation-checked
+identity handles, the `Result<T>` error contract) and the graphics
+engine: CPU-side recording of display lists through `Painter` with scoped
+clips, transforms, opacity and isolated groups; analytic coverage for the
+common shapes; scale-aware rasterization for general path fills and
+strokes; image resources with a linear-premultiplied upload boundary;
+scene damage tracking with partial redraw; and a Dawn Native (Vulkan)
+renderer with headless targets and explicit readback. The text stack,
+view system, native Wayland host and controls arrive in later
+implementation phases; see `docs/ARCHITECTURE.txt`, `docs/DESIGN.txt`
+and `docs/IMPLEMENTATION.txt` for the authoritative specifications.
 
 ## Build and test
 
@@ -27,19 +32,23 @@ and Ninja:
 ./scripts/test.sh --suite foundation --preset ci-release
 ```
 
-The foundation suite runs the focused unit tests, the static
-include/domain boundary check (with its negative fixture), the shared
-library export contract and an installed-package consumer check. A
-sanitizer configuration (`--preset ci-sanitize`) runs the same tests under
-ASan/UBSan. The Phase 0 dependency and native-feasibility probe fixtures
-under `probes/` build separately with `scripts/build.sh --project probes`
-and validate the pinned Dawn/Vulkan stack and Wayland presentation; see
+The library suite runs the focused foundation unit tests, the graphics
+tests (display-list, damage and rasterizer unit tests plus the GPU render
+fixture driving the real renderer and comparing readback pixels against
+analytical expectations), the static include/domain boundary check (with
+its negative fixture), the shared-library export contract and an
+installed-package consumer check. A sanitizer configuration
+(`--preset ci-sanitize`) runs the same tests under ASan/UBSan. The GPU
+fixture requires a working Vulkan adapter (CI uses llvmpipe/lavapipe).
+The Phase 0 dependency and native-feasibility probe fixtures under
+`probes/` build separately with `scripts/build.sh --project probes` and
+validate the pinned Dawn/Vulkan stack and Wayland presentation; see
 `docs/TASKS.txt` for their status.
 
 ## Status and limitations
 
-The toolkit is not complete: only the foundation domain is implemented.
-There is no renderer, text system, widget set, native window host or
+The toolkit is not complete: the foundation and graphics domains are
+implemented. There is no text system, widget set, native window host or
 package release yet, and nothing here claims any proprietary platform's
 private implementation. The `main` branch preserves the historical
 immediate-mode port unchanged; it is a study reference, not the product.

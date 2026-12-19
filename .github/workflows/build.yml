@@ -23,10 +23,12 @@ permissions:
 
 jobs:
     foundation:
-        name: Foundation library (Debian trixie)
+        name: Library and tests (Debian trixie)
         runs-on: ubuntu-latest
         container: debian:trixie
-        timeout-minutes: 30
+        timeout-minutes: 120
+        env:
+            FLUIDO_DEP_CACHE: ${{ github.workspace }}/.dep-cache
         steps:
             - name: Provision container tools
               shell: bash
@@ -36,21 +38,43 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Install toolchain
+            - name: Restore Dawn dependency cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .dep-cache
+                  # The Dawn pin lives in cmake/dependencies.cmake (the
+                  # single resolution source; the probes and the library
+                  # graphics domain consume it from there); changes to
+                  # library code alone do not rebuild Dawn.
+                  key: dawn-trixie-x86_64-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
+            - name: Install toolchain and system dependencies
               shell: bash
-              run: ./scripts/dependencies.sh --install --suite foundation
-            - name: Build the library (release)
+              run: ./scripts/dependencies.sh --install
+            - name: Build the library (release, with Dawn)
               shell: bash
               run: ./scripts/build.sh --preset ci-release
-            - name: Run the foundation suite (release)
+            - name: Run the library suite (release, foundation + graphics)
               shell: bash
               run: ./scripts/test.sh --suite foundation --preset ci-release
+            - name: Save Dawn dependency cache
+              if: success()
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .dep-cache
+                  key: dawn-trixie-x86_64-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
             - name: Build the library (sanitizers)
               shell: bash
               run: ./scripts/build.sh --preset ci-sanitize
-            - name: Run the foundation suite (ASan/UBSan)
+            - name: Run the library suite (ASan/UBSan)
               shell: bash
               run: ./scripts/test.sh --suite foundation --preset ci-sanitize --skip-consumer
+            - name: Upload test artifacts
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: phase2-library-tests
+                  path: build/test-artifacts/
+                  if-no-files-found: warn
 
     native-feasibility:
         name: Native dependency proof (Debian trixie)

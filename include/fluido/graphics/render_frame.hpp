@@ -1,0 +1,81 @@
+// Copyright (c) 2026 Asaad Khan.
+// Licensed under the Fluido Software License 1.0.
+// See LICENSE.txt for details.
+
+#pragma once
+
+#include <cstdint>
+#include <memory>
+
+#include <fluido/foundation/geometry.hpp>
+#include <fluido/foundation/identity.hpp>
+#include <fluido/foundation/time.hpp>
+
+// Export control for libfluido (see foundation/geometry.hpp).
+#ifndef FLUIDO_API
+#define FLUIDO_API
+#endif
+
+namespace fluido {
+
+class DisplayList;
+
+// Inputs of an immutable graphics frame payload. The extents must agree
+// with the render target the frame is rendered into: pixel_size is the
+// checked conversion of logical_size at scale. In this phase the surface
+// identity is any nonzero SurfaceId the caller uses to key renderer scene
+// state; the Runtime surface registry becomes the issuing authority for it
+// in the phase that implements runtime surfaces.
+struct RenderFrameInfo {
+    SurfaceId surface{};
+    std::uint64_t scene_generation = 1;
+    MonotonicTime timestamp{};
+    Size logical_size{};
+    PixelSize pixel_size{};
+    Scale scale{};
+
+    // full_damage = true (default) repaints the whole scene. false asks the
+    // renderer's scene state to derive the damage by diffing the recorded
+    // display list against the last successfully rendered one; the first
+    // frame of a surface, a target extent change or an unprovable diff fall
+    // back to a full repaint.
+    bool full_damage = true;
+};
+
+// Immutable graphics-only frame payload consumed by Renderer::render. It
+// contains the ordered display list recorded by a Painter, the frame
+// identity and extents, and nothing from appearance, UI or runtime types.
+// Ownership is move-only; a moved-from frame is invalid.
+class RenderFrame {
+public:
+    RenderFrame();
+    RenderFrame(RenderFrame&&) noexcept;
+    RenderFrame& operator=(RenderFrame&&) noexcept;
+    ~RenderFrame();
+
+    bool is_valid() const noexcept { return impl_ != nullptr; }
+
+    SurfaceId surface() const noexcept;
+    std::uint64_t scene_generation() const noexcept;
+    MonotonicTime timestamp() const noexcept;
+    Size logical_size() const noexcept;
+    PixelSize pixel_size() const noexcept;
+    Scale scale() const noexcept;
+    bool full_damage() const noexcept;
+
+    // Interior access for the renderer; the display list type itself stays
+    // private to the graphics domain.
+    const DisplayList& display_list() const noexcept;
+
+private:
+    friend class Painter;
+    friend class Renderer;
+    struct Impl;
+    // Painter's finish() constructs the immutable payload from a balanced
+    // recording and validated frame info.
+    static RenderFrame recorded(DisplayList&& list,
+                                const RenderFrameInfo& info);
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace fluido

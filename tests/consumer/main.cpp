@@ -2,9 +2,9 @@
 // Licensed under the Fluido Software License 1.0.
 // See LICENSE.txt for details.
 
-// Installed-package consumer: exercises the public foundation surface
-// exactly as an external application would, through public headers and the
-// fluido::fluido target only.
+// Installed-package consumer: exercises the public foundation and graphics
+// surface exactly as an external application would, through public headers
+// and the fluido::fluido target only.
 
 #include <fluido/fluido.hpp>
 
@@ -62,7 +62,40 @@ int main() {
         return 1;
     }
 
-    std::printf("consumer: fluido %.*s foundation contract satisfied\n",
+    // Graphics CPU surface: a recording through the public Painter with
+    // scopes, and the immutable frame contract, without a native window.
+    {
+        fluido::Painter painter;
+        {
+            auto clip = painter.clip(fluido::Rect{fluido::Point{}, fluido::Size{40.0F, 40.0F}});
+            painter.fill_rect(fluido::Rect{fluido::Point{4.0F, 4.0F},
+                                           fluido::Size{10.0F, 10.0F}},
+                              fluido::Color::from_srgb8(255, 0, 0, 255));
+        }
+        fluido::RenderFrameInfo info;
+        info.surface = fluido::SurfaceId{1, 1};
+        info.logical_size = fluido::Size{40.0F, 40.0F};
+        info.pixel_size = fluido::PixelSize{40, 40};
+        info.scale = fluido::Scale{1.0F};
+        auto frame = painter.finish(info);
+        if (!frame || frame->pixel_size().width != 40) {
+            std::printf("consumer: graphics recording failed\n");
+            return 1;
+        }
+        // The shape and material values of the public graphics types.
+        const fluido::Shape shape =
+            fluido::Shape::rounded_rect(
+                fluido::Rect{fluido::Point{}, fluido::Size{10.0F, 10.0F}}, 2.0F);
+        const fluido::Material material =
+            fluido::Material::solid(fluido::SolidMaterial{
+                fluido::Color::from_linear(0.5F, 0.5F, 0.5F, 1.0F)});
+        if (!shape.is_valid() || !material.is_valid()) {
+            std::printf("consumer: graphics values invalid\n");
+            return 1;
+        }
+    }
+
+    std::printf("consumer: fluido %.*s foundation and graphics contracts satisfied\n",
                 static_cast<int>(fluido::version_string().size()),
                 fluido::version_string().data());
     return 0;

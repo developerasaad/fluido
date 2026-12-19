@@ -16,7 +16,9 @@
 #
 # The shared dependency cache FLUIDO_DEP_CACHE (exported by the scripts
 # and CI) moves fetched dependency sources and builds under one directory
-# so CI can cache them by pin (probes project only today).
+# so CI can cache them by pin. Since Phase 2 the library build fetches the
+# pinned Dawn build too (the graphics domain links it), so both the library
+# and the probe project share the same cache and one Dawn configuration.
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -45,9 +47,12 @@ case "$PROJECT:$PRESET" in
     *) echo "build.sh: unknown preset '$PRESET' for project '$PROJECT'" >&2; exit 2 ;;
 esac
 
+# The dependency cache serves the library build (Dawn of the graphics
+# domain) exactly as it serves the probe build.
+export FLUIDO_DEP_CACHE="${FLUIDO_DEP_CACHE:-$HOME/.cache/fluido}"
+mkdir -p "$FLUIDO_DEP_CACHE"
+
 if [[ "$PROJECT" == "probes" ]]; then
-    export FLUIDO_DEP_CACHE="${FLUIDO_DEP_CACHE:-$HOME/.cache/fluido}"
-    mkdir -p "$FLUIDO_DEP_CACHE"
     cd "$ROOT/probes"
 else
     cd "$ROOT"

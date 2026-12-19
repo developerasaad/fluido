@@ -74,38 +74,13 @@ target_link_libraries(text_stack_probe PRIVATE PkgConfig::PROBE_SUBSTRATE)
 
 # --- Dawn-dependent probes --------------------------------------------------
 if(FLUIDO_PROBE_WITH_DAWN)
-    set(DAWN_FETCH_DEPENDENCIES ON CACHE INTERNAL "")
-    set(DAWN_ENABLE_VULKAN ON CACHE INTERNAL "")
-    set(DAWN_ENABLE_D3D12 OFF CACHE INTERNAL "")
-    set(DAWN_ENABLE_METAL OFF CACHE INTERNAL "")
-    set(DAWN_ENABLE_NULL OFF CACHE INTERNAL "")
-    set(DAWN_ENABLE_OPENGL OFF CACHE INTERNAL "")
-    set(DAWN_ENABLE_OPENGLES OFF CACHE INTERNAL "")
-    set(DAWN_BUILD_SAMPLES OFF CACHE INTERNAL "")
-    set(DAWN_BUILD_TESTS OFF CACHE INTERNAL "")
-    # Dawn's GLFW windowing utilities are not used by any probe; the
-    # bundled GLFW would otherwise require RandR headers for a library
-    # nothing links.
-    set(DAWN_USE_GLFW OFF CACHE INTERNAL "")
-    set(TINT_BUILD_TESTS OFF CACHE INTERNAL "")
-    set(TINT_BUILD_CMD_TOOLS OFF CACHE INTERNAL "")
-    set(TINT_BUILD_IR_BINARY OFF CACHE INTERNAL "")
-    set(TINT_BUILD_SPV_READER OFF CACHE INTERNAL "")
-    # GCC cannot build Dawn's C++20 module interface: CMake has no way to
-    # discover GCC's module import graph. The probes consume the plain
-    # generated headers.
-    set(DAWN_SUPPORTS_CXX_MODULES OFF CACHE INTERNAL "" FORCE)
-    include(FetchContent)
-    FetchContent_Declare(
-        dawn
-        GIT_REPOSITORY ${FLUIDO_DAWN_URL}
-        GIT_TAG ${FLUIDO_DAWN_TAG}
-        GIT_SHALLOW FALSE
-        # Dawn fetches its own public dependencies via
-        # DAWN_FETCH_DEPENDENCIES; the git submodules (ANGLE's conformance
-        # suite in a private Google repository) are deliberately not cloned.
-        GIT_SUBMODULES "")
-    FetchContent_MakeAvailable(dawn)
+    # Both Dawn consumers of this repository (the probe project and the
+    # library's graphics domain) fetch through the single option set of
+    # cmake/dependencies.cmake so the CI-cached Dawn build stays one
+    # compatible configuration: position-independent code everywhere, the
+    # shared libfluido.so links the fetched static objects.
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    fluido_fetch_dawn()
 
     add_executable(dawn_vulkan_probe src/dawn_vulkan_probe.cpp)
     target_link_libraries(dawn_vulkan_probe PRIVATE dawn::webgpu_dawn)

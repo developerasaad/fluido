@@ -60,7 +60,7 @@ if [[ "$SUITE" == "foundation" ]]; then
         echo "test.sh: $BUILD is not configured; run scripts/build.sh --preset $PRESET" >&2
         exit 1
     }
-    echo "== foundation tests (preset: $PRESET) =="
+    echo "== library tests (foundation + graphics; preset: $PRESET) =="
     ctest --test-dir "$BUILD" --output-on-failure
 
     echo "== static include/domain check =="

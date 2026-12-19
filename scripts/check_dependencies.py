@@ -127,8 +127,44 @@ SKIPPED_TREES = ["probes", "research", "build", ".git", "third_party",
 
 # Native/vendor includes forbidden everywhere in the library and its
 # consumers: the ordinary public surface must not grow native dependencies
-# (ARCHITECTURE.txt section 11). The opt-in embedding header is the sole
-# future exception, declared when that header exists.
+# (ARCHITECTURE.txt section 11). The declared narrow backend seam of the
+# graphics domain is the sole exception: only the private Dawn
+# implementation units under src/graphics/dawn/ may include the pinned C
+# API header, exactly as the build graph declares (the future opt-in
+# embedding header is the only other planned exception).
+BACKEND_SEAM_FILES = {
+    "src/graphics/dawn/handles.hpp",
+    "src/graphics/dawn/device.hpp",
+    "src/graphics/dawn/device.cpp",
+    "src/graphics/dawn/pipelines.hpp",
+    "src/graphics/dawn/pipelines.cpp",
+    "src/graphics/dawn/texture_pool.hpp",
+    "src/graphics/dawn/texture_pool.cpp",
+    "src/graphics/dawn/images.hpp",
+    "src/graphics/dawn/images.cpp",
+    "src/graphics/dawn/target.hpp",
+    "src/graphics/dawn/target.cpp",
+    "src/graphics/dawn/pass_encoder.hpp",
+    "src/graphics/dawn/pass_encoder.cpp",
+    "src/graphics/dawn/readback.hpp",
+    "src/graphics/dawn/readback.cpp",
+}
+
+# Designated private seams for internal tests (ARCHITECTURE.txt section 2:
+# tools/tests may depend on "designated private seams for internal
+# tests"). The CPU-side graphics tests exercise the damage diff and the
+# rasterizer through these exact headers; nothing else private is exposed.
+TEST_PRIVATE_SEAMS = {
+    "tests/graphics": [
+        "src/graphics/display_list.hpp",
+        "src/graphics/damage_region.hpp",
+        "src/graphics/scene.hpp",
+        "src/graphics/render_plan.hpp",
+        "src/graphics/raster.hpp",
+        "src/graphics/path_geometry.hpp",
+    ],
+}
+
 FORBIDDEN_VENDOR_PREFIXES = (
     "webgpu/", "dawn/", "wgpu/", "wayland-client", "wayland-server",
     "xkbcommon", "sdl", "gtk", "glib", "gio", "gdbus", "qt", "skia",
@@ -173,6 +209,18 @@ def collect_files(root: str):
 
 def in_consumer_tree(rel: str) -> bool:
     return any(rel == t or rel.startswith(t + "/") for t in CONSUMER_TREES)
+
+
+def domain_has_files(root: str, domain: str) -> bool:
+    for prefix in DOMAINS[domain]["public"] + DOMAINS[domain]["private"]:
+        base = os.path.join(root, prefix)
+        if os.path.isfile(base):
+            return True
+        if os.path.isdir(base):
+            for dirpath, _, filenames in os.walk(base):
+                if any(name.endswith(SOURCE_EXTENSIONS) for name in filenames):
+                    return True
+    return False
 
 
 class Checker:
@@ -239,11 +287,14 @@ class Checker:
                                 f"{', '.join(DOMAINS[domain]['deps']) or 'none'})")
                     else:
                         stripped = target.lower()
+                        in_backend_seam = rel in BACKEND_SEAM_FILES
                         if stripped.startswith(FORBIDDEN_VENDOR_PREFIXES):
-                            self.violations.append(
-                                f"{where}: forbidden native/vendor include "
-                                f"<{target}> (the opt-in embedding header is "
-                                f"the sole future exception)")
+                            if not in_backend_seam:
+                                self.violations.append(
+                                    f"{where}: forbidden native/vendor include "
+                                    f"<{target}> (the private graphics "
+                                    f"backend seam and the future embedding "
+                                    f"header are the only exceptions)")
                         else:
                             self.system_includes += 1
                     if resolved is not None:
@@ -258,11 +309,26 @@ class Checker:
                         edges.append(target_rel)
                         target_domain = domain_of_path(target_rel)
                         if consumer:
-                            if target_domain is None and \
-                                    not in_consumer_tree(target_rel):
-                                self.violations.append(
-                                    f"{where}: consumer file includes "
-                                    f"non-public \"{target}\"")
+                            # Consumers may include their own local headers
+                            # and the designated private seams of their tree;
+                            # any other non-public (or private domain) target
+                            # is rejected.
+                            local = in_consumer_tree(target_rel)
+                            seam_allowed = False
+                            for tree, seams in TEST_PRIVATE_SEAMS.items():
+                                if (rel == tree or rel.startswith(tree + "/")) \
+                                        and target_rel in seams:
+                                    seam_allowed = True
+                            if not local and not seam_allowed:
+                                if target_domain is None:
+                                    self.violations.append(
+                                        f"{where}: consumer file includes "
+                                        f"non-public \"{target}\"")
+                                else:
+                                    self.violations.append(
+                                        f"{where}: consumer file includes "
+                                        f"private domain header \"{target}\" "
+                                        f"that is not a designated test seam")
                         elif target_domain != domain:
                             if target_domain is None:
                                 self.violations.append(
@@ -312,7 +378,8 @@ def run_check(root: str) -> int:
             print(f"  - {item}")
         return 1
     print(f"check_dependencies: clean ({checker.system_includes} system "
-          f"includes categorized; 1 enforced domain with files today)")
+          f"includes categorized; enforced domains with files: "
+          f"{', '.join(d for d in DOMAINS if domain_has_files(root, d))})")
     return 0
 
 

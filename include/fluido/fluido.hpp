@@ -16,3 +16,11 @@
 #include <fluido/foundation/identity.hpp>
 #include <fluido/foundation/time.hpp>
 #include <fluido/foundation/transform.hpp>
+
+#include <fluido/graphics/image.hpp>
+#include <fluido/graphics/material.hpp>
+#include <fluido/graphics/painter.hpp>
+#include <fluido/graphics/path.hpp>
+#include <fluido/graphics/render_frame.hpp>
+#include <fluido/graphics/renderer.hpp>
+#include <fluido/graphics/shape.hpp>

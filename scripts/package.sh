@@ -75,7 +75,10 @@ done
 for header in fluido.hpp version.hpp foundation/geometry.hpp \
                foundation/transform.hpp foundation/color.hpp \
                foundation/time.hpp foundation/identity.hpp \
-               foundation/error.hpp; do
+               foundation/error.hpp graphics/path.hpp graphics/shape.hpp \
+               graphics/image.hpp graphics/material.hpp \
+               graphics/painter.hpp graphics/render_frame.hpp \
+               graphics/renderer.hpp; do
     [[ -f "$PREFIX/include/fluido/$header" ]] || {
         echo "package.sh: public header $header missing from the install" >&2; exit 1; }
 done
