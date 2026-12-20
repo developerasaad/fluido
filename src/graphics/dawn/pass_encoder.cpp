@@ -24,15 +24,17 @@ bool is_material_draw(const PlanDraw& draw) noexcept {
              material.solid().shadow.max_alpha > 0.0F));
 }
 
-// Blur-chain level count of one frost/glass draw: the dual-filter chain
-// halves the capture per level, so the level count follows the target
-// diffusion radius (DESIGN.txt 7.3: the actual measured reach of the
-// implemented chain is authoritative; the fixture measures it).
+// Blur-chain level count of one frost/glass draw: each level tent-upsamples
+// the coarse accumulation, spreading about one coarse texel, so the level
+// count follows the full 3-sigma support of the target diffusion radius
+// (DESIGN.txt 7.3's planning model; the fixture measures the actual reach
+// of the implemented chain).
 int blur_levels(float sigma_px) noexcept {
     if (sigma_px < 1.0F) {
         return 0;
     }
-    const float levels = std::ceil(std::log2(std::max(sigma_px, 2.0F)));
+    const float support = 3.0F * sigma_px;
+    const float levels = std::ceil(std::log2(std::max(support, 2.0F)));
     return int(std::clamp(levels, 1.0F, 6.0F));
 }
 
