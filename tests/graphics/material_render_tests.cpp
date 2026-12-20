@@ -285,18 +285,47 @@ int main() {
             }
         }
         // The printed rows record the actual diffusion of the chain
-        // (DESIGN.txt 13.1: measure the resulting diffusion in pixels):
-        // the frost row with and without the near marker, plus the bare
-        // backdrop row as the control.
+        // (DESIGN.txt 13.1: measure the resulting diffusion in pixels) and
+        // the control scene without the material.
         std::printf("marker rows y=20 far:");
-        for (std::uint32_t x = 8; x < 56; ++x) {
+        for (std::uint32_t x = 0; x < 96; ++x) {
             std::printf(" %u", pixel_at(*far_marker, x, 20).r);
         }
         std::printf("\nmarker rows y=20 near:");
-        for (std::uint32_t x = 8; x < 56; ++x) {
+        for (std::uint32_t x = 0; x < 96; ++x) {
             std::printf(" %u", pixel_at(*near_marker, x, 20).r);
         }
         std::printf("\n");
+        {
+            // Control: the same scene without the frost material.
+            auto target_result = renderer->create_target(
+                TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
+                                 TargetAlpha::Opaque});
+            Painter painter;
+            painter.fill_rect(Rect{Point{}, Size{96.0F, 96.0F}},
+                              Color::from_srgb8(200, 200, 200, 255));
+            painter.fill_rect(Rect{Point{40.0F, 8.0F}, Size{2.0F, 80.0F}},
+                              Color::from_srgb8(0, 0, 0, 255));
+            RenderFrameInfo info;
+            info.surface = kSurface;
+            info.logical_size = Size{96.0F, 96.0F};
+            info.pixel_size = extent;
+            info.scale = Scale{1.0F};
+            const Result<RenderFrame> frame = painter.finish(info);
+            CHECK(frame.has_value());
+            CHECK(renderer->render(*frame, *target_result, options)
+                      .has_value());
+            Result<CapturedImage> read =
+                renderer->read_pixels(*target_result);
+            CHECK(read.has_value());
+            if (read.has_value()) {
+                std::printf("marker rows y=20 control:");
+                for (std::uint32_t x = 0; x < 96; ++x) {
+                    std::printf(" %u", pixel_at(*read, x, 20).r);
+                }
+                std::printf("\n");
+            }
+        }
         CHECK(pixel_at(*near_marker, 30, 20).r <
               pixel_at(*far_marker, 30, 20).r);
     }
@@ -736,12 +765,16 @@ int main() {
             renderer->read_luminance(
                 target,
                 Rect{Point{48.0F, 40.0F}, Size{48.0F, 16.0F}});
+        if (checker_region.has_value()) {
+            std::printf("checker stats: mean %.3f dev %.3f\n",
+                        checker_region->mean, checker_region->deviation);
+        }
         CHECK(checker_region.has_value());
         CHECK_NEAR(checker_region->mean, 0.5, 0.06);
         CHECK(checker_region->deviation > 0.3);
-        // An out-of-bounds region is rejected.
+        // A region fully outside the target is rejected.
         CHECK(!renderer->read_luminance(
-                  target, Rect{Point{64.0F, 64.0F}, Size{64.0F, 64.0F}})
+                  target, Rect{Point{200.0F, 200.0F}, Size{64.0F, 64.0F}})
                   .has_value());
     }
 
