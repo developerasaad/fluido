@@ -81,13 +81,11 @@ View* EditingSession::live_target() {
     if (!target_.is_valid() || tree_ == nullptr) {
         return nullptr;
     }
-    View* view = tree_->find(target_);
-    if (view == nullptr) {
-        // The binding went stale: release it before anything else runs.
-        release_binding();
-        return nullptr;
-    }
-    return view;
+    // A stale target resolves to null here; the binding is released by
+    // sync()/deactivate(), never from this lookup (release_binding
+    // itself resolves the live buffer, so recursing here would not
+    // terminate when the target view is already destroyed).
+    return tree_->find(target_);
 }
 
 HostServices* EditingSession::host() {
