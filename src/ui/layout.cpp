@@ -58,7 +58,8 @@ Constraints Constraints::inset(const Insets& padding) const noexcept {
     return result;
 }
 
-bool operator==(const Constraints& a, const Constraints& b) noexcept {
+FLUIDO_API bool operator==(const Constraints& a,
+                           const Constraints& b) noexcept {
     return a.minimum == b.minimum && a.maximum == b.maximum;
 }
 

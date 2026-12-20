@@ -63,7 +63,7 @@ struct LayoutProperties {
     // Baseline alignment of this child inside the parent's content.
     bool align_baseline = false;
 
-    bool is_valid() const noexcept;
+    FLUIDO_API bool is_valid() const noexcept;
 };
 
 // Measurement constraints handed down the tree: minimum and maximum
@@ -74,19 +74,20 @@ struct Constraints {
     Size minimum{};
     Size maximum{};
 
-    static Constraints unbounded() noexcept;
+    FLUIDO_API static Constraints unbounded() noexcept;
 
     // A constraints value usable for measurement: finite, nonnegative,
     // minimum clamped inside the maximum.
-    bool is_valid() const noexcept;
+    FLUIDO_API bool is_valid() const noexcept;
 
     // Constraints narrowed by an explicit size box (the content area
     // a parent hands a child).
-    Constraints narrowed(const Size& size) const noexcept;
+    FLUIDO_API Constraints narrowed(const Size& size) const noexcept;
     // Constraints after removing padding from a content rect.
-    Constraints inset(const Insets& padding) const noexcept;
+    FLUIDO_API Constraints inset(const Insets& padding) const noexcept;
 
-    friend bool operator==(const Constraints& a, const Constraints& b) noexcept;
+    friend bool operator==(const Constraints& a,
+                           const Constraints& b) noexcept;
     friend bool operator!=(const Constraints& a, const Constraints& b) noexcept {
         return !(a == b);
     }
