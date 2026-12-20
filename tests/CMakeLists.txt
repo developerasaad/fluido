@@ -120,6 +120,8 @@ add_test(NAME material_render_tests COMMAND material_render_tests)
 # renders shaped glyphs through the glyph atlas and reads them back.
 add_executable(text_tests text/text_tests.cpp)
 target_link_libraries(text_tests PRIVATE fluido)
+target_include_directories(text_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     target_compile_options(text_tests PRIVATE -Wall -Wextra)
