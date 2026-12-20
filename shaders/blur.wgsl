@@ -53,15 +53,21 @@ fn fs_downsample(fs_in: VsOut) -> @location(0) vec4f {
     return c / 8.0;
 }
 
-// Accumulating upsample: the coarse accumulated level (second_texture)
-// bilinearly upscaled and mixed with the fine level (source_texture) at
-// equal weights. Repeated over the chain, the effective diffusion grows
-// with the level count while a constant input stays constant.
+// Accumulating upsample: a four-tap tent of the coarse accumulated level
+// (second_texture) around the position. Repeated over the chain, each
+// level widens the diffusion by about one coarse texel (the level count
+// sets the reach) while a constant input stays constant; the fine detail
+// level lives in the down chain.
 @fragment
 fn fs_upsample(fs_in: VsOut) -> @location(0) vec4f {
-    let fine = textureSampleLevel(source_texture, source_sampler,
-                                  fs_in.uv, 0.0);
-    let coarse = textureSampleLevel(second_texture, source_sampler,
-                                    fs_in.uv, 0.0);
-    return fine * 0.5 + coarse * 0.5;
+    let texel = 1.0 / vec2f(textureDimensions(second_texture));
+    var c = textureSampleLevel(second_texture, source_sampler,
+                               fs_in.uv + texel * vec2f(-0.5, -0.5), 0.0);
+    c += textureSampleLevel(second_texture, source_sampler,
+                            fs_in.uv + texel * vec2f( 0.5, -0.5), 0.0);
+    c += textureSampleLevel(second_texture, source_sampler,
+                            fs_in.uv + texel * vec2f(-0.5,  0.5), 0.0);
+    c += textureSampleLevel(second_texture, source_sampler,
+                            fs_in.uv + texel * vec2f( 0.5,  0.5), 0.0);
+    return c / 4.0;
 }

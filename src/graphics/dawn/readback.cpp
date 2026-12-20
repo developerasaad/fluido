@@ -235,16 +235,29 @@ LuminanceOutcome measure_target_luminance(
             return outcome;
         }
     }
+    // The statistics storage the compute shader writes; the readback maps
+    // a separate staging buffer (MapRead combines with CopyDst only).
     BufferHandle stats_buffer;
     {
         WGPUBufferDescriptor desc{};
         desc.label = sv("luminance-stats");
         desc.size = 8;
-        desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc |
-                      WGPUBufferUsage_MapRead;
+        desc.usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc;
         stats_buffer = BufferHandle(wgpuDeviceCreateBuffer(device, &desc));
         if (!stats_buffer) {
             outcome.failure = "luminance stats buffer creation failed";
+            return outcome;
+        }
+    }
+    BufferHandle staging_buffer;
+    {
+        WGPUBufferDescriptor desc{};
+        desc.label = sv("luminance-staging");
+        desc.size = 8;
+        desc.usage = WGPUBufferUsage_CopyDst | WGPUBufferUsage_MapRead;
+        staging_buffer = BufferHandle(wgpuDeviceCreateBuffer(device, &desc));
+        if (!staging_buffer) {
+            outcome.failure = "luminance staging buffer creation failed";
             return outcome;
         }
     }
@@ -276,6 +289,8 @@ LuminanceOutcome measure_target_luminance(
         wgpuComputePassEncoderDispatchWorkgroups(compute, 1, 1, 1);
         wgpuComputePassEncoderEnd(compute);
         wgpuComputePassEncoderRelease(compute);
+        wgpuCommandEncoderCopyBufferToBuffer(
+            encoder.get(), stats_buffer.get(), 0, staging_buffer.get(), 0, 8);
         CommandBufferScope commands(
             wgpuCommandEncoderFinish(encoder.get(), nullptr));
         if (!commands.get()) {
@@ -304,7 +319,7 @@ LuminanceOutcome measure_target_luminance(
             return outcome;
         }
     }
-    const void* mapped = map_and_wait(instance, stats_buffer.get(),
+    const void* mapped = map_and_wait(instance, staging_buffer.get(),
                                       WGPUMapMode_Read, 8);
     if (mapped == nullptr) {
         outcome.failure = "luminance stats map failed";
@@ -312,7 +327,7 @@ LuminanceOutcome measure_target_luminance(
     }
     float stats[2] = {0.0F, 0.0F};
     std::memcpy(stats, mapped, sizeof(stats));
-    wgpuBufferUnmap(stats_buffer.get());
+    wgpuBufferUnmap(staging_buffer.get());
     outcome.mean = double(stats[0]);
     outcome.deviation = double(stats[1]);
     outcome.ok = true;

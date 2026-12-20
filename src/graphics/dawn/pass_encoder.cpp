@@ -751,57 +751,36 @@ Result<void> PassEncoder::encode_material_pass(
             end_open_pass();
             levels.push_back(std::move(entry));
         }
-        // Accumulated upsample levels: accum[i] holds the accumulated
-        // result at level (levels.size() - 1 - i).
+        // Accumulating upsample chain: the coarsest detail level starts
+        // the accumulation, and every finer level tent-upsamples the
+        // previous accumulation. accum.front() is the coarsest
+        // accumulation; accum.back() ends at the capture resolution.
         std::vector<TexturePool::Entry> accum;
-        for (int level = level_count; level >= 1; --level) {
-            TexturePool::Entry& fine = levels[std::size_t(level)];
-            // The coarse accumulation of the immediately lower resolution
-            // is the previous iteration's result; the coarsest level
-            // accumulates from its own detail.
+        for (int level = level_count - 1; level >= 0; --level) {
             const WGPUTextureView coarse =
-                level == level_count
-                    ? levels[std::size_t(level)].view.get()
+                level == level_count - 1
+                    ? levels[std::size_t(level_count)].view.get()
                     : accum.back().view.get();
             TexturePool::Entry entry =
-                acquire_scratch(fine.extent, "blur-up");
+                acquire_scratch(levels[std::size_t(level)].extent, "blur-up");
             if (!entry.texture) {
                 return std::unexpected(Error(
                     ErrorCode::GpuFailure, "blur accumulation texture failed"));
             }
             groups.push_back(inputs_.pipelines->make_blur_group(
-                inputs_.device, fine.view.get(), coarse,
-                inputs_.pipelines->linear_sampler()));
+                inputs_.device, levels[std::size_t(level)].view.get(),
+                coarse, inputs_.pipelines->linear_sampler()));
             GpuDrawParams& p = append_param();
-            full_quad(p, fine.extent);
+            full_quad(p, levels[std::size_t(level)].extent);
             begin_pass(encoder, entry.view.get(), true, "blur-up");
-            draw_quad(Rect{Point{}, Size{float(fine.extent.width),
-                                         float(fine.extent.height)}},
+            draw_quad(Rect{Point{}, Size{float(levels[std::size_t(level)].extent.width),
+                                         float(levels[std::size_t(level)].extent.height)}},
                       inputs_.pipelines->upsample(), groups.back().get());
             end_open_pass();
             accum.push_back(std::move(entry));
         }
         if (!accum.empty()) {
-            // The final level-0 accumulation mixes the seeded capture
-            // with the coarsest accumulated result.
-            TexturePool::Entry final_level =
-                acquire_scratch(roi_size, "blur-final");
-            if (!final_level.texture) {
-                return std::unexpected(Error(
-                    ErrorCode::GpuFailure, "final blur texture failed"));
-            }
-            groups.push_back(inputs_.pipelines->make_blur_group(
-                inputs_.device, levels.front().view.get(),
-                accum.back().view.get(),
-                inputs_.pipelines->linear_sampler()));
-            GpuDrawParams& p = append_param();
-            full_quad(p, roi_size);
-            begin_pass(encoder, final_level.view.get(), true, "blur-final");
-            draw_quad(Rect{Point{}, Size{float(roi_size.width),
-                                         float(roi_size.height)}},
-                      inputs_.pipelines->upsample(), groups.back().get());
-            end_open_pass();
-            blurred = std::move(final_level);
+            blurred = std::move(accum.back());
         } else {
             blurred = std::move(levels.front());
         }
