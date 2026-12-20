@@ -171,6 +171,7 @@ EXPECTED_EXPORTS = (
     "fluido::TextSystem::font_metrics(",
     "fluido::TextSystem::rasterize_glyph(",
     "fluido::TextSystem::default_face_identity(",
+    "fluido::text::finalize_process_fonts(",
     "fluido::Painter::draw_text(",
     "fluido::RenderFrame::text_system(",
     "fluido::View::~View(",

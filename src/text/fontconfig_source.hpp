@@ -16,6 +16,13 @@
 
 #include <fluido/foundation/error.hpp>
 
+// Export control for libfluido (see foundation/geometry.hpp): the test
+// executables link the shared library through this designated seam like
+// the graphics CPU seams.
+#ifndef FLUIDO_API
+#define FLUIDO_API
+#endif
+
 namespace fluido::text {
 
 // Releases the process-wide Fontconfig state after the last text system
@@ -24,7 +31,7 @@ namespace fluido::text {
 // library never tears it down on its own - the embedding application
 // (or a test acting as one) finalizes it at shutdown to close its
 // resource lifetime explicitly.
-void finalize_process_fonts();
+FLUIDO_API void finalize_process_fonts();
 
 class FontconfigSource {
 public:
