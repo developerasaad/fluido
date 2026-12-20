@@ -522,8 +522,13 @@ TexturePool::Entry PassEncoder::acquire_scratch(const PixelSize& extent,
 }
 
 void PassEncoder::full_quad(GpuDrawParams& p, const PixelSize& extent) {
+    // The quad spans this pass's own attachment in pass pixels, so the
+    // vertex extent must be the pass extent (vs_main's inv_t.zw), never
+    // the frame extent: a frame-extent mapping compresses the quad into
+    // the top-left fraction of the attachment.
     set_quad(p, 0.0F, 0.0F, float(extent.width), float(extent.height));
-    set_extent(p);
+    p.inv_t[2] = float(extent.width);
+    p.inv_t[3] = float(extent.height);
 }
 
 Result<void> PassEncoder::encode_material_pass(

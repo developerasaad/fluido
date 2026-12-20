@@ -429,3 +429,60 @@ PHASE2-CI-DEFECTS
     pixels that the checks rejected.
 
 End of rendering research notes.
+
+
+--------------------------------------------------------------------------------
+Phase 3 material laboratory defects and their fixes (validation evidence)
+--------------------------------------------------------------------------------
+
+PHASE3-MATERIAL-BLUR-EXTENT
+    Classification: OBSERVED (material_render_tests failing on the Phase
+    3 investigation pushes; reproduced and fixed locally on the same
+    Debian 13 trixie + llvmpipe Vulkan stack CI uses, then re-validated)
+    Source(s): the material_render_tests marker/reach rows and diagnostic
+    GPU readbacks of the material pass's capture and blur-chain textures
+    (temporary instrumentation, removed after root-causing; the chain
+    dumps are the primary evidence).
+    Finding: PassEncoder::full_quad - used by the material seed,
+    downsample and upsample passes - derived the vertex-stage extent from
+    inputs_.extent (the whole frame, e.g. 96x96) although each of those
+    passes renders into its own smaller attachment (capture roi, then
+    roi/2, roi/4, ...). vs_main divides the quad corners by that extent,
+    so every chain pass rasterized only the top-left fraction
+    (pass_size / frame_size) of its target; the rest of each level kept
+    its loadOp clear value of zero. The blurred backdrop the material
+    pass sampled was therefore mostly transparent, and the frost/glass
+    fragment fell back to the missing-backdrop tint mix - which for
+    uniform backgrounds produces exactly the numbers the constant-color
+    and interior checks expect (mix(0, tint, w) over an opaque backdrop
+    equals mix(backdrop, tint, w) when the fallback alpha reaches the
+    same blend). That coincidence is why only the reach case caught the
+    defect: content beyond the material edge never diffused in, so the
+    near and far marker renders were identical. The dual-filter chain
+    itself, the seed scene copy and the material shading were correct.
+    Fix: full_quad now writes its own pass extent into the DrawParams
+    vertex extent field (inv_t.zw), which is what the WGSL comment always
+    claimed it carried ("extent of the pass in pixels"); the frame extent
+    stays correct for scene-space draws and the output pass.
+    Implication: any pass-local attachment must map its quad through the
+    pass extent, never the frame extent; and the reach/diffusion checks
+    are the load-bearing acceptance instrument for the blur chain
+    precisely because uniform-content checks cannot distinguish a broken
+    chain from a working one.
+
+PHASE3-FIXTURE-CHECKER-GEOMETRY
+    Classification: OBSERVED (same runs; the luminance case's checker
+    statistics)
+    Source(s): the fixture source and the measured readback (mean 1.000,
+    deviation 0.000 over the band region) against the drawn geometry.
+    Finding: the luminance case drew its "checker band" as 8 white
+    6-pixel bars at a 6-pixel pitch - tiling into one solid white band,
+    so the region statistics (mean 1.0, deviation 0.0) matched the
+    geometry the engine actually rendered. The readback itself was proven
+    correct by the same case's white and black region reads (which map
+    their origins accurately). This was a fixture geometry defect, not an
+    engine defect; the bars now alternate at a 12-pixel pitch so the band
+    is a real checker and the mean/deviation checks apply as written.
+    Implication: expectations must be derived from the drawn geometry,
+    not the comment's intent; when a check fails, the first question is
+    whether the fixture draws what its comment claims.

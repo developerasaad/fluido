@@ -853,10 +853,11 @@ int main() {
                           Color::from_srgb8(255, 255, 255, 255));
         painter.fill_rect(Rect{Point{48.0F, 0.0F}, Size{48.0F, 96.0F}},
                           Color::from_srgb8(0, 0, 0, 255));
-        // A checker band in the black half.
-        for (int i = 0; i < 8; ++i) {
+        // A checker band in the black half: 6-pixel white cells at a
+        // 12-pixel pitch, alternating with the black background.
+        for (int i = 0; i < 4; ++i) {
             painter.fill_rect(
-                Rect{Point{48.0F + float(i) * 6.0F, 40.0F},
+                Rect{Point{48.0F + float(i) * 12.0F, 40.0F},
                      Size{6.0F, 16.0F}},
                 Color::from_srgb8(255, 255, 255, 255));
         }
