@@ -11,6 +11,11 @@
 #include <fluido/foundation/error.hpp>
 #include <fluido/foundation/identity.hpp>
 
+// Export control for the designated seam (see foundation/geometry.hpp).
+#ifndef FLUIDO_API
+#define FLUIDO_API
+#endif
+
 namespace fluido {
 
 class View;
@@ -25,19 +30,19 @@ public:
 
     // Sets focus to an attached, visible, enabled view; clearing the old
     // focus first. Invalid or ineligible ids fail.
-    [[nodiscard]] Result<void> set_focus(ViewTree& tree, ViewId id);
+    FLUIDO_API [[nodiscard]] Result<void> set_focus(ViewTree& tree, ViewId id);
 
     // Tab/Shift-Tab traversal over the eligible views in attachment
     // order. Returns the newly focused view (null when no eligible view
     // exists).
-    View* focus_next(ViewTree& tree);
-    View* focus_previous(ViewTree& tree);
+    FLUIDO_API View* focus_next(ViewTree& tree);
+    FLUIDO_API View* focus_previous(ViewTree& tree);
 
     void clear() noexcept { focused_ = ViewId{}; }
 
     // Drops the focus when the focused view is gone, hidden, disabled or
     // pending removal.
-    void validate(ViewTree& tree);
+    FLUIDO_API void validate(ViewTree& tree);
 
 private:
     ViewId focused_{};

@@ -28,18 +28,18 @@ class ViewTree;
 
 class InputRouter {
 public:
-    InputRouter() = default;
+    FLUIDO_API InputRouter() = default;
 
     // Routes one event through the tree and focus scope. The tree's
     // geometry must be the committed presentation (the caller runs the
     // pending layout before dispatch). Returns the target that consumed
     // the event (null when none).
-    View* dispatch(const InputEvent& event, ViewTree& tree,
+    FLUIDO_API View* dispatch(const InputEvent& event, ViewTree& tree,
                   FocusScope& focus);
 
     // Recomputes the hover after a geometry change with the last known
     // pointer position of each seat (stationary pointer, new geometry).
-    void recompute_hover(ViewTree& tree);
+    FLUIDO_API void recompute_hover(ViewTree& tree);
 
 private:
     struct SeatState {

@@ -19,7 +19,7 @@ namespace fluido {
 // A content surface (ARCHITECTURE.txt section 5.4): one optional owned
 // content view on a functional surface-role background. The panel paints
 // the role's material recipe and measures its content plus padding.
-class Panel : public Container {
+FLUIDO_API class Panel : public Container {
 public:
     FLUIDO_API Panel();
 

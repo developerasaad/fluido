@@ -46,30 +46,30 @@ struct ViewTreeChange {
 
 class ViewTree {
 public:
-    explicit ViewTree(Timeline* timeline = nullptr);
-    ~ViewTree();
+    FLUIDO_API explicit ViewTree(Timeline* timeline = nullptr);
+    FLUIDO_API ~ViewTree();
 
     ViewTree(const ViewTree&) = delete;
     ViewTree& operator=(const ViewTree&) = delete;
 
     // --- Root ownership -------------------------------------------------------
-    void set_root(std::unique_ptr<View> root);
-    View* root() noexcept { return root_.get(); }
-    const View* root() const noexcept { return root_.get(); }
-    std::unique_ptr<View> take_root();
+    FLUIDO_API void set_root(std::unique_ptr<View> root);
+    FLUIDO_API View* root() noexcept { return root_.get(); }
+    FLUIDO_API const View* root() const noexcept { return root_.get(); }
+    FLUIDO_API std::unique_ptr<View> take_root();
 
     // --- Registry -------------------------------------------------------------
-    View* find(ViewId id) noexcept;
-    const View* find(ViewId id) const noexcept;
-    std::size_t attached_count() const noexcept { return attached_; }
+    FLUIDO_API View* find(ViewId id) noexcept;
+    FLUIDO_API const View* find(ViewId id) const noexcept;
+    FLUIDO_API std::size_t attached_count() const noexcept { return attached_; }
 
     // --- Deferred mutations ---------------------------------------------------
     // Requests arriving while a dispatch or traversal is running queue at
     // the tree and apply at end_deferral()/process_pending(); the child's
     // identity becomes unavailable the moment removal is requested.
-    bool deferring() const noexcept { return defer_depth_ > 0; }
-    void begin_deferral();
-    void end_deferral();
+    FLUIDO_API bool deferring() const noexcept { return defer_depth_ > 0; }
+    FLUIDO_API void begin_deferral();
+    FLUIDO_API void end_deferral();
 
     struct Mutation {
         enum class Kind {
@@ -82,21 +82,21 @@ public:
         ViewId child_id{};
     };
 
-    void defer_add(Container& parent, std::unique_ptr<View> child);
-    void defer_remove(Container& parent, ViewId child);
-    void process_pending();
+    FLUIDO_API void defer_add(Container& parent, std::unique_ptr<View> child);
+    FLUIDO_API void defer_remove(Container& parent, ViewId child);
+    FLUIDO_API void process_pending();
 
     // The mutation boundary used by attached containers.
-    void attach_now(Container& parent, std::unique_ptr<View> child);
-    void remove_now(Container& parent, ViewId child);
+    FLUIDO_API void attach_now(Container& parent, std::unique_ptr<View> child);
+    FLUIDO_API void remove_now(Container& parent, ViewId child);
 
     // --- Invalidation ----------------------------------------------------------
-    void note_layout_invalidated() noexcept { layout_work_ = true; }
-    void note_paint_invalidated() noexcept { paint_work_ = true; }
-    bool has_layout_work() const noexcept { return layout_work_; }
-    bool has_paint_work() const noexcept { return paint_work_; }
-    void clear_layout_work() noexcept { layout_work_ = false; }
-    void clear_paint_work() noexcept { paint_work_ = false; }
+    FLUIDO_API void note_layout_invalidated() noexcept { layout_work_ = true; }
+    FLUIDO_API void note_paint_invalidated() noexcept { paint_work_ = true; }
+    FLUIDO_API bool has_layout_work() const noexcept { return layout_work_; }
+    FLUIDO_API bool has_paint_work() const noexcept { return paint_work_; }
+    FLUIDO_API void clear_layout_work() noexcept { layout_work_ = false; }
+    FLUIDO_API void clear_paint_work() noexcept { paint_work_ = false; }
 
     // --- Animation transaction recording ---------------------------------------
     void set_active_transaction(AnimationTransaction* transaction) noexcept {
@@ -122,15 +122,15 @@ public:
     }
 
     // Invalidates the whole attached tree (metrics or appearance changes).
-    void invalidate_all_layout();
-    void invalidate_all_paint();
+    FLUIDO_API void invalidate_all_layout();
+    FLUIDO_API void invalidate_all_paint();
     const std::vector<ViewTreeChange>& recorded_changes() const noexcept {
         return recorded_changes_;
     }
     void clear_recorded_changes() noexcept { recorded_changes_.clear(); }
 
     // The owning surface's identity, stamped onto every attached view.
-    void set_surface(SurfaceId id) noexcept;
+    FLUIDO_API void set_surface(SurfaceId id) noexcept;
     SurfaceId surface() const noexcept { return surface_; }
 
     // The checked animation target of an attached view: its slot identity
@@ -145,11 +145,11 @@ public:
     // --- Layout pass entry ------------------------------------------------------
     // Runs the full root layout under the constraints when layout work is
     // outstanding; idempotent when clean.
-    void run_layout(const Constraints& constraints, LayoutDirection direction,
+    FLUIDO_API void run_layout(const Constraints& constraints, LayoutDirection direction,
                     float scale, TextSystem* text,
                     const AppearanceSnapshot* appearance);
     // Clears the layout dirty flags after a completed pass.
-    void settle_layout();
+    FLUIDO_API void settle_layout();
 
 private:
     friend class Container;

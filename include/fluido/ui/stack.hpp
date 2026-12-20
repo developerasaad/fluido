@@ -17,7 +17,7 @@ namespace fluido {
 // main/cross alignment, flex distribution of remaining space and clipped
 // overflow. Start/end are semantic: the effective direction (RTL) maps
 // start to the trailing edge.
-class Stack : public Container {
+FLUIDO_API class Stack : public Container {
 public:
     FLUIDO_API explicit Stack(Axis axis);
 

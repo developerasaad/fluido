@@ -28,7 +28,7 @@ void walk_views(View& view, const Visit& visit);
 // the surface's view tree. Construction of unattached children is
 // synchronous; mutations of an attached tree requested during dispatch or
 // traversal are deferred to the safe boundary.
-class Container : public View {
+FLUIDO_API class Container : public View {
 public:
     // A plain grouping container is constructible directly; the layout
     // views (Stack, Overlay, Panel) derive from it.

@@ -16,7 +16,7 @@ namespace fluido {
 // A decorative separator (DESIGN.txt section 6.4): a one-logical-unit
 // rule whose color comes from the semantic separator role. Its layout
 // slot is the full available cross extent with a fixed 1 LU thickness.
-class Divider : public View {
+FLUIDO_API class Divider : public View {
 public:
     FLUIDO_API explicit Divider(Axis axis);
 
