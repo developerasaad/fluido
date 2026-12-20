@@ -229,6 +229,7 @@ int main() {
     // appear; content within the reach does affect the material. ---------
     {
         const PixelSize extent{96, 96};
+        int marker_surface = 20;
         const auto render_with_marker = [&](int marker_x) {
             auto target_result = renderer->create_target(
                 TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
@@ -248,7 +249,9 @@ int main() {
                                     8.0F),
                 Material::frost(frost));
             RenderFrameInfo info;
-            info.surface = kSurface;
+            // A fresh surface identity per render isolates the
+            // persistent-scene interplay while the defect is localized.
+            info.surface = SurfaceId{std::uint32_t(++marker_surface), 1};
             info.logical_size = Size{96.0F, 96.0F};
             info.pixel_size = extent;
             info.scale = Scale{1.0F};
