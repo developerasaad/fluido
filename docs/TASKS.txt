@@ -6,7 +6,7 @@ Repository: https://github.com/developerasaad/fluido
 Development branch: next (base: main 95d2c9152677ebb8f6506b7eeadd11e979d20afd)
 Historical branch: main (preserved unchanged; verified after every push)
 Current authorization: Phase 3 - material optics, appearance and animation (owner instruction, 2026-12-20).
-Status: Phase 3 implementation complete; local validation green; CI validation of the final checkpoint in the pushed run.
+Status: Phase 3 ACCEPTED (all phase acceptance criteria satisfied and validated in CI on the code SHA below); stopping for owner review.
 
 AUTHORITATIVE DOCUMENTS
 
@@ -29,21 +29,39 @@ PHASE STATUS
 
 Phase 0 - software scope complete and pushed (checkpoint ac69e34); external DMA-BUF interop gate BLOCKED as hardware-only with the reproducible probe fixture; the owner authorized continuation with that gate open (recorded 2026-12-19).
 Phase 1 - ACCEPTED (2026-12-19): foundation domain and enforced module boundaries; old immediate-mode build removed from next (preserved in main history).
-Phase 2 - ACCEPTED (2026-12-19): graphics engine and GPU composition implemented and CI-validated; see CURRENT CHECKPOINT
+Phase 2 - ACCEPTED (2026-12-19): graphics engine and GPU composition implemented and CI-validated; see CURRENT CHECKPOINT.
+Phase 3 - ACCEPTED (2026-12-20): material optics, appearance and animation implemented and CI-validated; see CURRENT CHECKPOINT.
+Phase 4 - NOT STARTED: Text, retained view system and runtime.
+Phase 5 - NOT STARTED: Editing, semantics and host service contracts.
+Phase 6 - NOT STARTED: Wayland application, native services and embedding.
+Phase 7 - NOT STARTED: Required controls and native design validation.
+Phase 8 - NOT STARTED: End-to-end production validation, performance and package.
+
+CURRENT CHECKPOINT
 
 Phase 3 implementation (commit 92212de plus the fixture/defect commits up to this checkpoint): graphics material optics (frost/glass Material variants with the grouping contract; the material pass over the preceding ordered scene - capture ROI expanded by the material effect reach, seed composited over the render background on opaque targets, dual-filter blur chain, SDF smooth-union shape field with bounded refraction/dispersion, tint mix with the bounded local luminance protection, rim optics along the fixed scene-light direction, soft elevation shadow), appearance (preferences/snapshot, palette, density, text-style tokens, roles and the commissioning recipes under the strength response, reduced-transparency and increased-contrast enforcement), animation (closed-form damped spring across all regimes with recorded provenance, duration curves, checked specifications, retargeting timeline, transaction nesting, reduced-motion resolution).
 
-Defect fixed at the responsible subsystem during the interrupted investigation (root-caused on the CI-equivalent local llvmpipe stack with temporary GPU readback instrumentation, now removed; recorded in research/rendering.txt PHASE3-MATERIAL-BLUR-EXTENT): PassEncoder::full_quad mapped every material blur-chain pass's quad through the frame extent instead of the pass-local attachment extent, so each chain level rasterized only the top-left fraction of its texture and the blurred backdrop was effectively transparent - the frost/glass silently rendered the missing-backdrop tint mix, which is numerically indistinguishable from the correct result on uniform backgrounds and erased all blur reach. The luminance checker failure was a fixture geometry defect (bars tiled into a solid band; PHASE3-FIXTURE-CHECKER-GEOMETRY), corrected to an alternating checker. No assertions were weakened; both fixes make the previously failing checks pass.
+Defects found and fixed at their responsible subsystem during the interrupted investigation (root-caused on the CI-equivalent local llvmpipe stack with temporary GPU readback instrumentation, now removed; recorded in research/rendering.txt):
+- PHASE3-MATERIAL-BLUR-EXTENT: PassEncoder::full_quad mapped every material blur-chain pass's quad through the frame extent instead of the pass-local attachment extent, so each chain level rasterized only the top-left fraction of its texture and kept its clear value elsewhere; the blurred backdrop was effectively transparent and the frost/glass silently rendered the missing-backdrop tint mix, which is numerically indistinguishable from the correct result on uniform backgrounds and erased all diffusion reach (the near/far marker renders were identical). full_quad now writes the pass extent into the vertex record as the WGSL contract specifies.
+- PHASE3-FIXTURE-CHECKER-GEOMETRY: the luminance case's "checker band" bars tiled into one solid band; the statistics measured the geometry the engine actually rendered. The bars now alternate at a 12-pixel pitch; the checks are unchanged.
+- PHASE3-GLASS-SHADOW-LIFETIME: the glass branch bound the elevation-shadow pointer into a block-scoped GlassMaterial copy (glass() returns an assembled value); the later read was a stack-use-after-scope caught by CI's ASan/UBSan job once the release suite passed far enough for the sanitizer step to run. The copy now lives in the consuming loop scope.
+No assertions were weakened; every fix makes previously failing checks or sanitizer reports pass.
 
-Local validation of this checkpoint (Debian 13 trixie, g++ 14.2.0, CMake/Ninja, llvmpipe Vulkan 25.0.7 - the CI software stack): ctest 18/18 PASS in ci-release, including graphics_render_tests and material_render_tests (frost/glass constant preservation, glass rims over uniform backdrops, bounded blur reach with near/far marker diffusion, missing-backdrop fallback, ordered overlapping materials, grouped-shape merging, elevation shadow, damage full-vs-partial agreement with materials, scales 1/1.25/1.5/2, reduced-transparency solid, debug luminance statistics), animation and appearance unit suites, foundation and graphics CPU suites, exports and header isolation. The local ci-sanitize build cannot complete in this sandbox (the second configure of the shared dependency-cache Dawn build exceeds the sandbox disk; no CI-relevant conclusion is drawn from it), so the sanitizer validation is CI's (both presets run on this push).
+Phase 3 CI evidence (run 50601501098, tested code SHA 26bafcad, 2026-12-20, all three jobs green):
+https://github.com/developerasaad/fluido/actions/runs/50601501098
+- Library and tests job (Debian 13 trixie, g++ 14.2.0, CMake/Ninja, llvmpipe Vulkan adapter): ctest 18/18 PASS in ci-release AND 18/18 PASS in ci-sanitize (ASan + UBSan) - foundation tests, graphics CPU tests, animation_tests, appearance_tests, graphics_material_tests, graphics_render_tests, material_render_tests (the Phase 3 GPU material laboratory: frost/glass constant preservation under the blur chain, glass rims over uniform backdrops, bounded blur reach with near/far marker diffusion, missing-backdrop tint fallback, ordered overlapping materials, grouped-shape merging within the merge distance, elevation shadow, full-versus-partial damage agreement with materials, scales 1/1.25/1.5/2, reduced-transparency solid resolution, debug luminance statistics), exports and header isolation; the foundation suite script (dependency check with its negative self-test, staged install, independent installed consumer) completed in both presets. The Dawn dependency cache saved on this green run, so subsequent runs reuse it.
+- Native dependency proof job: dawn_vulkan_probe, same_device_embed and text_stack_probe PASS; dmabuf_interop exit 3 again (llvmpipe lacks the fence-fd extensions) - the Phase 0 hardware-only interop gate remains BLOCKED, unchanged.
+- Wayland presentation proof job: PASS (unchanged fixture).
+- The local reproduction environment (the same Debian 13 trixie Mesa 25.0.7 llvmpipe adapter as CI) ran the release suite 18/18 and the full foundation script locally before the push; the local ci-sanitize build cannot complete in this sandbox (the second configure of the shared dependency-cache Dawn build exceeds the sandbox disk), so the sanitizer evidence above is CI's.
 
 Licensing: unchanged; headers carry the Fluido Software License 1.0 notice; no third-party code incorporated (the rust-glass shader study remains attributed research; the spring adaptation and tent-filter idea carry their MIT/Apache-2.0 provenance in research notes and comments).
-Research gate: rendering research updated with PHASE3-MATERIAL-BLUR-EXTENT and PHASE3-FIXTURE-CHECKER-GEOMETRY; design/motion research was committed with the Phase 3 implementation (ba43123).
+Research gate: rendering research updated with PHASE3-MATERIAL-BLUR-EXTENT, PHASE3-FIXTURE-CHECKER-GEOMETRY and PHASE3-GLASS-SHADOW-LIFETIME; design/motion research was committed with the Phase 3 implementation (ba43123).
 Sync mechanism status: absent in this sandbox (verified again this session); GitHub is the primary durable source of truth; the worktree is pushed after every checkpoint.
 
 NEXT ACTION
 
 Owner review of the Phase 3 report; explicit authorization required before Phase 4 (text, retained view system and runtime). The Phase 0 hardware-only DMA-BUF gate remains open unless the owner closes it.
+
 TRACKER MAINTENANCE
 
 Replace the current checkpoint with actual durable results as work progresses. Keep one concise status per phase and a short record of unresolved gates, verified CI links and approved exceptions. Preserve previous details in Git history and research notes, not an ever-growing list of minor tasks. Use NOT STARTED, IN_PROGRESS, BLOCKED or ACCEPTED as appropriate. A blocked hardware gate remains blocked unless actually verified or the owner explicitly amends the requirement. Do not equate a phase-level exception with acceptance.
