@@ -487,15 +487,24 @@ void test_semantics_only_publication() {
 
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::printf("editing: begin keyboard\n");
     test_keyboard_typing_and_backspace();
+    std::printf("editing: keyboard done\n");
     test_clipboard_contracts();
+    std::printf("editing: clipboard done\n");
     test_ime_contracts();
+    std::printf("editing: ime done\n");
     test_sensitive_treatment();
+    std::printf("editing: sensitive done\n");
     test_semantic_tree_and_actions();
+    std::printf("editing: semantic tree done\n");
     test_semantics_only_publication();
+    std::printf("editing: semantics-only done\n");
     const int result = ::fluido::test::summary("editing_integration_tests");
+    std::printf("editing: summary %d\n", result);
     // Fontconfig is process-global state; the exit seam releases it
     // (the established pattern of every text-using test executable).
     text::finalize_process_fonts();
+    std::printf("editing: fonts finalized\n");
     return result;
 }
