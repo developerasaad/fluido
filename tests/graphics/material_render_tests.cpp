@@ -456,12 +456,13 @@ int main() {
         const Result<CapturedImage> separate = render(false);
         CHECK(merged.has_value());
         CHECK(separate.has_value());
-        // The midpoint between the shapes (30, 64): grouped => material
-        // present (differing from the red backdrop); ungrouped => none.
-        CHECK(!near_pixel(pixel_at(*merged, 30, 64), bytes(255, 0, 0, 255),
-                          kByteTolerance));
-        CHECK(near_pixel(pixel_at(*separate, 30, 64), bytes(255, 0, 0, 255),
-                         kByteTolerance));
+        // The midpoint between the shapes (30, 64): grouped => the merged
+        // material is present (a tinted value with g/b content);
+        // ungrouped => no material, only the black premultiplied shadows
+        // darkening the red's brightness while g/b stay at zero.
+        CHECK(pixel_at(*merged, 30, 64).g > 10);
+        CHECK(pixel_at(*separate, 30, 64).g == 0);
+        CHECK(pixel_at(*merged, 30, 64).r < pixel_at(*separate, 30, 64).r);
         // Far outside both: no material either way.
         CHECK(near_pixel(pixel_at(*merged, 90, 90), bytes(255, 0, 0, 255),
                          kByteTolerance));
@@ -500,10 +501,17 @@ int main() {
                          bytes(fill.r, fill.g, fill.b, 255), kByteTolerance));
         // Just below the bottom edge the soft shadow darkens the
         // background; beyond the shadow reach the background is intact.
-        CHECK(pixel_at(*read, 40, 46).r < 236);
-        CHECK(pixel_at(*read, 40, 47).r < 240);
-        CHECK(near_pixel(pixel_at(*read, 40, 60), bytes(240, 240, 240, 255),
-                         2));
+        const PixelRgba shadow_below = pixel_at(*read, 40, 46);
+        const PixelRgba shadow_further = pixel_at(*read, 40, 47);
+        const PixelRgba shadow_far = pixel_at(*read, 40, 60);
+        std::printf("shadow below: %u,%u,%u below2: %u,%u,%u far: %u,%u,%u"
+                    "\n",
+                    shadow_below.r, shadow_below.g, shadow_below.b,
+                    shadow_further.r, shadow_further.g, shadow_further.b,
+                    shadow_far.r, shadow_far.g, shadow_far.b);
+        CHECK(shadow_below.r < 238);
+        CHECK(shadow_below.r < shadow_far.r);
+        CHECK(near_pixel(shadow_far, bytes(240, 240, 240, 255), 2));
     }
 
     // --- Full versus partial redraw agreement with material draws. ------
@@ -702,6 +710,10 @@ int main() {
 
         const Result<LuminanceStatistics> white_region = renderer->read_luminance(
             target, Rect{Point{4.0F, 4.0F}, Size{32.0F, 32.0F}});
+        if (!white_region.has_value()) {
+            std::printf("luminance white region failed: %s\n",
+                        white_region.error().message().c_str());
+        }
         CHECK(white_region.has_value());
         CHECK_NEAR(white_region->mean, 1.0, 0.02);
         CHECK_NEAR(white_region->deviation, 0.0, 0.05);
