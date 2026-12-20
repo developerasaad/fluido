@@ -357,11 +357,9 @@ int main() {
             Result<CapturedImage> read = renderer->read_pixels(*target_result);
             CHECK(read.has_value());
             if (read.has_value()) {
-                std::printf("variant zeros at:");
+                std::printf("variant row:");
                 for (std::uint32_t x = 0; x < 96; ++x) {
-                    if (pixel_at(*read, x, 20).r == 0) {
-                        std::printf(" %u", x);
-                    }
+                    std::printf(" %u", pixel_at(*read, x, 20).r);
                 }
                 std::printf("\n");
             }
@@ -370,6 +368,11 @@ int main() {
             FrostMaterial no_blur = panel_frost(light);
             no_blur.blur_sigma = 0.5F;
             render_variant(Material::frost(no_blur));
+        }
+        {
+            FrostMaterial small_blur = panel_frost(light);
+            small_blur.blur_sigma = 2.0F;
+            render_variant(Material::frost(small_blur));
         }
         {
             render_variant(light.material_for(SurfaceRole::RaisedContent));
