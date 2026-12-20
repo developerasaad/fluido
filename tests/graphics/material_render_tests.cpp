@@ -329,6 +329,52 @@ int main() {
                 std::printf("\n");
             }
         }
+        // Bisect the shift: a no-blur frost (level count 0) and a
+        // shadow-carrying solid render the same marker to see whether the
+        // displacement follows the material route's record count.
+        const auto render_variant = [&](const Material& material) {
+            auto target_result = renderer->create_target(
+                TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
+                                 TargetAlpha::Opaque});
+            Painter painter;
+            painter.fill_rect(Rect{Point{}, Size{96.0F, 96.0F}},
+                              Color::from_srgb8(200, 200, 200, 255));
+            painter.fill_rect(Rect{Point{40.0F, 8.0F}, Size{2.0F, 80.0F}},
+                              Color::from_srgb8(0, 0, 0, 255));
+            painter.draw_material(
+                Shape::rounded_rect(Rect{Point{8.0F, 8.0F}, Size{24.0F, 24.0F}},
+                                    8.0F),
+                material);
+            RenderFrameInfo info;
+            info.surface = SurfaceId{std::uint32_t(++marker_surface), 1};
+            info.logical_size = Size{96.0F, 96.0F};
+            info.pixel_size = extent;
+            info.scale = Scale{1.0F};
+            const Result<RenderFrame> frame = painter.finish(info);
+            CHECK(frame.has_value());
+            CHECK(renderer->render(*frame, *target_result, options)
+                      .has_value());
+            Result<CapturedImage> read = renderer->read_pixels(*target_result);
+            CHECK(read.has_value());
+            if (read.has_value()) {
+                std::printf("variant zeros at:");
+                for (std::uint32_t x = 0; x < 96; ++x) {
+                    if (pixel_at(*read, x, 20).r == 0) {
+                        std::printf(" %u", x);
+                    }
+                }
+                std::printf("\n");
+            }
+        };
+        {
+            FrostMaterial no_blur = panel_frost(light);
+            no_blur.blur_sigma = 0.5F;
+            render_variant(Material::frost(no_blur));
+        }
+        {
+            render_variant(light.material_for(SurfaceRole::RaisedContent));
+        }
+
         CHECK(pixel_at(*near_marker, 30, 20).r <
               pixel_at(*far_marker, 30, 20).r);
     }
