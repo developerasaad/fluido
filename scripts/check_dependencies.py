@@ -150,6 +150,28 @@ BACKEND_SEAM_FILES = {
     "src/graphics/dawn/readback.cpp",
 }
 
+# The text substrate seam of Phase 4: only these private text units may
+# include the FreeType/HarfBuzz/ICU/Fontconfig C headers (the same
+# discipline as the graphics Dawn seam; the rest of the library sees the
+# text domain's own C++ types only).
+TEXT_SEAM_FILES = {
+    "src/text/fontconfig_source.cpp",
+    "src/text/font_face.cpp",
+    "src/text/shaper.cpp",
+    "src/text/unicode.cpp",
+}
+
+# The runtime's designated private ui seams (ARCHITECTURE.txt section 10:
+# "Runtime-private timeline/tree/scene seams use designated headers and
+# allowed downward edges"): the surface drives the tree, router, focus
+# scope and scene builder through these exact private headers.
+RUNTIME_SEAM_FILES = {
+    "src/ui/tree.hpp",
+    "src/ui/input_router.hpp",
+    "src/ui/focus_scope.hpp",
+    "src/ui/view_scene.hpp",
+}
+
 # Designated private seams for internal tests (ARCHITECTURE.txt section 2:
 # tools/tests may depend on "designated private seams for internal
 # tests"). The CPU-side graphics tests exercise the damage diff and the
@@ -163,12 +185,24 @@ TEST_PRIVATE_SEAMS = {
         "src/graphics/raster.hpp",
         "src/graphics/path_geometry.hpp",
     ],
+    "tests/ui": [
+        "src/ui/tree.hpp",
+        "src/ui/input_router.hpp",
+        "src/ui/focus_scope.hpp",
+        "src/ui/view_scene.hpp",
+    ],
+    "tests/runtime": [
+        "src/ui/tree.hpp",
+        "src/ui/input_router.hpp",
+        "src/ui/focus_scope.hpp",
+        "src/ui/view_scene.hpp",
+    ],
 }
 
 FORBIDDEN_VENDOR_PREFIXES = (
     "webgpu/", "dawn/", "wgpu/", "wayland-client", "wayland-server",
     "xkbcommon", "sdl", "gtk", "glib", "gio", "gdbus", "qt", "skia",
-    "harfbuzz", "freetype", "fontconfig",
+    "harfbuzz", "freetype", "fontconfig", "unicode", "ft2build",
 )
 
 SOURCE_EXTENSIONS = (".hpp", ".cpp", ".h", ".cxx", ".cc")
@@ -287,14 +321,16 @@ class Checker:
                                 f"{', '.join(DOMAINS[domain]['deps']) or 'none'})")
                     else:
                         stripped = target.lower()
-                        in_backend_seam = rel in BACKEND_SEAM_FILES
+                        in_backend_seam = (rel in BACKEND_SEAM_FILES or
+                                            rel in TEXT_SEAM_FILES)
                         if stripped.startswith(FORBIDDEN_VENDOR_PREFIXES):
                             if not in_backend_seam:
                                 self.violations.append(
                                     f"{where}: forbidden native/vendor include "
-                                    f"<{target}> (the private graphics "
-                                    f"backend seam and the future embedding "
-                                    f"header are the only exceptions)")
+                                    f"<{target}> (the private graphics backend "
+                                    f"seam, the text substrate seam and the "
+                                    f"future embedding header are the only "
+                                    f"exceptions)")
                         else:
                             self.system_includes += 1
                     if resolved is not None:
@@ -305,6 +341,9 @@ class Checker:
                     base_dir = os.path.dirname(rel)
                     target_rel = os.path.normpath(
                         os.path.join(base_dir, target)).replace(os.sep, "/")
+                    runtime_seam_allowed = (
+                        domain == "runtime" and
+                        target_rel in RUNTIME_SEAM_FILES)
                     if os.path.isfile(os.path.join(self.root, target_rel)):
                         edges.append(target_rel)
                         target_domain = domain_of_path(target_rel)
@@ -329,7 +368,8 @@ class Checker:
                                         f"{where}: consumer file includes "
                                         f"private domain header \"{target}\" "
                                         f"that is not a designated test seam")
-                        elif target_domain != domain:
+                        elif target_domain != domain and not (
+                                runtime_seam_allowed):
                             if target_domain is None:
                                 self.violations.append(
                                     f"{where}: private include of unmapped "
@@ -339,7 +379,8 @@ class Checker:
                                     f"{where}: domain '{domain}' includes "
                                     f"private header of domain "
                                     f"'{target_domain}' (sibling-private "
-                                    f"misuse)")
+                                    f"misuse unless it is a designated "
+                                    f"runtime seam)")
                     elif not consumer:
                         self.violations.append(
                             f"{where}: quoted include \"{target}\" does not "

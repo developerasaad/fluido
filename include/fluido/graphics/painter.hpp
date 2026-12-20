@@ -21,6 +21,7 @@
 #include <fluido/graphics/path.hpp>
 #include <fluido/graphics/render_frame.hpp>
 #include <fluido/graphics/shape.hpp>
+#include <fluido/text/text_layout.hpp>
 
 namespace fluido {
 
@@ -78,6 +79,13 @@ public:
     // current local space). The image handle must be alive at render time;
     // stale handles fail the render.
     FLUIDO_API void draw_image(const Image& image, const Rect& destination);
+
+    // Text draw: the immutable layout's glyphs filled with the color at the
+    // position (local space). The layout must come from the TextSystem the
+    // frame's text lease names; a different origin fails the render. The
+    // frame's FinishFrameInfo must carry that lease for text draws.
+    FLUIDO_API void draw_text(const TextLayout& layout,
+                              const Point& position, const Color& color);
 
     // Scoped state. clip() and the drawing methods validate their inputs;
     // recording failures mark the painter failed and finish() reports them.

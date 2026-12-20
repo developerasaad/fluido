@@ -277,3 +277,51 @@ AT-SPI2
     the old adapter source.
 
 End of source registry.
+
+--------------------------------------------------------------------------------
+Text substrate headers (Phase 4 seam study)
+--------------------------------------------------------------------------------
+
+ICU-UBIDI-HEADER
+    ICU ubidi.h (bidi runs, paragraph setup), ICU 76.1 local / trixie set.
+    /usr/include/unicode/ubidi.h (verified locally this session; canonical
+    https://unicode-org.github.io/icu/userguide/strings/bidi.html).
+    Accessed 2026-12-20. Sections: ubidi_setPara, ubidi_getLogicalRun,
+    ubidi_countRuns/ubidi_getVisualRun (the header's own usage example
+    documents pStart=logical start, pLimit=run LENGTH).
+    Status: READ.
+    License: ICU (permissive); header text not redistributed.
+    Cited by: linux.txt TEXT-STACK-CONTRACTS.
+
+HB-FT-HEADER
+    HarfBuzz hb.h + hb-ft.h (buffer shaping and FreeType font binding).
+    /usr/include/harfbuzz/hb.h, hb-ft.h (verified locally; canonical
+    https://harfbuzz.github.io/harfbuzz-hb-ft.html).
+    Accessed 2026-12-20. Symbols: hb_buffer_add_utf8, hb_buffer_set_direction,
+    hb_shape, hb_buffer_get_glyph_infos/positions, hb_ft_font_create(face,
+    destroy), hb_ft_font_changed.
+    Status: READ.
+    License: HarfBuzz (MIT-compatible); header text not redistributed.
+    Cited by: linux.txt TEXT-STACK-CONTRACTS.
+
+FREETYPE-HEADER
+    FreeType freetype.h (face setup, glyph rasterization).
+    /usr/include/freetype2/freetype/freetype.h (verified locally; canonical
+    https://freetype.org/freetype2/documentation/reference/index.html).
+    Accessed 2026-12-20. Symbols: FT_Init_FreeType, FT_New_Face,
+    FT_Set_Pixel_Sizes, FT_Get_Char_Index, FT_Load_Glyph (FT_LOAD_RENDER |
+    FT_LOAD_COLOR), FT_Bitmap pixel modes, FT_Done_Face.
+    Status: READ.
+    License: FreeType (FTL/GPL dual); header text not redistributed.
+    Cited by: linux.txt TEXT-STACK-CONTRACTS.
+
+FONTCONFIG-HEADER
+    Fontconfig fontconfig.h (pattern matching and font sorting).
+    /usr/include/fontconfig/fontconfig.h (verified locally; canonical
+    https://www.freedesktop.org/software/fontconfig/fontconfig-devel/).
+    Accessed 2026-12-20. Symbols: FcInit, FcConfigGetCurrent, FcFontMatch,
+    FcFontSort, FC_FILE/FC_INDEX/FC_FAMILY/FC_STYLE/FC_WEIGHT fields and
+    the FC_WEIGHT_* scale.
+    Status: READ.
+    License: Fontconfig (permissive); header text not redistributed.
+    Cited by: linux.txt TEXT-STACK-CONTRACTS.

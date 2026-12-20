@@ -17,6 +17,14 @@
 set(FLUIDO_DAWN_URL "https://dawn.googlesource.com/dawn.git")
 set(FLUIDO_DAWN_TAG "94b908eb8ace645d6589704360824206c007b98c")
 
+# Substrate text stack of Phase 4 (IMPLEMENTATION.txt 10.1): the Debian
+# system packages of FreeType, HarfBuzz, ICU and Fontconfig, resolved once
+# here for the text domain (the probes verify the same set for their own
+# fixtures). One ABI variant per process; no second vendored copy.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(FLUIDO_TEXT_STACK REQUIRED IMPORTED_TARGET
+    freetype2 harfbuzz icu-uc fontconfig)
+
 # Dawn is a dependency of the library from Phase 2 on: the graphics domain
 # owns it privately. The option set below is the validated one of the Phase
 # 0 probes (GCC cannot build Dawn's C++20 module interface; no private

@@ -11,6 +11,8 @@
 #include "../path_geometry.hpp"
 #include "../raster.hpp"
 
+#include <fluido/text/text_system.hpp>
+
 namespace fluido::graphics::dawn_backend {
 
 namespace {
@@ -228,6 +230,19 @@ void PassEncoder::set_scissor(WGPURenderPassEncoder pass,
         std::uint32_t(scissor.size.height));
 }
 
+void PassEncoder::draw_quads(const Rect& scissor, WGPURenderPipeline pipeline,
+                             WGPUBindGroup source_group, std::uint32_t first,
+                             std::uint32_t count) {
+    wgpuRenderPassEncoderSetPipeline(scene_pass_, pipeline);
+    wgpuRenderPassEncoderSetBindGroup(scene_pass_, 0, inputs_.params_group, 0,
+                                       nullptr);
+    wgpuRenderPassEncoderSetBindGroup(scene_pass_, 1, source_group, 0,
+                                      nullptr);
+    set_scissor(scene_pass_, scissor);
+    wgpuRenderPassEncoderDraw(scene_pass_, 4, count, 0, first);
+    ++draw_calls_;
+}
+
 void PassEncoder::draw_quad(const Rect& scissor, WGPURenderPipeline pipeline,
                             WGPUBindGroup source_group) {
     wgpuRenderPassEncoderSetPipeline(scene_pass_, pipeline);
@@ -244,6 +259,9 @@ void PassEncoder::draw_quad(const Rect& scissor, WGPURenderPipeline pipeline,
 }
 
 Result<void> PassEncoder::encode_draw(const PlanDraw& draw) {
+    if (draw.draw.form == DisplayList::Draw::Form::Text) {
+        return encode_text(draw);
+    }
     const Rect scissor = scissor_rect(draw.bounds);
     if (scissor.is_empty()) {
         return {};
@@ -361,6 +379,106 @@ Result<void> PassEncoder::encode_draw(const PlanDraw& draw) {
                       t.map(Point{dest.left(), dest.bottom()}),
                       t.map(Point{dest.right(), dest.bottom()}));
     draw_quad(scissor, inputs_.pipelines->image(), image->group.get());
+    return {};
+}
+
+Result<void> PassEncoder::encode_text(const PlanDraw& draw) {
+    if (inputs_.text == nullptr || inputs_.glyph_atlas == nullptr) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidState,
+            "text draw encoded without the glyph source lease"));
+    }
+    TextSystem& text = *inputs_.text;
+    const TextLayout& layout = draw.draw.layout;
+    const Point& origin = draw.draw.position;
+    const Color& color = draw.draw.color;
+    const Transform& t = draw.transform;
+    const float opacity = draw.opacity;
+    const Rect scissor = scissor_rect(draw.bounds);
+    if (scissor.is_empty()) {
+        return {};
+    }
+    const float pixel_scale =
+        std::max(std::sqrt(t.m11() * t.m11() + t.m21() * t.m21()),
+                 std::sqrt(t.m12() * t.m12() + t.m22() * t.m22()));
+    if (!std::isfinite(pixel_scale) || pixel_scale <= 0.0F) {
+        return {}; // singular: covers no pixels (mirrors other draws)
+    }
+    const float lu_per_px = 1.0F / pixel_scale;
+
+    // Glyph runs batch per atlas page: one instanced draw call per
+    // contiguous page segment, preserving the layout's glyph order.
+    std::uint32_t run_first = 0;
+    std::uint32_t run_count = 0;
+    WGPUBindGroup run_group = nullptr;
+    const auto flush_run = [&]() {
+        if (run_count > 0 && run_group != nullptr) {
+            draw_quads(scissor, inputs_.pipelines->glyph(), run_group,
+                       run_first, run_count);
+        }
+        run_count = 0;
+    };
+
+    for (const GlyphPlacement& placement : layout.glyphs()) {
+        const std::uint32_t raster_height = std::clamp(
+            static_cast<std::uint32_t>(
+                std::lround(placement.font_size * pixel_scale)),
+            1U, 4096U);
+        const GlyphKey key{placement.font, placement.glyph, raster_height};
+        const GlyphAtlas::Entry* entry = inputs_.glyph_atlas->ensure(
+            key, text, inputs_.device, inputs_.queue, *inputs_.pipelines);
+        if (entry == nullptr) {
+            flush_run();
+            return std::unexpected(Error(
+                ErrorCode::GpuFailure,
+                "text draw: glyph rasterization failed for the frame's "
+                "font lease"));
+        }
+        if (entry->extent.is_empty()) {
+            continue; // blank glyph (e.g. a space): nothing to draw
+        }
+        WGPUBindGroup page_group = inputs_.glyph_atlas->page_group(
+            entry->page, inputs_.device, *inputs_.pipelines);
+        if (page_group == nullptr) {
+            flush_run();
+            return std::unexpected(Error(
+                ErrorCode::GpuFailure,
+                "text draw: glyph atlas bind group creation failed"));
+        }
+        const float x0 = origin.x + placement.position.x +
+                         entry->bearing_x_px * lu_per_px;
+        const float y0 = origin.y + placement.position.y -
+                         entry->bearing_y_px * lu_per_px;
+        const float width = float(entry->extent.width) * lu_per_px;
+        const float height = float(entry->extent.height) * lu_per_px;
+
+        if (page_group != run_group) {
+            flush_run();
+            run_group = page_group;
+            run_first = static_cast<std::uint32_t>(params_.size());
+        }
+
+        GpuDrawParams& p = append_param();
+        set_quad_corners(
+            p,
+            t.map(Point{x0, y0}),
+            t.map(Point{x0 + width, y0}),
+            t.map(Point{x0, y0 + height}),
+            t.map(Point{x0 + width, y0 + height}));
+        const float alpha = color.alpha() * opacity;
+        p.color[0] = color.red() * opacity;
+        p.color[1] = color.green() * opacity;
+        p.color[2] = color.blue() * opacity;
+        p.color[3] = alpha;
+        const float page = float(GlyphAtlas::kPageSize);
+        p.uv[0] = float(entry->x) / page;
+        p.uv[1] = float(entry->y) / page;
+        p.uv[2] = float(entry->x + entry->extent.width) / page;
+        p.uv[3] = float(entry->y + entry->extent.height) / page;
+        set_extent(p);
+        ++run_count;
+    }
+    flush_run();
     return {};
 }
 

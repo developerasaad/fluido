@@ -7,11 +7,13 @@
 #
 # Usage: scripts/test.sh --suite foundation|native|wayland [--preset NAME]
 #           [--skip-consumer]
-#   foundation  library test suite on the configured build: focused
-#               foundation tests (ctest), the static include/domain check
-#               with its negative fixture, and the installed-consumer
-#               check via scripts/package.sh --foundation (unless
-#               --skip-consumer, used e.g. for the sanitizer build).
+#   foundation  library test suite on the configured build: the ctest
+#               suite of every implemented domain (foundation through
+#               runtime, including the GPU fixtures), the static
+#               include/domain check with its negative fixture, and the
+#               installed-consumer check via scripts/package.sh
+#               --foundation (unless --skip-consumer, used for the
+#               sanitizer build).
 #   native      Phase 0 probe suite: dawn_vulkan_probe,
 #               same_device_embed, text_stack_probe and dmabuf_interop
 #               (exit 3 of dmabuf_interop records the hardware-only
@@ -60,7 +62,7 @@ if [[ "$SUITE" == "foundation" ]]; then
         echo "test.sh: $BUILD is not configured; run scripts/build.sh --preset $PRESET" >&2
         exit 1
     }
-    echo "== library tests (foundation + graphics; preset: $PRESET) =="
+    echo "== library tests (foundation through runtime; preset: $PRESET) =="
     ctest --test-dir "$BUILD" --output-on-failure
 
     echo "== static include/domain check =="

@@ -19,6 +19,7 @@
 namespace fluido {
 
 class DisplayList;
+class TextSystem;
 
 // Inputs of an immutable graphics frame payload. The extents must agree
 // with the render target the frame is rendered into: pixel_size is the
@@ -33,6 +34,12 @@ struct RenderFrameInfo {
     Size logical_size{};
     PixelSize pixel_size{};
     Scale scale{};
+    // Resource lease for text draws: the TextSystem whose layouts the
+    // display list draws (the graphics/text seam). Null when the frame
+    // records no text; a text draw with a null lease fails finish(). The
+    // lease borrows the runtime's TextSystem for the render's glyph
+    // rasterization; it must outlive the frame.
+    TextSystem* text_system = nullptr;
 
     // full_damage = true (default) repaints the whole scene. false asks the
     // renderer's scene state to derive the damage by diffing the recorded
@@ -62,6 +69,8 @@ public:
     FLUIDO_API PixelSize pixel_size() const noexcept;
     FLUIDO_API Scale scale() const noexcept;
     FLUIDO_API bool full_damage() const noexcept;
+    // The frame's glyph-rasterization lease (null when no text is drawn).
+    FLUIDO_API TextSystem* text_system() const noexcept;
 
     // Interior access for the renderer; the display list type itself stays
     // private to the graphics domain.

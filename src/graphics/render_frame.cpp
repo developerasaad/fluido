@@ -57,6 +57,10 @@ bool RenderFrame::full_damage() const noexcept {
     return impl_ ? impl_->info.full_damage : true;
 }
 
+TextSystem* RenderFrame::text_system() const noexcept {
+    return impl_ ? impl_->info.text_system : nullptr;
+}
+
 const DisplayList& RenderFrame::display_list() const noexcept {
     static const DisplayList kEmpty;
     return impl_ ? impl_->list : kEmpty;

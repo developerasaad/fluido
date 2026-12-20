@@ -1,0 +1,183 @@
+// Copyright (c) 2026 Asaad Khan.
+// Licensed under the Fluido Software License 1.0.
+// See LICENSE.txt for details.
+
+#pragma once
+
+// Private ui domain header: the surface's view tree (the designated
+// runtime seam of ARCHITECTURE.txt section 10). The tree owns the root,
+// assigns checked ViewIds to attached views, runs the deferred-mutation
+// boundary, aggregates invalidation state and mediates the animation
+// transaction recording of property changes.
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+#include <fluido/animation/animation.hpp>
+#include <fluido/foundation/identity.hpp>
+#include <fluido/ui/container.hpp>
+#include <fluido/ui/view.hpp>
+
+namespace fluido {
+
+class Container;
+
+// Pre-order subtree walk in paint/focus order (the ui traversal seam;
+// children_ access is granted by Container).
+template <class Visit>
+void walk_views(View& view, const Visit& visit) {
+    visit(view);
+    if (Container* container = dynamic_cast<Container*>(&view)) {
+        for (const std::unique_ptr<View>& child : container->children()) {
+            if (child != nullptr) {
+                walk_views(*child, visit);
+            }
+        }
+    }
+}
+
+struct ViewTreeChange {
+    AnimationTarget target{};
+    AnimatedProperty property = AnimatedProperty::Value;
+    double old_value = 0.0;
+    double new_value = 0.0;
+};
+
+class ViewTree {
+public:
+    explicit ViewTree(Timeline* timeline = nullptr);
+    ~ViewTree();
+
+    ViewTree(const ViewTree&) = delete;
+    ViewTree& operator=(const ViewTree&) = delete;
+
+    // --- Root ownership -------------------------------------------------------
+    void set_root(std::unique_ptr<View> root);
+    View* root() noexcept { return root_.get(); }
+    const View* root() const noexcept { return root_.get(); }
+    std::unique_ptr<View> take_root();
+
+    // --- Registry -------------------------------------------------------------
+    View* find(ViewId id) noexcept;
+    const View* find(ViewId id) const noexcept;
+    std::size_t attached_count() const noexcept { return attached_; }
+
+    // --- Deferred mutations ---------------------------------------------------
+    // Requests arriving while a dispatch or traversal is running queue at
+    // the tree and apply at end_deferral()/process_pending(); the child's
+    // identity becomes unavailable the moment removal is requested.
+    bool deferring() const noexcept { return defer_depth_ > 0; }
+    void begin_deferral();
+    void end_deferral();
+
+    struct Mutation {
+        enum class Kind {
+            AddChild,
+            RemoveChild,
+        };
+        Kind kind = Kind::AddChild;
+        Container* parent = nullptr;
+        std::unique_ptr<View> child;
+        ViewId child_id{};
+    };
+
+    void defer_add(Container& parent, std::unique_ptr<View> child);
+    void defer_remove(Container& parent, ViewId child);
+    void process_pending();
+
+    // The mutation boundary used by attached containers.
+    void attach_now(Container& parent, std::unique_ptr<View> child);
+    void remove_now(Container& parent, ViewId child);
+
+    // --- Invalidation ----------------------------------------------------------
+    void note_layout_invalidated() noexcept { layout_work_ = true; }
+    void note_paint_invalidated() noexcept { paint_work_ = true; }
+    bool has_layout_work() const noexcept { return layout_work_; }
+    bool has_paint_work() const noexcept { return paint_work_; }
+    void clear_layout_work() noexcept { layout_work_ = false; }
+    void clear_paint_work() noexcept { paint_work_ = false; }
+
+    // --- Animation transaction recording ---------------------------------------
+    void set_active_transaction(AnimationTransaction* transaction) noexcept {
+        active_transaction_ = transaction;
+        recorded_changes_.clear();
+    }
+    AnimationTransaction* active_transaction() const noexcept {
+        return active_transaction_;
+    }
+    Timeline* timeline() const noexcept { return timeline_; }
+    void set_timeline(Timeline* timeline) noexcept { timeline_ = timeline; }
+
+    // Records one property change the active transaction should animate;
+    // old_value seeds the channel's initial presentation, new_value is
+    // the committed model target.
+    void note_property_change(const View& view, AnimatedProperty property,
+                              double old_value, double new_value) {
+        if (active_transaction_ == nullptr || active_transaction_ == nullptr) {
+            return;
+        }
+        recorded_changes_.push_back(ViewTreeChange{
+            target_of(view), property, old_value, new_value});
+    }
+
+    // Invalidates the whole attached tree (metrics or appearance changes).
+    void invalidate_all_layout();
+    void invalidate_all_paint();
+    const std::vector<ViewTreeChange>& recorded_changes() const noexcept {
+        return recorded_changes_;
+    }
+    void clear_recorded_changes() noexcept { recorded_changes_.clear(); }
+
+    // The owning surface's identity, stamped onto every attached view.
+    void set_surface(SurfaceId id) noexcept;
+    SurfaceId surface() const noexcept { return surface_; }
+
+    // The checked animation target of an attached view: its slot identity
+    // with the view's generation (stale channels die with the id).
+    AnimationTarget target_of(const View& view) const noexcept {
+        return AnimationTarget{
+            static_cast<std::uint64_t>(view.id().slot()) << 32 |
+                static_cast<std::uint64_t>(view.surface_id().slot()),
+            view.id().generation()};
+    }
+
+    // --- Layout pass entry ------------------------------------------------------
+    // Runs the full root layout under the constraints when layout work is
+    // outstanding; idempotent when clean.
+    void run_layout(const Constraints& constraints, LayoutDirection direction,
+                    float scale, TextSystem* text,
+                    const AppearanceSnapshot* appearance);
+    // Clears the layout dirty flags after a completed pass.
+    void settle_layout();
+
+private:
+    friend class Container;
+
+    ViewId register_subtree(View& view, View* parent);
+    void detach_subtree(View& view);
+    void mark_pending_removal(View& view, bool pending);
+
+    struct Slot {
+        View* view = nullptr;
+        std::uint32_t generation = 1;
+    };
+
+    std::vector<Slot> slots_;
+    std::vector<std::uint32_t> free_slots_;
+    std::size_t attached_ = 0;
+
+    std::unique_ptr<View> root_;
+    std::vector<Mutation> pending_;
+    int defer_depth_ = 0;
+    SurfaceId surface_{};
+
+    bool layout_work_ = true;
+    bool paint_work_ = true;
+
+    Timeline* timeline_ = nullptr;
+    AnimationTransaction* active_transaction_ = nullptr;
+    std::vector<ViewTreeChange> recorded_changes_;
+};
+
+} // namespace fluido

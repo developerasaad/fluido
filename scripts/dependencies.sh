@@ -46,19 +46,21 @@ esac
 echo "== Fluido dependencies (suite: $SUITE) =="
 
 # --- System packages --------------------------------------------------------
-# Foundation scope: toolchain of the library build and the checks of the
-# test scripts (Python for the static checker, binutils nm/readelf for the
-# export contract check; both come with build-essential).
+# Library scope (every suite): toolchain, the checks of the test scripts
+# (Python for the static checker, binutils nm/readelf for the export
+# contract check), the Phase 4 text substrate stack the library links,
+# and the deterministic DejaVu fixture font of the text tests.
 PACKAGES=(
     build-essential cmake ninja-build git python3 pkg-config
+    libicu-dev libfontconfig1-dev libharfbuzz-dev libfreetype-dev
+    fonts-dejavu-core
 )
 if [[ "$SUITE" == "all" ]]; then
-    # Phase 0 probe scope: Vulkan with software rendering, the Linux
-    # substrate libraries, a headless compositor and capture client.
+    # Phase 0 probe scope: Vulkan with software rendering, the remaining
+    # Linux substrate libraries, a headless compositor and capture client.
     PACKAGES+=(
         libvulkan1 mesa-vulkan-drivers libvulkan-dev vulkan-tools
         libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev
-        libicu-dev libfontconfig1-dev libharfbuzz-dev libfreetype-dev
         libglib2.0-dev libgbm-dev libdrm-dev
         # Dawn's Vulkan backend includes the X11 windowing utilities, so
         # the X11 headers are a configure-time requirement of the pinned

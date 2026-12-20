@@ -55,7 +55,7 @@ jobs:
             - name: Build the library (release, with Dawn)
               shell: bash
               run: ./scripts/build.sh --preset ci-release
-            - name: Run the library suite (release, foundation + graphics)
+            - name: Run the library suite (release, foundation to runtime)
               shell: bash
               run: ./scripts/test.sh --suite foundation --preset ci-release
             - name: Save Dawn dependency cache
@@ -74,7 +74,7 @@ jobs:
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: phase2-library-tests
+                  name: library-tests
                   path: build/test-artifacts/
                   if-no-files-found: warn
 

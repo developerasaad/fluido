@@ -94,4 +94,50 @@ TEXT-STACK-PINS
     Implication: satisfies "use compatible Debian system packages for the
     substrate libraries"; no duplicate ABI variants in one process.
 
+TEXT-STACK-CONTRACTS (Phase 4 implementation)
+    Classification: DOCUMENTED (verified against the installed headers of
+    the sandbox stack and by the contract probe of this session:
+    /home/z/my-project/scripts/text_contract_probe.cpp; not committed -
+    findings only)
+    Source(s): ICU-UBIDI-HEADER, HB-FT-HEADER, FONTCONFIG-HEADER,
+    FREETYPE-HEADER (see sources.txt).
+    Finding (probe, FreeType 26.2.20 / HarfBuzz 10.2.0 / ICU 76.1 /
+    Fontconfig 2.15.0 locally; CI records the trixie set):
+    - FT_Set_Pixel_Sizes(face, 0, px) sets the size;
+      face->size->metrics ascender/descender/height are 26.6 fixed
+      pixels (ascender 19, descender -5, height 23 at 20 px).
+    - FT_Load_Glyph(FT_LOAD_RENDER | FT_LOAD_COLOR) yields a GRAY
+      coverage bitmap (pixel_mode 2) with bitmap_left/bitmap_top
+      bearings and slot->advance in 26.6.
+    - hb_ft_font_create(face, nullptr) takes the destroy callback
+      argument; positions come back in 26.6 at the font's scale, so
+      shaping at a pixel height P converts to logical units by
+      (value/64)*(size/P) - the engine shapes at the rounded pixel
+      height and scales, keeping fractional logical sizes
+      proportional.
+    - FcFontMatch returns FC_FILE/FC_INDEX/FC_FAMILY/FC_STYLE;
+      FcFontSort(config, pattern, FcTrue, nullptr, &result) has five
+      arguments (no charset pointer beyond the one null).
+    - ICU ubidi_getVisualRun's pStart is the LOGICAL start of the visual
+      run and pLimit is the run LENGTH (the header's own usage example:
+      renderRun(text, start, start+length, ...)); ubidi_getLogicalRun
+      returns logical ranges with levels for per-line L2 reordering.
+    - u_strFromUTF8, ubrk_open(UBRK_LINE/UBRK_CHARACTER) operate on
+      UTF-16; the layout maps boundaries back to byte offsets.
+    Implication: the text domain is written against these exact
+    contracts (font_face/shaper/unicode seams); the CI stack versions
+    are recorded by the text_stack_probe.
+
+TEXT-FONT-FIXTURE
+    Classification: FLUIDO DECISION
+    Finding: the deterministic test fixture font is DejaVu Sans
+    (fonts-dejavu-core of Debian 13; Bitstream Vera-derived, free
+    license). CI installs it with the toolchain; the tests assert
+    measured behavior (advances, heights, ink) rather than
+    font-version-specific goldens, and report the resolved identity
+    (file + family + style) on every run.
+    Implication: no Apple font or asset is used (DESIGN.txt 5.1);
+    environment differences surface as the reported identity, never as
+    assertion noise.
+
 End of linux research notes.

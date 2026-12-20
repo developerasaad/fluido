@@ -115,18 +115,93 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
 endif()
 add_test(NAME material_render_tests COMMAND material_render_tests)
 
+# --- Text tests ------------------------------------------------------------
+# CPU-side shaping/layout tests over the public TextSystem; the GPU fixture
+# renders shaped glyphs through the glyph atlas and reads them back.
+add_executable(text_tests text/text_tests.cpp)
+target_link_libraries(text_tests PRIVATE fluido)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(text_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME text_tests COMMAND text_tests)
+
+add_executable(text_render_tests text/text_render_tests.cpp)
+target_link_libraries(text_render_tests PRIVATE fluido)
+target_include_directories(text_render_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(text_render_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME text_render_tests COMMAND text_render_tests)
+
+# --- UI tests ---------------------------------------------------------------
+# Tree lifecycle, input routing and layout over the designated private ui
+# seams (tree/router/focus) and the public views.
+add_executable(ui_view_tests ui/view_tests.cpp)
+target_link_libraries(ui_view_tests PRIVATE fluido)
+target_include_directories(ui_view_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${PROJECT_SOURCE_DIR}/src/ui)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(ui_view_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME ui_view_tests COMMAND ui_view_tests)
+
+add_executable(ui_layout_tests ui/layout_tests.cpp)
+target_link_libraries(ui_layout_tests PRIVATE fluido)
+target_include_directories(ui_layout_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${PROJECT_SOURCE_DIR}/src/ui)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(ui_layout_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME ui_layout_tests COMMAND ui_layout_tests)
+
+# --- Runtime tests ------------------------------------------------------------
+# The frame state machine and the headless end-to-end fixture exercise the
+# real renderer (a working Vulkan adapter is required, llvmpipe in CI).
+add_executable(runtime_tests runtime/runtime_tests.cpp)
+target_link_libraries(runtime_tests PRIVATE fluido)
+target_include_directories(runtime_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(runtime_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME runtime_tests COMMAND runtime_tests)
+
+add_executable(headless_render_tests runtime/headless_render_tests.cpp)
+target_link_libraries(headless_render_tests PRIVATE fluido)
+target_include_directories(headless_render_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(headless_render_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME headless_render_tests COMMAND headless_render_tests)
+
 # --- Header isolation: every public header compiles as the first include ----
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/header_isolation")
 set(FLUIDO_PUBLIC_HEADERS
     fluido.hpp version.hpp
     foundation/color.hpp foundation/error.hpp foundation/geometry.hpp
     foundation/identity.hpp foundation/time.hpp foundation/transform.hpp
+    input/command.hpp input/event.hpp
     animation/animation.hpp animation/curve.hpp animation/spring.hpp
-    text/text_style.hpp
+    text/font.hpp text/text_style.hpp text/text_layout.hpp
+    text/text_system.hpp
     appearance/appearance.hpp appearance/preferences.hpp
     graphics/image.hpp graphics/material.hpp graphics/painter.hpp
     graphics/path.hpp graphics/render_frame.hpp graphics/renderer.hpp
-    graphics/shape.hpp)
+    graphics/shape.hpp
+    ui/view.hpp ui/container.hpp ui/layout.hpp ui/event_context.hpp
+    ui/stack.hpp ui/overlay.hpp ui/label.hpp ui/panel.hpp ui/divider.hpp
+    runtime/runtime.hpp runtime/surface.hpp runtime/frame.hpp
+    runtime/headless.hpp)
 set(FLUIDO_ISOLATION_SOURCES "")
 foreach(header IN LISTS FLUIDO_PUBLIC_HEADERS)
     string(REGEX REPLACE "[/\\.]" "_" stem "${header}")

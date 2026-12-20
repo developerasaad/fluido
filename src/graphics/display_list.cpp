@@ -98,6 +98,11 @@ Rect DisplayList::command_bounds(const Command& command) const {
     }
     case Draw::Form::Image:
         return draw.destination;
+    case Draw::Form::Text: {
+        const TextLayoutMetrics& metrics = draw.layout.metrics();
+        return Rect{draw.position,
+                    Size{metrics.width, metrics.height}};
+    }
     }
     return Rect{};
 }

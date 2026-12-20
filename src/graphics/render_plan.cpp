@@ -197,6 +197,13 @@ struct PlanBuilder {
                 const std::size_t entry_index = plan.entries.size();
                 push_entry(entry);
                 ++plan.draw_count;
+                if (command.draw.form == DisplayList::Draw::Form::Text) {
+                    plan.text_glyph_count = std::min(
+                        std::uint32_t(0xFFFFFFFF),
+                        plan.text_glyph_count +
+                            static_cast<std::uint32_t>(
+                                command.draw.layout.glyphs().size()));
+                }
                 if (entry.draw.material_group >= 0 || is_material_draw(command.draw)) {
                     ++plan.material_draw_count;
                 }

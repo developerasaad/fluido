@@ -4,9 +4,9 @@
 
 # Fluido: native retained-mode UI framework for the Linux desktop.
 # Development branch: next (the historical immediate-mode port is preserved
-# unchanged on main). The build currently implements the foundation domain;
-# later phases add graphics, text, ui, platform and application domains to
-# this project exactly as their implementation lands.
+# unchanged on main). The build implements the foundation, input, text,
+# graphics, appearance, ui and runtime domains; the platform and
+# application domains land in their later phases.
 
 cmake_minimum_required(VERSION 3.25)
 
@@ -81,11 +81,31 @@ fluido_add_domain_module(
         foundation)
 
 fluido_add_domain_module(
+    input
+    SOURCES
+        src/input/event.cpp
+    DEPENDS_ON
+        foundation)
+
+fluido_add_domain_module(
     text
     SOURCES
         src/text/text_style.cpp
+        src/text/unicode.cpp
+        src/text/fontconfig_source.cpp
+        src/text/font_face.cpp
+        src/text/font_database.cpp
+        src/text/shaper.cpp
+        src/text/glyph_rasterizer.cpp
+        src/text/text_layout.cpp
+        src/text/text_system.cpp
     DEPENDS_ON
         foundation)
+
+# The substrate text stack (FreeType/HarfBuzz/ICU/Fontconfig) is private to
+# the text domain: only its seam units include the C headers, and no public
+# header mentions any of their types.
+target_link_libraries(fluido_text PRIVATE PkgConfig::FLUIDO_TEXT_STACK)
 
 fluido_add_domain_module(
     graphics
@@ -110,6 +130,7 @@ fluido_add_domain_module(
         src/graphics/dawn/target.cpp
         src/graphics/dawn/pass_encoder.cpp
         src/graphics/dawn/readback.cpp
+        src/graphics/dawn/glyph_atlas.cpp
         ${FLUIDO_EMBEDDED_SHADERS}
     DEPENDS_ON
         foundation
@@ -126,6 +147,47 @@ fluido_add_domain_module(
         text
         graphics
         animation)
+
+fluido_add_domain_module(
+    ui
+    SOURCES
+        src/ui/view.cpp
+        src/ui/container.cpp
+        src/ui/layout.cpp
+        src/ui/tree.cpp
+        src/ui/input_router.cpp
+        src/ui/focus_scope.cpp
+        src/ui/view_scene.cpp
+        src/ui/stack.cpp
+        src/ui/overlay.cpp
+        src/ui/label.cpp
+        src/ui/panel.cpp
+        src/ui/divider.cpp
+    DEPENDS_ON
+        foundation
+        input
+        animation
+        text
+        accessibility
+        graphics
+        appearance)
+
+fluido_add_domain_module(
+    runtime
+    SOURCES
+        src/runtime/runtime.cpp
+        src/runtime/surface.cpp
+        src/runtime/frame.cpp
+        src/runtime/headless.cpp
+    DEPENDS_ON
+        foundation
+        input
+        animation
+        text
+        accessibility
+        graphics
+        appearance
+        ui)
 
 # The graphics backend is the declared narrow vendor seam of
 # ARCHITECTURE.txt section 2: only the private Dawn implementation units

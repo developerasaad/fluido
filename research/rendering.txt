@@ -508,3 +508,31 @@ PHASE3-GLASS-SHADOW-LIFETIME
     their temporary bound past the accessor's own scope; the sanitizer
     preset is load-bearing CI coverage precisely for lifetime defects the
     pixel checks cannot see.
+
+--------------------------------------------------------------------------------
+Phase 4: the graphics/text glyph seam
+--------------------------------------------------------------------------------
+
+GLYPH-ATLAS-SEAM
+    Classification: FLUIDO DECISION (implements ARCHITECTURE.txt 6.2
+    "the renderer resolves stable glyph keys at encode time" and 4.4
+    "display lists with resource leases")
+    Source(s): ARCHITECTURE.txt sections 4.4/6.2; the implementation in
+    src/graphics/dawn/glyph_atlas.cpp and
+    src/graphics/dawn/pass_encoder.cpp (encode_text).
+    Finding: the frame's text lease travels through RenderFrameInfo
+    (the runtime sets it from its TextSystem when preparing the frame);
+    the renderer's glyph atlas rasterizes through that lease and packs
+    the bitmaps into bounded 512x512 RGBA8 pages with shelf
+    allocation. Glyph quads ride the existing DrawParams records with
+    the atlas uv rect in the reserved uv slot; a vs_glyph/fs_glyph
+    pipeline (shape.wgsl) samples the premultiplied atlas texel and
+    modulates by the draw color, one instanced draw call per atlas
+    page run. In-flight protection: entries carry their last-use
+    submission; page reclamation waits for completed submissions
+    (images.destroy_retired's pattern), and the page set is bounded
+    (8 + hard cap 16).
+    Implication: text rasterization stays text-owned (no graphics->
+    Dawn leak of the substrate headers: only the four declared text
+    seam units include them, enforced by check_dependencies.py);
+    stale layout payloads from another TextSystem fail checked lookups.

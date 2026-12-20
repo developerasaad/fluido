@@ -65,6 +65,9 @@ struct RenderPlan {
     DamageRegion damage;      // filled by the renderer from the scene diff
     bool full_damage = true;
     std::uint32_t draw_count = 0;
+    // Glyph parameter records the text draws will append (sizes the
+    // renderer's draw parameter buffer with draw_count).
+    std::uint32_t text_glyph_count = 0;
     // Draws routed through the material pass (grouped or standalone):
     // sizes the renderer's material record buffers before encoding.
     std::uint32_t material_draw_count = 0;

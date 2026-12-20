@@ -21,6 +21,7 @@
 #include <fluido/graphics/material.hpp>
 #include <fluido/graphics/path.hpp>
 #include <fluido/graphics/shape.hpp>
+#include <fluido/text/text_layout.hpp>
 
 // Export control for the designated test seam (see foundation/geometry.hpp).
 #ifndef FLUIDO_API
@@ -61,6 +62,7 @@ public:
             PathFill,   // path + color, path's own fill rule
             PathStroke, // path + stroke style + color
             Image,      // image handle + destination rect
+            Text,       // immutable TextLayout + position + color
         };
         Form form = Form::Shape;
         Shape shape{};
@@ -71,13 +73,17 @@ public:
         ImageId image{};
         PixelSize image_size{};
         Rect destination{};
+        // Form::Text: the immutable layout drawn at the position.
+        TextLayout layout{};
+        Point position{};
 
         friend bool operator==(const Draw& a, const Draw& b) noexcept {
             return a.form == b.form && a.shape == b.shape &&
                    a.material == b.material && a.path == b.path &&
                    a.stroke == b.stroke && a.color == b.color &&
                    a.image == b.image && a.image_size == b.image_size &&
-                   a.destination == b.destination;
+                   a.destination == b.destination && a.layout == b.layout &&
+                   a.position == b.position;
         }
         friend bool operator!=(const Draw& a, const Draw& b) noexcept {
             return !(a == b);

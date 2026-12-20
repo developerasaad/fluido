@@ -18,6 +18,17 @@ namespace {
            std::isfinite(color.blue()) && std::isfinite(color.alpha());
 }
 
+// Whether a recorded list contains text draws.
+[[nodiscard]] bool list_has_text(const DisplayList& list) noexcept {
+    for (const DisplayList::Command& command : list.commands()) {
+        if (command.kind == DisplayList::Kind::Draw &&
+            command.draw.form == DisplayList::Draw::Form::Text) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Painter errors carry the operation name in the diagnostic.
 [[nodiscard]] Error record_error(const char* operation,
                                  const std::string& reason) {
@@ -112,6 +123,24 @@ void Painter::draw_image(const Image& image, const Rect& destination) {
     draw.image = image.id();
     draw.image_size = image.size();
     draw.destination = destination;
+    DisplayList::Command command;
+    command.kind = DisplayList::Kind::Draw;
+    command.draw = draw;
+    impl_->list.push(command);
+}
+
+void Painter::draw_text(const TextLayout& layout, const Point& position,
+                        const Color& color) {
+    if (!layout.is_valid() || !position.is_finite() ||
+        !color_is_finite(color)) {
+        impl_->list.mark_failed();
+        return;
+    }
+    DisplayList::Draw draw;
+    draw.form = DisplayList::Draw::Form::Text;
+    draw.layout = layout;
+    draw.position = position;
+    draw.color = color;
     DisplayList::Command command;
     command.kind = DisplayList::Kind::Draw;
     command.draw = draw;
@@ -287,6 +316,11 @@ Result<RenderFrame> Painter::finish(const RenderFrameInfo& info) {
     if (info.scene_generation == 0) {
         return std::unexpected(record_error(
             "finish", "scene generation counts from one"));
+    }
+    if (info.text_system == nullptr && list_has_text(impl_->list)) {
+        return std::unexpected(record_error(
+            "finish",
+            "text draws require the frame's TextSystem lease"));
     }
     return RenderFrame::recorded(std::move(impl_->list), info);
 }

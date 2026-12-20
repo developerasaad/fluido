@@ -32,6 +32,8 @@ public:
     WGPURenderPipeline shape() const { return shape_.get(); }
     WGPURenderPipeline mask() const { return mask_.get(); }
     WGPURenderPipeline image() const { return image_.get(); }
+    // Glyph draws: the atlas-sampled quad pipeline (vs_glyph entry).
+    WGPURenderPipeline glyph() const { return glyph_.get(); }
     WGPURenderPipeline clear() const { return clear_.get(); }
     WGPURenderPipeline layer() const { return layer_.get(); }
     // Material pass pipelines: the backdrop seed, the two blur-chain
@@ -92,6 +94,7 @@ private:
     RenderPipelineHandle shape_;
     RenderPipelineHandle mask_;
     RenderPipelineHandle image_;
+    RenderPipelineHandle glyph_;
     RenderPipelineHandle clear_;
     RenderPipelineHandle layer_;
     RenderPipelineHandle seed_;

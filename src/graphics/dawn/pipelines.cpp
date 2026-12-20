@@ -344,7 +344,8 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
     // entry, layout and blend state differ.
     const auto make_pipeline = [&](const char* label, const char* entry,
                                    WGPUPipelineLayout layout,
-                                   const WGPUBlendState* blend) {
+                                   const WGPUBlendState* blend,
+                                   const char* vertex_entry = "vs_main") {
         WGPUColorTargetState target{};
         target.format = scene_format;
         target.writeMask = WGPUColorWriteMask_All;
@@ -358,7 +359,7 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
         desc.label = sv(label);
         desc.layout = layout;
         desc.vertex.module = module_.get();
-        desc.vertex.entryPoint = sv("vs_main");
+        desc.vertex.entryPoint = sv(vertex_entry);
         desc.primitive.topology = WGPUPrimitiveTopology_TriangleStrip;
         desc.primitive.frontFace = WGPUFrontFace_CCW;
         desc.multisample.count = 1;
@@ -372,6 +373,9 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
         make_pipeline("shape-fill", "fs_shape", params_pipeline_layout_.get(), &over));
     mask_ = RenderPipelineHandle(
         make_pipeline("mask-fill", "fs_mask", source_pipeline_layout_.get(), &over));
+    glyph_ = RenderPipelineHandle(
+        make_pipeline("glyph-fill", "fs_glyph", source_pipeline_layout_.get(),
+                      &over, "vs_glyph"));
     image_ = RenderPipelineHandle(
         make_pipeline("image-draw", "fs_image", source_pipeline_layout_.get(), &over));
     // The clear write replaces the damaged scene content with transparent
@@ -451,9 +455,9 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
         }
     }
 
-    if (!shape_ || !mask_ || !image_ || !clear_ || !layer_ || !seed_ ||
-        !downsample_ || !upsample_ || !material_ || !output_rgba8_ ||
-        !output_rgba16_) {
+    if (!shape_ || !mask_ || !glyph_ || !image_ || !clear_ || !layer_ ||
+        !seed_ || !downsample_ || !upsample_ || !material_ ||
+        !output_rgba8_ || !output_rgba16_) {
         failure = "render pipeline creation failed";
         return false;
     }

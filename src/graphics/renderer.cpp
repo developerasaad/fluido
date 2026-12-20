@@ -71,6 +71,7 @@ struct Renderer::Impl {
     dawn_backend::TexturePool pool;
     dawn_backend::ImageRegistry images;
     dawn_backend::MaskCache masks;
+    dawn_backend::GlyphAtlas glyph_atlas;
 
     dawn_backend::BufferHandle params_buffer;
     dawn_backend::BindGroupHandle params_group;
@@ -251,6 +252,21 @@ Result<void> Renderer::release_image(const Image& image) {
     return {};
 }
 
+namespace {
+
+bool frame_has_text(const RenderFrame& frame) noexcept {
+    for (const DisplayList::Command& command :
+         frame.display_list().commands()) {
+        if (command.kind == DisplayList::Kind::Draw &&
+            command.draw.form == DisplayList::Draw::Form::Text) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 Result<Submission> Renderer::render(const RenderFrame& frame,
                                     RenderTarget& target,
                                     const RenderOptions& options) {
@@ -286,6 +302,16 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
             ErrorCode::InvalidArgument,
             "render: target extent does not match the frame"));
     }
+    // The text lease is required the moment a text draw exists; the
+    // painter enforces it at finish and the renderer re-checks its own
+    // contract before encoding.
+    if (frame.text_system() == nullptr && frame_has_text(frame)) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidState,
+            "render: the frame carries text draws without a TextSystem "
+            "lease"));
+    }
+
     // Validate every image the frame references before any GPU work.
     {
         const DisplayList& list = frame.display_list();
@@ -348,9 +374,11 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
     }
     const RenderPlan& plan = plan_result.value();
 
-    // Ensure the parameter buffer covers this frame's draws.
+    // Ensure the parameter buffer covers this frame's draws, including
+    // the glyph records its text draws append.
     const std::uint64_t needed_bytes =
-        (std::uint64_t(plan.draw_count) + 16ull) *
+        (std::uint64_t(plan.draw_count) +
+         std::uint64_t(plan.text_glyph_count) + 16ull) *
         std::uint64_t(sizeof(dawn_backend::GpuDrawParams));
     if (needed_bytes > impl.params_capacity_bytes) {
         std::uint64_t capacity = impl.params_capacity_bytes;
@@ -408,6 +436,8 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
     inputs.images = &impl.images;
     inputs.masks = &impl.masks;
     inputs.pool = &impl.pool;
+    inputs.text = frame.text_system();
+    inputs.glyph_atlas = &impl.glyph_atlas;
     inputs.dummy_view = impl.dummy_view.get();
     // Opaque targets seed the material backdrop with the render
     // background; transparent targets sample the raw scene (the tint
@@ -668,6 +698,9 @@ Result<void> Renderer::drain_error_scopes(bool log_only) {
     impl.images.destroy_retired(impl.next_submission_token > 0
                                     ? impl.next_submission_token - 1
                                     : 0);
+    impl.glyph_atlas.advance_completed(
+        impl.next_submission_token > 0 ? impl.next_submission_token - 1
+                                        : 0);
     return {};
 }
 

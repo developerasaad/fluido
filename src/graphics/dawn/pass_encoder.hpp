@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "glyph_atlas.hpp"
 #include "handles.hpp"
 #include "images.hpp"
 #include "pipelines.hpp"
@@ -23,6 +24,10 @@
 #include "../render_plan.hpp"
 
 #include <fluido/graphics/renderer.hpp>
+
+namespace fluido {
+class TextSystem;
+}
 
 namespace fluido::graphics::dawn_backend {
 
@@ -112,6 +117,11 @@ public:
         ImageRegistry* images = nullptr;
         MaskCache* masks = nullptr;
         TexturePool* pool = nullptr;
+        // Graphics/text seam: the frame's glyph source lease and the
+        // renderer's glyph atlas. Null atlas means "no text draws", which
+        // the plan guarantees when the frame carries no text lease.
+        TextSystem* text = nullptr;
+        GlyphAtlas* glyph_atlas = nullptr;
         // Material pass context: the material records bind group, the
         // scale for logical-unit parameters and the seeded backdrop color
         // (zero alpha on transparent targets: the raw scene is the
@@ -172,6 +182,12 @@ private:
     [[nodiscard]] Result<void> encode_draw(const PlanDraw& draw);
     void draw_quad(const Rect& scissor, WGPURenderPipeline pipeline,
                    WGPUBindGroup source_group);
+    // Instanced quad range: N parameter records [first, first + count)
+    // rendered as one draw call.
+    void draw_quads(const Rect& scissor, WGPURenderPipeline pipeline,
+                    WGPUBindGroup source_group, std::uint32_t first,
+                    std::uint32_t count);
+    [[nodiscard]] Result<void> encode_text(const PlanDraw& draw);
     void set_quad(GpuDrawParams& p, float x0, float y0, float x1, float y1);
     void set_quad_corners(GpuDrawParams& p, const Point& top_left,
                           const Point& top_right, const Point& bottom_left,
