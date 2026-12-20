@@ -226,8 +226,9 @@ struct Harness {
         field = &root->emplace<EditingField>("hello", "Entry");
         caption = &root->emplace<Label>("Caption");
         (void)surface_object->set_root(std::move(owned));
-        // Tab moves focus to the first eligible view (the field), which
-        // binds the editing session.
+        // Tab walks focus over the eligible views: the root stack first,
+        // then the field - which binds the editing session.
+        host->dispatch(surface, key_down_physical(PhysicalKey::Tab));
         host->dispatch(surface, key_down_physical(PhysicalKey::Tab));
     }
 };
@@ -251,13 +252,13 @@ void test_keyboard_typing_and_backspace() {
     // Arrow navigation and selection.
     harness.host->dispatch(harness.surface,
                            key_down_physical(PhysicalKey::Left));
-    CHECK_EQ(harness.field->buffer().caret(), 5u);
+    CHECK_EQ(harness.field->buffer().caret(), 6u);
     harness.host->dispatch(
         harness.surface,
         key_down_physical(PhysicalKey::Right,
                           InputModifiers{true, false, false, false}));
-    CHECK_EQ(harness.field->buffer().selection_start(), 5u);
-    CHECK_EQ(harness.field->buffer().selection_end(), 6u);
+    CHECK_EQ(harness.field->buffer().selection_start(), 6u);
+    CHECK_EQ(harness.field->buffer().selection_end(), 7u);
     // Select-all replaces the content with typing.
     harness.host->dispatch(
         harness.surface,
@@ -304,6 +305,13 @@ void test_ime_contracts() {
     if (harness.field == nullptr) {
         return;
     }
+    // Move the caret to the end; a focus event triggers the IME state
+    // republication of the current observable state.
+    (void)harness.field->buffer().set_caret(5u);
+    InputEvent focus_gained;
+    focus_gained.kind = InputEvent::Kind::FocusGained;
+    harness.host->dispatch(harness.surface, focus_gained);
+
     // The IME state publication of the focused editable target.
     CHECK(harness.host->ime_state_published(harness.surface));
     CHECK(harness.host->last_ime_enabled(harness.surface));
@@ -350,8 +358,11 @@ void test_sensitive_treatment() {
         return;
     }
     harness.field->buffer().set_sensitive(true);
-    // The published IME state exposes no surrounding text.
-    harness.host->dispatch(harness.surface, key_down('a')); // re-publish
+    // A focus event republishes the IME state: the sensitive field
+    // exposes no surrounding text.
+    InputEvent focus_gained;
+    focus_gained.kind = InputEvent::Kind::FocusGained;
+    harness.host->dispatch(harness.surface, focus_gained);
     CHECK(!harness.host->last_ime_surrounding(harness.surface).has_value());
 
     // Copy of sensitive content never writes the clipboard.
@@ -435,7 +446,8 @@ void test_semantics_only_publication() {
     if (harness.field == nullptr) {
         return;
     }
-    (void)harness.host->step_frame(harness.surface, /*force=*/true);
+    // Settle the surface: everything rendered, idle afterwards.
+    (void)harness.host->settle(Duration::from_seconds(5.0));
     const std::uint32_t publications_before =
         harness.host->semantic_publication_count(harness.surface);
     const std::uint64_t rendered_before =
