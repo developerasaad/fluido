@@ -424,8 +424,11 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
     output_rgba16_ = RenderPipelineHandle(
         make_output("output-rgba16", WGPUTextureFormat_RGBA16Float));
 
-    // The debug luminance statistics compute pipeline.
+    // The debug luminance statistics compute pipeline. A validation
+    // failure would otherwise surface later as an invalid-object cascade,
+    // so the creation runs inside a drained error scope.
     {
+        wgpuDevicePushErrorScope(device, WGPUErrorFilter_Validation);
         WGPUComputePipelineDescriptor desc{};
         desc.label = sv("luminance-compute");
         desc.layout = luminance_pipeline_layout_.get();
@@ -433,8 +436,17 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
         desc.compute.entryPoint = sv("fs_luminance");
         luminance_ = ComputePipelineHandle(
             wgpuDeviceCreateComputePipeline(device, &desc));
-        if (!luminance_) {
-            failure = "luminance compute pipeline creation failed";
+        ModuleScopeOutcome outcome;
+        WGPUPopErrorScopeCallbackInfo pop_info{};
+        pop_info.mode = WGPUCallbackMode_WaitAnyOnly;
+        pop_info.callback = &on_module_error;
+        pop_info.userdata1 = &outcome;
+        const WGPUFuture pop_future = wgpuDevicePopErrorScope(device, pop_info);
+        wait_future(instance, pop_future);
+        if (!luminance_ || (outcome.called && !outcome.ok)) {
+            failure = std::string("luminance compute pipeline creation "
+                                  "failed: ") +
+                      outcome.message;
             return false;
         }
     }

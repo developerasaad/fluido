@@ -13,8 +13,10 @@
 struct LuminanceInfo {
     // Region of interest in target pixels: x0, y0, x1, y1.
     roi: vec4f,
-    // Size of the measured texture in pixels.
+    // Size of the measured texture in pixels; padding keeps the uniform
+    // record at the 32-byte stride the CPU mirror writes.
     tex_size: vec2f,
+    pad: vec2f,
 };
 
 struct LuminanceStat {
