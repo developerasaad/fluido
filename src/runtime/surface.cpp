@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 #include "../ui/focus_scope.hpp"
 #include "../ui/input_router.hpp"
@@ -97,12 +98,16 @@ Result<void> Surface::resize(SurfaceMetrics metrics) {
             "Surface::resize: pixel size must match the checked logical "
             "conversion at the scale"));
     }
+    const std::uint32_t epoch = impl_->metrics.epoch;
     const bool changed = impl_->metrics.logical != metrics.logical ||
                          impl_->metrics.pixels != metrics.pixels ||
                          impl_->metrics.scale != metrics.scale;
     impl_->metrics = metrics;
     if (changed) {
-        impl_->metrics.epoch += 1;
+        // The surface owns the monotonic metrics epoch: an accepted change
+        // mints the next generation, and the host-supplied field never
+        // resets it (ARCHITECTURE.txt section 4.3).
+        impl_->metrics.epoch = epoch + 1;
         impl_->extent_changed = true;
         // Metrics changes relayout and repaint everything.
         impl_->tree.invalidate_all_layout();
@@ -214,14 +219,20 @@ Result<std::optional<Frame>> Surface::prepare_frame(
 
     // One monotonic time base: evaluate the timeline at the request time.
     impl_->timeline.advance(request.timestamp);
-    for (const AnimationCompletion& completion :
-         impl_->timeline.take_completions()) {
+    const std::vector<AnimationCompletion> completions =
+        impl_->timeline.take_completions();
+    for (const AnimationCompletion& completion : completions) {
         impl_->timeline.untrack(completion.target, completion.property);
     }
 
     const bool animating = impl_->timeline.has_active_channels();
+    // Channels settled by this evaluation complete with one more frame:
+    // the settled final state must be rendered before the surface goes
+    // idle (the animation stops after, not before, its final state).
+    const bool settled_now = !completions.empty();
     const bool work = impl_->tree.has_layout_work() ||
-                      impl_->tree.has_paint_work() || animating;
+                      impl_->tree.has_paint_work() || animating ||
+                      settled_now;
     if (!work && !request.forced) {
         return std::optional<Frame>{}; // idle: prepare nothing
     }
@@ -283,9 +294,15 @@ Result<void> Surface::complete_frame(const FrameCompletion& completion) {
     }
     switch (completion.outcome) {
     case FrameOutcome::Submitted:
-        impl_->rendered_scene_generation =
-            impl_->outstanding.scene_generation;
-        break;
+        if (impl_->outstanding.metrics_epoch == impl_->metrics.epoch) {
+            impl_->rendered_scene_generation =
+                impl_->outstanding.scene_generation;
+            break;
+        }
+        // A submission completing after a metrics change was prepared
+        // against the obsolete epoch: it is never the latest successfully
+        // rendered scene (ARCHITECTURE.txt section 3).
+        [[fallthrough]];
     case FrameOutcome::Skipped:
     case FrameOutcome::Outdated:
     case FrameOutcome::Failed:

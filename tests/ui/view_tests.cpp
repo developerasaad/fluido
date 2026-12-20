@@ -402,5 +402,125 @@ int main() {
         CHECK(!tree.has_layout_work());
     }
 
+    // --- Animation transaction recording and target identity ------------------
+    {
+        ViewTree tree;
+        Timeline timeline;
+        tree.set_timeline(&timeline);
+        auto root = std::make_unique<Container>();
+        auto animated = std::make_unique<RecordingView>("anim", Size{10, 10});
+        RecordingView* view = animated.get();
+        root->add(std::move(animated));
+        tree.set_root(std::move(root));
+
+        // The animation target is the view's checked identity minted by the
+        // tree: transaction recording, timeline registration and
+        // presentation evaluation share this one mapping.
+        const AnimationTarget target = tree.target_of(*view);
+        CHECK(target.is_valid());
+        CHECK(target.token == view->id().slot());
+        CHECK(target.generation == view->id().generation());
+
+        AnimationTransaction transaction;
+        tree.set_active_transaction(&transaction);
+        view->set_opacity(0.4F); // from 1.0
+        CHECK(tree.active_transaction() == &transaction);
+        // Ending the transaction preserves the recording for the
+        // registering caller, which consumes and clears it explicitly.
+        tree.set_active_transaction(nullptr);
+        CHECK(tree.recorded_changes().size() == 1);
+        const ViewTreeChange& change = tree.recorded_changes().front();
+        CHECK(change.target == target);
+        CHECK(change.property == AnimatedProperty::Opacity);
+        CHECK_NEAR(change.old_value, 1.0, 1e-9);
+        CHECK_NEAR(change.new_value, double(0.4F), 1e-9);
+
+        // The recorded change registers on the timeline under the same
+        // identity the presentation will evaluate.
+        timeline.track(change.target, change.property, change.old_value);
+        transaction.change(change.target, change.property, change.new_value);
+        transaction.commit(timeline);
+        CHECK(timeline.is_animating(target, AnimatedProperty::Opacity));
+        tree.clear_recorded_changes();
+        CHECK(tree.recorded_changes().empty());
+
+        // Property changes outside a transaction are plain model changes:
+        // nothing is recorded for the timeline.
+        view->set_opacity(0.8F);
+        CHECK(tree.recorded_changes().empty());
+
+        // Detaching the view cancels its scheduled animation: no channel
+        // keeps scheduling work for a dead target.
+        tree.set_root(nullptr);
+        CHECK(!timeline.is_animating(target, AnimatedProperty::Opacity));
+    }
+
+    // --- Hit testing follows the committed animated presentation --------------
+    {
+        ViewTree tree;
+        Timeline timeline;
+        tree.set_timeline(&timeline);
+        InputRouter router;
+        FocusScope focus;
+        // The root itself is the animated view: model bounds (0,0,30,10),
+        // animated translation toward x=20.
+        auto root = std::make_unique<RecordingView>("mover", Size{30, 10});
+        tree.set_root(std::move(root));
+        tree.run_layout(Constraints::unbounded(), LayoutDirection::Ltr, 1.0F,
+                        nullptr, nullptr);
+        RecordingView* view = recording_of(tree, 0);
+        const AnimationTarget target = tree.target_of(*view);
+
+        const Result<AnimationSpec> spec_result = AnimationSpec::spring(0.2, 0.9);
+        CHECK(spec_result.has_value());
+        AnimationTransaction transaction;
+        transaction.set_default_spec(*spec_result);
+        tree.set_active_transaction(&transaction);
+        view->set_transform(Transform::translation(20.0F, 0.0F));
+        tree.set_active_transaction(nullptr);
+        CHECK(tree.recorded_changes().size() == 2);
+        for (const ViewTreeChange& recorded : tree.recorded_changes()) {
+            CHECK(recorded.target == target);
+            if (!timeline.is_animating(recorded.target, recorded.property)) {
+                timeline.track(recorded.target, recorded.property,
+                               recorded.old_value);
+            }
+            transaction.change(recorded.target, recorded.property,
+                               recorded.new_value);
+        }
+        tree.clear_recorded_changes();
+        transaction.commit(timeline);
+
+        // Establish the time base, then step 100 ms: the presented position
+        // is a genuine intermediate value, between the model origin and the
+        // model target.
+        MonotonicTime now = MonotonicTime::from_nanoseconds(0);
+        timeline.advance(now);
+        timeline.advance(now + Duration::from_milliseconds(100));
+        const double presented =
+            timeline.state(target, AnimatedProperty::PositionX).value;
+        CHECK(presented > 12.0);
+        CHECK(presented < 20.0);
+
+        // Input geometry agrees with the committed presentation: a point
+        // inside the presented geometry hits the view.
+        router.dispatch(
+            pointer_press(static_cast<float>(presented) + 2.0F, 5.0F), tree,
+            focus);
+        CHECK(events_of_kind(*view, InputEvent::Kind::PointerPress) == 1);
+        InputEvent release =
+            pointer_press(static_cast<float>(presented) + 2.0F, 5.0F);
+        release.kind = InputEvent::Kind::PointerRelease;
+        router.dispatch(release, tree, focus);
+
+        // A point inside the unmoved model geometry but outside the
+        // presented geometry does not hit the view.
+        view->events.clear();
+        router.dispatch(pointer_press(static_cast<float>(presented) * 0.5F,
+                                      5.0F),
+                        tree, focus);
+        CHECK(events_of_kind(*view, InputEvent::Kind::PointerPress) == 0);
+    }
+
     return ::fluido::test::summary("view_tests");
 }

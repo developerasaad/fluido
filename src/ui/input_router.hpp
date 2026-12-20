@@ -52,7 +52,8 @@ private:
     View* hit_test(ViewTree& tree, const Point& point);
     // One direct dispatch of an event to a single view at a phase (the
     // derived enter/leave pair).
-    void dispatch_direct(View& view, const InputEvent& event,
+    void dispatch_direct(const ViewTree& tree, View& view,
+                         const InputEvent& event,
                          EventContext::Phase phase);
     View* dispatch_pointer(const InputEvent& event, ViewTree& tree,
                           FocusScope& focus, SeatState& seat);

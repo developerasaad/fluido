@@ -18,18 +18,13 @@ namespace fluido {
 
 namespace {
 
-// Local placement of a child inside its parent's space.
-Transform child_placement(const View& child) noexcept {
-    return Transform::translation(child.bounds().origin.x,
-                                  child.bounds().origin.y) *
-           child.transform();
-}
-
-// Maps the parent-space point into the child's local space; false when
-// the placement is noninvertible (never interactive).
-bool map_into_child(const View& child, const Point& parent_point,
-                     Point& local_point) noexcept {
-    const Result<Transform> inverse = child_placement(child).inverted();
+// Maps the parent-space point into the child's local space through the
+// committed presentation placement; false when the placement is
+// noninvertible (never interactive).
+bool map_into_child(const ViewTree& tree, const View& child,
+                    const Point& parent_point, Point& local_point) noexcept {
+    const Result<Transform> inverse =
+        tree.presentation_placement(child).inverted();
     if (!inverse.has_value()) {
         return false;
     }
@@ -59,14 +54,14 @@ std::vector<View*> ancestors_of(View& view) {
 
 // Maps the surface point to a view's local space through the ancestor
 // placements; returns false when any step is noninvertible.
-bool map_to_view_local(View& view, const Point& surface_point,
-                       Point& local_point) noexcept {
+bool map_to_view_local(const ViewTree& tree, View& view,
+                       const Point& surface_point, Point& local_point) noexcept {
     std::vector<View*> chain = ancestors_of(view);
     chain.push_back(&view);
     Point current = surface_point;
     for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
         Point child_local{};
-        if (!map_into_child(*chain[i + 1], current, child_local)) {
+        if (!map_into_child(tree, *chain[i + 1], current, child_local)) {
             return false;
         }
         current = child_local;
@@ -121,7 +116,7 @@ View* InputRouter::hit_test(ViewTree& tree, const Point& point) {
         return nullptr;
     }
     Point local{};
-    if (!hit_testable(*root) || !map_into_child(*root, point, local) ||
+    if (!hit_testable(*root) || !map_into_child(tree, *root, point, local) ||
         !local_contains(*root, local)) {
         return nullptr;
     }
@@ -140,7 +135,7 @@ View* InputRouter::hit_test(ViewTree& tree, const Point& point) {
                     continue;
                 }
                 Point child_local{};
-                if (map_into_child(*child, current_local, child_local) &&
+                if (map_into_child(tree, *child, current_local, child_local) &&
                     local_contains(*child, child_local)) {
                     next = child;
                     current_local = child_local;
@@ -165,9 +160,9 @@ void InputRouter::update_hover(ViewTree& tree, SeatState& seat,
         if (View* left = tree.find(seat.hover)) {
             InputEvent leave = original;
             leave.kind = InputEvent::Kind::PointerLeave;
-            dispatch_direct(*left, leave, EventContext::Phase::Target);
+            dispatch_direct(tree, *left, leave, EventContext::Phase::Target);
             for (View* ancestor : ancestors_of(*left)) {
-                dispatch_direct(*ancestor, leave,
+                dispatch_direct(tree, *ancestor, leave,
                                 EventContext::Phase::Bubble);
             }
         }
@@ -176,15 +171,16 @@ void InputRouter::update_hover(ViewTree& tree, SeatState& seat,
     if (new_hover.is_valid() && tree.find(new_hover) != nullptr) {
         InputEvent enter = original;
         enter.kind = InputEvent::Kind::PointerEnter;
-        dispatch_direct(*tree.find(new_hover), enter,
+        dispatch_direct(tree, *tree.find(new_hover), enter,
                        EventContext::Phase::Target);
     }
 }
 
-void InputRouter::dispatch_direct(View& view, const InputEvent& event,
+void InputRouter::dispatch_direct(const ViewTree& tree, View& view,
+                                  const InputEvent& event,
                                   EventContext::Phase phase) {
     Point local{};
-    if (!map_to_view_local(view, event.position, local)) {
+    if (!map_to_view_local(tree, view, event.position, local)) {
         local = Point{};
     }
     EventContext context(view.id(), phase, local);
@@ -232,7 +228,7 @@ View* InputRouter::dispatch_pointer(const InputEvent& event, ViewTree& tree,
     // Propagation: capture ancestors -> target -> bubble
     // (ARCHITECTURE.txt section 6.1).
     Point local{};
-    if (!map_to_view_local(*target, event.position, local)) {
+    if (!map_to_view_local(tree, *target, event.position, local)) {
         local = Point{};
     }
     const std::vector<View*> chain = ancestors_of(*target);
@@ -315,7 +311,7 @@ View* InputRouter::dispatch_scroll(const InputEvent& event, ViewTree& tree,
         return nullptr;
     }
     Point local{};
-    if (!map_to_view_local(*target, event.position, local)) {
+    if (!map_to_view_local(tree, *target, event.position, local)) {
         local = Point{};
     }
     EventContext context(target->id(), EventContext::Phase::Target, local);

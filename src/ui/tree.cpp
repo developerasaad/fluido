@@ -9,7 +9,6 @@
 #include <limits>
 
 namespace fluido {
-
 ViewTree::ViewTree(Timeline* timeline) : timeline_(timeline) {}
 
 void ViewTree::set_surface(SurfaceId id) noexcept {
@@ -21,6 +20,10 @@ void ViewTree::set_surface(SurfaceId id) noexcept {
 }
 
 ViewTree::~ViewTree() {
+    // The owning surface may already have destroyed its other services
+    // (the tree is one member of its impl): the timeline link is not
+    // usable during the tree's own destruction.
+    timeline_ = nullptr;
     if (root_ != nullptr) {
         detach_subtree(*root_);
     }
@@ -215,6 +218,12 @@ void ViewTree::detach_subtree(View& view) {
     if (attached_ > 0) {
         --attached_;
     }
+    // A detached subtree's scheduled animation is cancelled at this
+    // boundary: no channel keeps scheduling work for a dead target
+    // (ARCHITECTURE.txt section 3).
+    if (timeline_ != nullptr && view.id_ != ViewId{}) {
+        timeline_->untrack_target(target_of(view));
+    }
     view.id_ = ViewId{};
     view.surface_ = SurfaceId{};
     view.parent_ = nullptr;
@@ -281,6 +290,42 @@ void ViewTree::settle_layout() {
     }
     walk_views(*root_, [](View& view) { view.layout_dirty_ = false; });
     layout_work_ = false;
+}
+
+Transform ViewTree::effective_local_transform(
+    const View& view) const noexcept {
+    Transform transform = view.transform();
+    if (timeline_ == nullptr || !view.id().is_valid()) {
+        return transform;
+    }
+    const AnimationTarget target = target_of(view);
+    const bool animating_x =
+        timeline_->is_animating(target, AnimatedProperty::PositionX);
+    const bool animating_y =
+        timeline_->is_animating(target, AnimatedProperty::PositionY);
+    if (animating_x || animating_y) {
+        // The animated position channels replace the translation while
+        // they run; the rest of the transform stays authored.
+        return Transform::from_rows(
+            transform.m11(), transform.m12(), transform.m21(),
+            transform.m22(),
+            animating_x
+                ? float(timeline_->state(target, AnimatedProperty::PositionX)
+                             .value)
+                : transform.dx(),
+            animating_y
+                ? float(timeline_->state(target, AnimatedProperty::PositionY)
+                             .value)
+                : transform.dy());
+    }
+    return transform;
+}
+
+Transform ViewTree::presentation_placement(
+    const View& view) const noexcept {
+    return Transform::translation(view.bounds().origin.x,
+                                 view.bounds().origin.y) *
+           effective_local_transform(view);
 }
 
 } // namespace fluido

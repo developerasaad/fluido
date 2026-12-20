@@ -99,9 +99,14 @@ public:
     FLUIDO_API void clear_paint_work() noexcept { paint_work_ = false; }
 
     // --- Animation transaction recording ---------------------------------------
+    // Beginning a transaction clears any stale recording; ending one
+    // (the null transaction) preserves the recorded changes for the
+    // registering caller, which consumes and clears them explicitly.
     void set_active_transaction(AnimationTransaction* transaction) noexcept {
+        if (transaction != nullptr) {
+            recorded_changes_.clear();
+        }
         active_transaction_ = transaction;
-        recorded_changes_.clear();
     }
     AnimationTransaction* active_transaction() const noexcept {
         return active_transaction_;
@@ -114,7 +119,7 @@ public:
     // the committed model target.
     void note_property_change(const View& view, AnimatedProperty property,
                               double old_value, double new_value) {
-        if (active_transaction_ == nullptr || active_transaction_ == nullptr) {
+        if (active_transaction_ == nullptr) {
             return;
         }
         recorded_changes_.push_back(ViewTreeChange{
@@ -133,14 +138,29 @@ public:
     FLUIDO_API void set_surface(SurfaceId id) noexcept;
     SurfaceId surface() const noexcept { return surface_; }
 
-    // The checked animation target of an attached view: its slot identity
-    // with the view's generation (stale channels die with the id).
+    // The checked animation target of an attached view: the identity of
+    // the tree's ViewId (slot + generation), the one authoritative mapping
+    // for transaction recording, timeline registration, presentation
+    // evaluation and cancellation. The timeline is per-surface, so the
+    // view's slot is unique within it; a stale generation is rejected by
+    // the timeline.
     AnimationTarget target_of(const View& view) const noexcept {
         return AnimationTarget{
-            static_cast<std::uint64_t>(view.id().slot()) << 32 |
-                static_cast<std::uint64_t>(view.surface_id().slot()),
+            static_cast<std::uint64_t>(view.id().slot()),
             view.id().generation()};
     }
+
+    // --- Committed presentation geometry -------------------------------------
+    // Local transform of a view inside its parent's space: the timeline
+    // channel while the position animates, the model value otherwise. The
+    // single authoritative evaluation shared by scene painting and input
+    // hit testing (ARCHITECTURE.txt section 4.1).
+    FLUIDO_API Transform effective_local_transform(
+        const View& view) const noexcept;
+    // Placement of a view in its parent's space: the arranged origin
+    // composed with the effective local transform.
+    FLUIDO_API Transform presentation_placement(
+        const View& view) const noexcept;
 
     // --- Layout pass entry ------------------------------------------------------
     // Runs the full root layout under the constraints when layout work is

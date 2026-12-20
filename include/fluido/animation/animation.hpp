@@ -156,6 +156,11 @@ public:
     // ends without a completion record.
     FLUIDO_API void untrack(AnimationTarget target,
                             AnimatedProperty property);
+    // Drops every channel of one target (the whole animated object was
+    // destroyed or detached). Pending motion ends without completion
+    // records; the owner of the tree cancels its scheduled animation at
+    // the detach boundary.
+    FLUIDO_API void untrack_target(AnimationTarget target);
 
     // Sets the model target of a channel with the animation to use.
     // Retargeting a running channel preserves the current presentation

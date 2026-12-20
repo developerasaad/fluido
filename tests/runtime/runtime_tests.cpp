@@ -170,12 +170,34 @@ int main() {
         CHECK(first_surface->complete_frame(completion).has_value());
     }
 
+    // --- Monotonic metrics epochs -----------------------------------------------
+    {
+        // Consecutive accepted resizes advance the surface-owned generation;
+        // the host-supplied epoch never resets it, and an identical update
+        // mints no new generation.
+        const std::uint32_t first_epoch = first_surface->metrics().epoch;
+        CHECK(first_surface->resize(make_metrics(170.0F, 100.0F)).has_value());
+        const std::uint32_t second_epoch = first_surface->metrics().epoch;
+        CHECK(second_epoch == first_epoch + 1);
+        CHECK(first_surface
+                  ->resize(make_metrics(190.0F, 120.0F))
+                  .has_value());
+        CHECK(first_surface->metrics().epoch == second_epoch + 1);
+        // The identical update mints no new generation.
+        CHECK(first_surface
+                  ->resize(make_metrics(190.0F, 120.0F))
+                  .has_value());
+        CHECK(first_surface->metrics().epoch == second_epoch + 1);
+    }
+
     // --- Resize between prepare and complete -----------------------------------------------
     {
         MonotonicTime time = MonotonicTime::from_nanoseconds(1000000);
         FrameRequest request;
         request.timestamp = time;
         request.forced = true;
+        const std::uint64_t before_generation =
+            first_surface->rendered_scene_generation();
         Result<std::optional<Frame>> prepared =
             first_surface->prepare_frame(request);
         CHECK(prepared.has_value());
@@ -183,23 +205,39 @@ int main() {
         const std::uint32_t old_epoch = first_surface->metrics().epoch;
         // The surface resizes while the frame is outstanding.
         CHECK(first_surface->resize(make_metrics(150.0F, 100.0F)).has_value());
-        CHECK(first_surface->metrics().epoch != old_epoch);
+        CHECK(first_surface->metrics().epoch == old_epoch + 1);
         FrameCompletion completion;
         completion.token = (*prepared)->token();
         completion.outcome = FrameOutcome::Outdated;
         CHECK(first_surface->complete_frame(completion).has_value());
         // The outdated frame prepared against the old epoch; the next
         // frame prepares at the new metrics with the preserved damage.
-        request.forced = true;
         Result<std::optional<Frame>> resized =
             first_surface->prepare_frame(request);
         CHECK(resized.has_value());
         CHECK(resized.has_value());
         CHECK(((*resized)->render_frame().logical_size() ==
               Size{150.0F, 100.0F}));
+        // Another resize lands while that frame is outstanding; the
+        // submission completes against the obsolete epoch: accepted once,
+        // but never the latest successfully rendered scene.
+        CHECK(first_surface->resize(make_metrics(170.0F, 100.0F)).has_value());
         completion.outcome = FrameOutcome::Submitted;
         completion.token = (*resized)->token();
         CHECK(first_surface->complete_frame(completion).has_value());
+        CHECK(first_surface->rendered_scene_generation() ==
+              before_generation);
+        // The preserved damage re-renders at the current metrics.
+        Result<std::optional<Frame>> current =
+            first_surface->prepare_frame(request);
+        CHECK(current.has_value());
+        CHECK(current.has_value());
+        CHECK(((*current)->render_frame().logical_size() ==
+              Size{170.0F, 100.0F}));
+        completion.token = (*current)->token();
+        CHECK(first_surface->complete_frame(completion).has_value());
+        CHECK(first_surface->rendered_scene_generation() ==
+              before_generation + 3);
     }
 
     // --- An unconfigured surface defers presentation --------------------------------------

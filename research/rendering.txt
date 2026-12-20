@@ -536,3 +536,114 @@ GLYPH-ATLAS-SEAM
     Dawn leak of the substrate headers: only the four declared text
     seam units include them, enforced by check_dependencies.py);
     stale layout payloads from another TextSystem fail checked lookups.
+
+Phase 4: the runtime animation binding and its validation defects
+--------------------------------------------------------------------------------
+
+RUNTIME-METRICS-EPOCH-OWNERSHIP
+    Classification: FLUIDO DEFECT, corrected this session.
+    Source(s): src/runtime/surface.cpp Surface::resize; the public
+    contract in include/fluido/runtime/surface.hpp ("the monotonic
+    metrics epoch that increments on every change"); ARCHITECTURE.txt
+    section 4.3 ("Generations are monotonic for the lifetime of the
+    owner and checked at use").
+    Finding: resize() assigned the incoming metrics wholesale and then
+    incremented the INCOMING epoch, so a host that supplies a constant
+    epoch field (the tests' make_metrics uses epoch=1) produced
+    identical stored generations on consecutive accepted changes; two
+    different geometries could share one epoch and the outstanding/
+    current epoch comparison could not distinguish them.
+    Correction: the stored epoch is the surface-owned generation: an
+    accepted change mints previous+1; the host-supplied field no longer
+    participates. complete_frame() now also demotes a Submitted
+    completion whose outstanding frame was prepared at a stale metrics
+    epoch to the damage-preservation path (never the latest rendered
+    scene, ARCHITECTURE.txt section 3), and prepare_frame() treats
+    channels settled by this evaluation as pending work so the settled
+    final state renders before the surface goes idle (the animation
+    stops after, not before, its final state).
+    Evidence: runtime_tests' monotonic-epoch block (consecutive resizes
+    strictly advance, identical updates mint nothing) and the
+    resize-between-prepare-and-complete block (Outdated damage
+    preservation, obsolete-Submitted demotion, re-render at the
+    current metrics) in the CI run of this checkpoint.
+
+VIEWTREE-TRANSACTION-RECORDING-LIFECYCLE
+    Classification: FLUIDO DEFECT, corrected this session.
+    Source(s): src/ui/tree.hpp set_active_transaction/note_property_change;
+    Surface::animate in src/runtime/surface.cpp.
+    Finding: set_active_transaction cleared recorded_changes_ on EVERY
+    call, including the ending one (the nullptr after the model
+    mutation callback), so Surface::animate's registration loop read an
+    empty list: no channel was tracked, nothing was committed, the
+    animation never started (runtime_tests' "moved" check failed).
+    Correction: beginning a transaction clears any stale recording;
+    ending one preserves the recorded changes for the registering
+    caller, which consumes and clears them explicitly. The duplicated
+    null check in note_property_change was also reduced to the single
+    meaningful condition.
+    Evidence: view_tests' transaction-recording block (72/72 pass
+    locally, Dawn-independent) and runtime_tests' animation retarget
+    loop in CI.
+
+ANIMATION-TARGET-IDENTITY-UNIFICATION
+    Classification: FLUIDO DEFECT, corrected this session.
+    Source(s): ViewTree::target_of (src/ui/tree.hpp) vs the scene
+    builder's independent target construction in src/ui/view_scene.cpp;
+    AnimationTarget's contract in include/fluido/animation/animation.hpp.
+    Finding: the tree packed view slot<<32|surface slot into the token
+    while the scene builder built {view slot, generation} directly, so
+    even with correct recording the timeline registered channels under
+    a key the presentation evaluation never looked up: no intermediate
+    opacity or animated position ever reached a frame.
+    Correction: one authoritative mapping, ViewTree::target_of =
+    {view slot, generation} (the checked ViewId identity; the timeline
+    is per-surface so the slot is unique within it, and the
+    architecture's identity note "a ViewId alone does not name its
+    surface" is exactly why the timeline is surface-owned). The
+    effective local transform moved onto the tree
+    (ViewTree::effective_local_transform/presentation_placement) as the
+    single evaluation shared by scene painting AND input hit testing
+    (ARCHITECTURE.txt 4.1 "Rendering and input use the same committed
+    presentation transforms where the property is hit-testable"); the
+    scene builder and the input router both call it now.
+    Correction (lifecycle): ViewTree::detach_subtree cancels the
+    detached subtree's scheduled animation through the new
+    Timeline::untrack_target (no channel keeps scheduling work for a
+    dead target); ~ViewTree clears the timeline link first because the
+    owning surface's impl destroys the timeline member before the tree
+    member (reverse member destruction order).
+    Evidence: view_tests' target-identity and presentation hit-test
+    blocks (a point inside the presented geometry hits, a point inside
+    the unmoved model geometry does not) and the local presentation
+    chain probe (channel 0.5285 at 48ms -> scene PushOpacity 0.5285 ->
+    settled PushOpacity 0.0000), which exercised model mutation ->
+    transaction -> timeline channel -> presentation evaluation without
+    the Dawn renderer.
+
+HEADLESS-FADE-FIXTURE-METHODOLOGY
+    Classification: TEST FIXTURE DEFECT, corrected this session.
+    Source(s): tests/runtime/headless_render_tests.cpp fade case; the
+    acceptance list in IMPLEMENTATION.txt 10.4.
+    Finding: the fade case measured average luminance over the whole
+    120x90 surface for a label covering about one percent of it, so
+    even a perfectly working fade moves that average by roughly two
+    luminance units - far below the asserted +5.0 threshold; the
+    check could not distinguish a working fade from a broken one (with
+    the recording defect the final capture alone still showed no ink).
+    Correction: the measurement region is now the label's own arranged
+    band (bounds), and the fixture verifies the actual animation
+    behavior: the first stepped capture establishes the channel time
+    base (identical bytes to the pre-animation capture: no teleport),
+    stepped captures render genuine intermediate presentations (mid
+    luminance strictly between full ink and the restored background),
+    settle renders the final state before idle (glyph coverage
+    disappears, the band restores the canvas luminance within 2.0),
+    and a re-render of the settled scene reads back identical bytes
+    (deterministic capture). The measured numbers are printed as
+    fixture evidence. No threshold was lowered to force a pass: the
+    whole-surface region was replaced by the region the behavior
+    actually occupies.
+    Evidence: the printed band luminances and ink counts of the CI run
+    of this checkpoint; the local presentation chain probe above for
+    the underlying channel values.

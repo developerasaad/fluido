@@ -57,6 +57,9 @@ public:
                         AnimatedProperty property) const noexcept;
     Channel& ensure(AnimationTarget target, AnimatedProperty property);
     bool erase(AnimationTarget target, AnimatedProperty property) noexcept;
+    // Erases every channel of one target (its owner was destroyed or
+    // detached); returns the number of channels dropped.
+    std::size_t erase_target(AnimationTarget target) noexcept;
 
     std::vector<Channel>& channels() noexcept { return channels_; }
     const std::vector<Channel>& channels() const noexcept {

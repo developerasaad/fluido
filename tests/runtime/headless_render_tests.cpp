@@ -170,7 +170,7 @@ int main() {
         CHECK(inside > 0);
     }
 
-    // --- Animation: the pixels change over the stepped frames ----------------------
+    // --- Animation: the fade renders intermediate and final presentations ------
     {
         SurfaceOptions animated;
         animated.metrics = metrics_at(120.0F, 90.0F, 1.0F);
@@ -183,8 +183,29 @@ int main() {
 
         const Result<CapturedImage> before = host->capture(animating.value());
         CHECK(before.has_value());
+        // The measurement region is the label's own band: the region the
+        // ink actually occupies. A whole-surface average dilutes a small
+        // label far below any meaningful threshold (the label covers about
+        // one percent of the surface, so even a perfect fade moves that
+        // average by roughly two luminance units).
+        const Rect label_band = label.bounds();
+        const std::uint32_t band_x =
+            static_cast<std::uint32_t>(label_band.origin.x + 0.5F);
+        const std::uint32_t band_y =
+            static_cast<std::uint32_t>(label_band.origin.y + 0.5F);
+        const std::uint32_t band_w =
+            static_cast<std::uint32_t>(label_band.size.width + 0.5F);
+        const std::uint32_t band_h =
+            static_cast<std::uint32_t>(label_band.size.height + 0.5F);
         const double before_luminance =
-            region_luminance(*before, 0, 0, 120, 90);
+            region_luminance(*before, band_x, band_y, band_w, band_h);
+        const std::uint64_t before_ink =
+            dark_pixels(*before, band_x, band_y, band_w, band_h);
+        CHECK(before_ink > 0); // the label paints ink at full opacity
+        const Srgb8 canvas =
+            anim_surface->appearance().colors().canvas.to_srgb8();
+        const double canvas_luminance = 0.299 * canvas.r + 0.587 * canvas.g +
+                                        0.114 * canvas.b;
 
         const Result<AnimationSpec> spec =
             AnimationSpec::spring(0.2, 0.9);
@@ -192,17 +213,61 @@ int main() {
         CHECK(anim_surface
                   ->animate(*spec, [&label] { label.set_opacity(0.0F); })
                   .has_value());
-        // Step until the animation settles.
+
+        // The first stepped capture establishes the channel's time base:
+        // the presentation is still at its starting value (no teleport).
+        const Result<CapturedImage> base = host->capture(animating.value());
+        CHECK(base.has_value());
+        CHECK(base->data == before->data);
+
+        // Stepped captures render genuine intermediate presentations:
+        // 48 ms into a 0.2 s response spring the opacity is roughly half
+        // faded, between full ink and the restored background.
+        const Result<CapturedImage> first_step =
+            host->capture(animating.value());
+        CHECK(first_step.has_value());
+        (void)first_step;
+        const Result<CapturedImage> second_step =
+            host->capture(animating.value());
+        CHECK(second_step.has_value());
+        (void)second_step;
+        const Result<CapturedImage> mid = host->capture(animating.value());
+        CHECK(mid.has_value());
+        const double mid_luminance =
+            region_luminance(*mid, band_x, band_y, band_w, band_h);
+        CHECK(mid_luminance > before_luminance + 2.0); // the fade is moving
+        CHECK(mid_luminance < canvas_luminance - 2.0); // not yet settled
+
+        // Step until the animation settles: the settled frame renders
+        // before the surface goes idle.
         CHECK(host->settle(Duration::from_seconds(5.0)));
 
         const Result<CapturedImage> after = host->capture(animating.value());
         CHECK(after.has_value());
         const double after_luminance =
-            region_luminance(*after, 0, 0, 120, 90);
-        // The label faded: the region's luminance moved toward the
-        // background.
-        CHECK(after_luminance > before_luminance + 5.0);
+            region_luminance(*after, band_x, band_y, band_w, band_h);
+        const std::uint64_t after_ink =
+            dark_pixels(*after, band_x, band_y, band_w, band_h);
+        // The glyph coverage disappeared and the band restored the
+        // background exactly.
+        CHECK(after_ink == 0);
+        CHECK_NEAR(after_luminance, canvas_luminance, 2.0);
         CHECK(label.opacity() == 0.0F);
+        CHECK(anim_surface->schedule().idle());
+
+        // Deterministic capture: re-rendering the settled scene reads
+        // back identical bytes.
+        const Result<CapturedImage> again = host->capture(animating.value());
+        CHECK(again.has_value());
+        CHECK(again->data == after->data);
+
+        std::printf(
+            "fade fixture: band %ux%u, canvas=%.1f, luminance before=%.1f "
+            "mid=%.1f after=%.1f, ink %llu -> %llu\n",
+            band_w, band_h, canvas_luminance, before_luminance,
+            mid_luminance, after_luminance,
+            static_cast<unsigned long long>(before_ink),
+            static_cast<unsigned long long>(after_ink));
     }
 
     // --- Two surfaces keep independent state over the shared renderer -------------

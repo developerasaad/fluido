@@ -14,51 +14,19 @@ namespace fluido {
 namespace {
 
 // Presentation opacity of a view: the timeline channel while animating,
-// the model value otherwise.
-float effective_opacity(const View& view, Timeline* timeline) {
+// the model value otherwise. The channel is keyed by the tree's checked
+// target identity, the same mapping the transaction recording uses.
+float effective_opacity(const View& view, const ViewTree& tree) {
+    const Timeline* timeline = tree.timeline();
     if (timeline == nullptr) {
         return view.opacity();
     }
-    const AnimationTarget target = view.id().is_valid()
-                                      ? AnimationTarget{
-                                            static_cast<std::uint64_t>(
-                                                view.id().slot()),
-                                            view.id().generation()}
-                                      : AnimationTarget{};
+    const AnimationTarget target = tree.target_of(view);
     if (timeline->is_animating(target, AnimatedProperty::Opacity)) {
         return static_cast<float>(
             timeline->state(target, AnimatedProperty::Opacity).value);
     }
     return view.opacity();
-}
-
-// Local transform of a view inside its parent's space, with the animated
-// position channels replacing the translation while they run.
-Transform effective_local_transform(const View& view, Timeline* timeline) {
-    Transform transform = view.transform();
-    if (timeline == nullptr || !view.id().is_valid()) {
-        return transform;
-    }
-    const AnimationTarget target{static_cast<std::uint64_t>(view.id().slot()),
-                                 view.id().generation()};
-    const bool animating_x =
-        timeline->is_animating(target, AnimatedProperty::PositionX);
-    const bool animating_y =
-        timeline->is_animating(target, AnimatedProperty::PositionY);
-    if (animating_x || animating_y) {
-        return Transform::from_rows(
-            transform.m11(), transform.m12(), transform.m21(),
-            transform.m22(),
-            animating_x
-                ? float(timeline->state(target, AnimatedProperty::PositionX)
-                             .value)
-                : transform.dx(),
-            animating_y
-                ? float(timeline->state(target, AnimatedProperty::PositionY)
-                             .value)
-                : transform.dy());
-    }
-    return transform;
 }
 
 } // namespace
@@ -82,7 +50,7 @@ Result<RenderFrame> ViewSceneBuilder::build(const Inputs& inputs) {
     paint_view(painter, *root,
               PaintContext(inputs.appearance, local, inputs.scale,
                            inputs.text),
-              inputs.tree.timeline());
+              inputs.tree);
     inputs.tree.end_deferral();
 
     RenderFrameInfo info;
@@ -99,16 +67,16 @@ Result<RenderFrame> ViewSceneBuilder::build(const Inputs& inputs) {
 
 void ViewSceneBuilder::paint_view(Painter& painter, View& view,
                                   const PaintContext& context,
-                                  Timeline* timeline) {
-    const Transform placement =
-          Transform::translation(view.bounds().origin.x,
-                                 view.bounds().origin.y) *
-          effective_local_transform(view, timeline);
+                                  const ViewTree& tree) {
+    // The placement of the committed presentation: the arranged origin
+    // composed with the animated local transform (the same geometry
+    // the input router hit-tests against).
+    const Transform placement = tree.presentation_placement(view);
 
     // The walker pushes each view's placement; the view paints in its own
     // local space (origin at its top-left).
     Painter::Scope transform_scope = painter.transform(placement);
-    const float opacity = effective_opacity(view, timeline);
+    const float opacity = effective_opacity(view, tree);
     Painter::Scope opacity_scope = (opacity < 1.0F)
                                          ? painter.opacity(opacity)
                                          : Painter::Scope{};
@@ -127,7 +95,7 @@ void ViewSceneBuilder::paint_view(Painter& painter, View& view,
             if (!child->is_effectively_visible()) {
                 continue;
             }
-            paint_view(painter, *child, context, timeline);
+            paint_view(painter, *child, context, tree);
         }
     }
 }

@@ -37,7 +37,7 @@ public:
 private:
     static void paint_view(Painter& painter, View& view,
                            const PaintContext& context,
-                           Timeline* timeline);
+                           const ViewTree& tree);
 };
 
 } // namespace fluido

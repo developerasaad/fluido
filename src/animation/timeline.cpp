@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <utility>
 
@@ -119,6 +120,18 @@ bool ChannelTable::erase(AnimationTarget target,
     return true;
 }
 
+std::size_t ChannelTable::erase_target(AnimationTarget target) noexcept {
+    const auto kept = std::stable_partition(
+        channels_.begin(), channels_.end(),
+        [&](const Channel& channel) {
+            return channel.target != target;
+        });
+    const std::size_t dropped =
+        static_cast<std::size_t>(channels_.end() - kept);
+    channels_.erase(kept, channels_.end());
+    return dropped;
+}
+
 struct Timeline::Impl {
     ChannelTable table;
     std::vector<AnimationCompletion> completions;
@@ -147,6 +160,13 @@ void Timeline::track(AnimationTarget target, AnimatedProperty property,
 
 void Timeline::untrack(AnimationTarget target, AnimatedProperty property) {
     impl_->table.erase(target, property);
+}
+
+void Timeline::untrack_target(AnimationTarget target) {
+    if (!target.is_valid()) {
+        return;
+    }
+    (void)impl_->table.erase_target(target);
 }
 
 void Timeline::set_target(AnimationTarget target, AnimatedProperty property,
