@@ -12,6 +12,7 @@
 // renderer (a working Vulkan adapter; llvmpipe in CI).
 
 #include "test_harness.hpp"
+#include "fontconfig_source.hpp"
 
 #include <atomic>
 #include <memory>
@@ -381,5 +382,8 @@ int main() {
         (void)label;
     }
 
+    // The embedding process finalizes the shared font state after the last
+    // text system is gone (Fontconfig's global state is process-owned).
+    text::finalize_process_fonts();
     return ::fluido::test::summary("runtime_tests");
 }

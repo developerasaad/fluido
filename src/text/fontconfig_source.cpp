@@ -93,6 +93,13 @@ FontconfigSource::~FontconfigSource() {
     // per-instance teardown beyond the handle going away.
 }
 
+void finalize_process_fonts() {
+    // The embedding process owns the global font state's lifetime:
+    // FcFini releases it (idempotent across the zero-initialized
+    // instance); safe only after the last FontconfigSource is gone.
+    FcFini();
+}
+
 Result<std::unique_ptr<FontconfigSource>> FontconfigSource::create() {
     if (FcInit() != FcTrue) {
         return std::unexpected(Error(

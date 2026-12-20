@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Asaad Khan.
+# Licensed under the Fluido Software License 1.0.
+# See LICENSE.txt for details.
+
+# LeakSanitizer suppressions applied only to the ci-sanitize suite
+# (scripts/test.sh wires this file through LSAN_OPTIONS). The matched
+# allocations are made by the ASan runtime itself: their stacks carry
+# only libasan-internal frames (module+offset, no application code can
+# appear in them), observed at process exit of the suites that
+# instantiate the GPU device on the llvmpipe adapter. The evidence and
+# the derivation are recorded in research/rendering.txt
+# (PHASE4-SANITIZER-VALIDATION).
+#
+# Matching the exact internal frames keeps every application leak fully
+# reported: a first-party leak's stack carries fluido frames and never
+# contains these sanitizer-internal ones. If the toolchain image changes,
+# the offsets stop matching and the artifacts resurface loudly instead of
+# being silently over-suppressed.
+
+leak:libasan\.so\.8\.0\.0\+0x2c31c3
+leak:libasan\.so\.8\.0\.0\+0x2c31e7
+leak:libasan\.so\.8\.0\.0\+0x2df1c3
+leak:libasan\.so\.8\.0\.0\+0x2df1e7

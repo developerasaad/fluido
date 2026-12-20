@@ -14,6 +14,7 @@
 #include <memory>
 
 #include "tree.hpp"
+#include "fontconfig_source.hpp"
 
 #include <fluido/appearance/appearance.hpp>
 #include <fluido/text/text_system.hpp>
@@ -322,5 +323,8 @@ int main() {
         });
     }
 
+    // The embedding process finalizes the shared font state after the last
+    // text system is gone (Fontconfig's global state is process-owned).
+    text::finalize_process_fonts();
     return ::fluido::test::summary("layout_tests");
 }

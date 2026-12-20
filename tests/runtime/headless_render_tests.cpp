@@ -12,6 +12,7 @@
 // Vulkan adapter (llvmpipe in CI).
 
 #include "test_harness.hpp"
+#include "fontconfig_source.hpp"
 
 #include <cmath>
 #include <memory>
@@ -324,5 +325,8 @@ int main() {
     // --- Idle surfaces schedule no work --------------------------------------------------
     CHECK(the_surface->schedule().idle());
 
+    // The embedding process finalizes the shared font state after the last
+    // text system is gone (Fontconfig's global state is process-owned).
+    text::finalize_process_fonts();
     return ::fluido::test::summary("headless_render_tests");
 }

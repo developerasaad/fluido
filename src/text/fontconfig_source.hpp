@@ -18,6 +18,14 @@
 
 namespace fluido::text {
 
+// Releases the process-wide Fontconfig state after the last text system
+// of the embedding process is gone. Fontconfig's global config survives
+// per process by design (FcInit mints it; FcFini releases it), so the
+// library never tears it down on its own - the embedding application
+// (or a test acting as one) finalizes it at shutdown to close its
+// resource lifetime explicitly.
+void finalize_process_fonts();
+
 class FontconfigSource {
 public:
     struct FacePath {

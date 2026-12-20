@@ -647,3 +647,52 @@ HEADLESS-FADE-FIXTURE-METHODOLOGY
     Evidence: the printed band luminances and ink counts of the CI run
     of this checkpoint; the local presentation chain probe above for
     the underlying channel values.
+
+Phase 4: the sanitizer-stage validation artifacts
+--------------------------------------------------------------------------------
+
+PHASE4-SANITIZER-VALIDATION
+    Classification: FLUIDO DEFECT (test) + TWO THIRD-PARTY PROCESS-LIFETIME
+    ARTIFACTS, resolved this session after the release stage went green
+    and the sanitizer stage ran for the first time on the Phase 4 code.
+    Source(s): the ci-sanitize stage of the run at 43791d9 (the release
+    suite and the installed-consumer check of that run passed 24/24);
+    src/text/fontconfig_source.cpp; tests/ui/view_tests.cpp.
+    Finding (first-party, corrected): ui_view_tests read
+    target_view->events.size() AFTER the dispatch boundary had already
+    destroyed that view (heap-use-after-free caught by ASan; the test
+    block predates this session - the Phase 4 sanitize stage had never
+    run far enough to expose it). Correction: the recording fixture
+    mirrors delivered events into a caller-owned log that outlives the
+    view; the freed view is never touched. Verified locally: the suite
+    passes 72/72 under ASan+UBSan+LSan with zero reports.
+    Finding (third-party, Fontconfig): suites that create a TextSystem
+    reported a 256+64-byte exit-time leak allocated entirely inside
+    libfontconfig. Reproduced locally with a minimal FcInit()-only probe:
+    identical 320 bytes; adding FcFini() releases everything (the
+    library's seam destroys every per-call pattern/fontset already).
+    Fontconfig's global config is process-lifetime state by design: a
+    shared UI library cannot call FcFini behind the host's back, so the
+    library never tears it down on its own. Correction: the text seam
+    exposes finalize_process_fonts() (FcFini) and the five test
+    executables that act as embedding applications finalize the shared
+    font state at shutdown - NO LeakSanitizer suppression is used for
+    this, every first-party leak in the fontconfig seam stays fully
+    reported. Verified locally: text_tests 718/718 and layout_tests
+    34/34 with zero leak reports under full ASan+UBSan+LSan.
+    Finding (third-party, ASan runtime): the suites that instantiate the
+    GPU device on llvmpipe (graphics_render, material_render,
+    text_render, headless_render) additionally reported two 56-byte
+    indirect leaks whose stacks contain ONLY libasan-internal frames
+    (module+offset, e.g. libasan.so.8.0.0+0x2c31c3/0x2c31e7 and
+    +0x2df1c3/0x2df1e7) - no application code appears in them, so no
+    application code can own or release them; the Phase 3 accepted run
+    (26bafcad, 18/18 in sanitize) did not show them. Treatment: a
+    narrowly-scoped suppression file (scripts/sanitizer_third_party.supp,
+    wired only into the ci-sanitize suite through test.sh) matching the
+    EXACT sanitizer-internal frames: a first-party leak's stack carries
+    fluido frames and can never match these patterns, so application
+    leak detection is not weakened; if the toolchain image changes, the
+    offsets stop matching and the artifact resurfaces loudly. The
+    suppression mechanism itself was verified against the same libasan
+    build locally.

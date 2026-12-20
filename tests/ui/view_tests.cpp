@@ -37,6 +37,10 @@ public:
 
     const std::string& name() const noexcept { return name_; }
     std::vector<std::string> events;
+    // Optional caller-owned mirror of the events: tests observe delivery
+    // to views that are destroyed during the dispatch boundary without
+    // reading freed memory.
+    std::vector<std::string>* event_log = nullptr;
     int paints = 0;
     int measures = 0;
     bool self_destruct_on_event = false;
@@ -63,7 +67,11 @@ protected:
     }
 
     EventResult on_event(const InputEvent& event, EventContext& context) override {
-        events.push_back(InputEvent::kind_label(event.kind));
+        const std::string label = InputEvent::kind_label(event.kind);
+        events.push_back(label);
+        if (event_log != nullptr) {
+            event_log->push_back(label);
+        }
         if (self_destruct_on_event) {
             // Removal requested during dispatch: applied at the boundary.
             if (View* owner = parent()) {
@@ -207,6 +215,10 @@ int main() {
         auto root = std::make_unique<Container>();
         auto target = std::make_unique<RecordingView>("t", Size{40, 40});
         RecordingView* target_view = target.get();
+        // The caller-owned log outlives the view, whose own events are
+        // unreadable after the mutation boundary destroys it.
+        std::vector<std::string> delivered;
+        target->event_log = &delivered;
         target->self_destruct_on_event = true; // removes itself on its event
         root->add(std::move(target));
         tree.set_root(std::move(root));
@@ -218,7 +230,7 @@ int main() {
         // boundary.
         router.dispatch(pointer_press(5.0F, 5.0F), tree, focus);
         CHECK(tree.find(target_id) == nullptr);
-        CHECK(target_view->events.size() == 1);
+        CHECK(delivered.size() == 1);
         CHECK(tree.attached_count() == 1);
 
         // Deferred add: a mutation requested inside a dispatch boundary.

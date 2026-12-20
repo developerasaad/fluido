@@ -11,6 +11,7 @@
 // missing device is a failure, never a silent skip.
 
 #include "test_harness.hpp"
+#include "fontconfig_source.hpp"
 
 #include <cmath>
 #include <vector>
@@ -253,5 +254,8 @@ int main() {
         CHECK(!frame.has_value());
     }
 
+    // The embedding process finalizes the shared font state after the last
+    // text system is gone (Fontconfig's global state is process-owned).
+    text::finalize_process_fonts();
     return ::fluido::test::summary("text_render_tests");
 }

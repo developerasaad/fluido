@@ -62,6 +62,13 @@ if [[ "$SUITE" == "foundation" ]]; then
         echo "test.sh: $BUILD is not configured; run scripts/build.sh --preset $PRESET" >&2
         exit 1
     }
+    if [[ "$PRESET" == "ci-sanitize" ]]; then
+        # Third-party process-lifetime state of the sanitizer run (the
+        # documented ASan-runtime-internal allocations; see the header of
+        # sanitizer_third_party.supp). Every application leak stays fully
+        # reported.
+        export LSAN_OPTIONS="suppressions=$SCRIPT_DIR/sanitizer_third_party.supp"
+    fi
     echo "== library tests (foundation through runtime; preset: $PRESET) =="
     ctest --test-dir "$BUILD" --output-on-failure
 

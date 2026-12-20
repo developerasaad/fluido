@@ -12,6 +12,7 @@
 // font-specific baseline.
 
 #include "test_harness.hpp"
+#include "fontconfig_source.hpp"
 
 #include <cmath>
 #include <string>
@@ -272,5 +273,8 @@ int main() {
         CHECK(keep.back().is_valid());
     }
 
+    // The embedding process finalizes the shared font state after the last
+    // text system is gone (Fontconfig's global state is process-owned).
+    text::finalize_process_fonts();
     return ::fluido::test::summary("text_tests");
 }

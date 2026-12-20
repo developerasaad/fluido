@@ -121,7 +121,8 @@ add_test(NAME material_render_tests COMMAND material_render_tests)
 add_executable(text_tests text/text_tests.cpp)
 target_link_libraries(text_tests PRIVATE fluido)
 target_include_directories(text_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${PROJECT_SOURCE_DIR}/src/text)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     target_compile_options(text_tests PRIVATE -Wall -Wextra)
@@ -131,7 +132,8 @@ add_test(NAME text_tests COMMAND text_tests)
 add_executable(text_render_tests text/text_render_tests.cpp)
 target_link_libraries(text_render_tests PRIVATE fluido)
 target_include_directories(text_render_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${PROJECT_SOURCE_DIR}/src/text)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     target_compile_options(text_render_tests PRIVATE -Wall -Wextra)
@@ -156,7 +158,8 @@ add_executable(ui_layout_tests ui/layout_tests.cpp)
 target_link_libraries(ui_layout_tests PRIVATE fluido)
 target_include_directories(ui_layout_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/foundation
-    ${PROJECT_SOURCE_DIR}/src/ui)
+    ${PROJECT_SOURCE_DIR}/src/ui
+    ${PROJECT_SOURCE_DIR}/src/text)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     target_compile_options(ui_layout_tests PRIVATE -Wall -Wextra)
@@ -169,7 +172,8 @@ add_test(NAME ui_layout_tests COMMAND ui_layout_tests)
 add_executable(runtime_tests runtime/runtime_tests.cpp)
 target_link_libraries(runtime_tests PRIVATE fluido)
 target_include_directories(runtime_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${PROJECT_SOURCE_DIR}/src/text)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     target_compile_options(runtime_tests PRIVATE -Wall -Wextra)
@@ -179,7 +183,8 @@ add_test(NAME runtime_tests COMMAND runtime_tests)
 add_executable(headless_render_tests runtime/headless_render_tests.cpp)
 target_link_libraries(headless_render_tests PRIVATE fluido)
 target_include_directories(headless_render_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${PROJECT_SOURCE_DIR}/src/text)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     target_compile_options(headless_render_tests PRIVATE -Wall -Wextra)
