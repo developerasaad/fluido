@@ -486,3 +486,25 @@ PHASE3-FIXTURE-CHECKER-GEOMETRY
     Implication: expectations must be derived from the drawn geometry,
     not the comment's intent; when a check fails, the first question is
     whether the fixture draws what its comment claims.
+
+
+PHASE3-GLASS-SHADOW-LIFETIME
+    Classification: OBSERVED (AddressSanitizer on the first Phase 3 CI run
+    whose release suite passed, run 50593853282: stack-use-after-scope in
+    encode_material_pass reading shadow->sigma)
+    Source(s): the CI ASan report at pass_encoder.cpp:672 and the Material
+    accessor signatures in include/fluido/graphics/material.hpp.
+    Finding: the glass branch of the material parameter loop bound the
+    elevation-shadow pointer into a GlassMaterial local scoped to the
+    branch block, while glass() returns an assembled value copy (frost
+    plus the optics fields) rather than a reference; the pointer read after
+    the block was a stack-use-after-scope. The frost and solid branches
+    bind references into the stored Material and were correct. The defect
+    existed from the Phase 3 implementation commit but only became
+    reachable once the release suite passed far enough for the sanitizer
+    step to run. Fix: the glass copy now lives in the loop scope that
+    consumes the shadow pointer.
+    Implication: value-returning accessors must not have pointers into
+    their temporary bound past the accessor's own scope; the sanitizer
+    preset is load-bearing CI coverage precisely for lifetime defects the
+    pixel checks cannot see.

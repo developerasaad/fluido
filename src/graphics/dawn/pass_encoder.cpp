@@ -627,6 +627,10 @@ Result<void> PassEncoder::encode_material_pass(
 
     // Parameter records: one per member; grouped members share the shape
     // run [shape_start, shape_start + count) and the merge distance.
+    // glass() assembles a value copy (frost plus the optics fields), so
+    // the copy lives in the loop's outer scope: the shadow pointer taken
+    // from it must outlive the branch that made the copy.
+    GlassMaterial glass_value{};
     const float merge_px = draws.size() > 1 ? merge_distance_px : 0.0F;
     for (const MaterialDraw& material_draw : draws) {
         const PlanDraw& draw = *material_draw.draw;
@@ -656,7 +660,8 @@ Result<void> PassEncoder::encode_material_pass(
             mp.group[3] = 1.0F; // frost kind
             shadow = &frost.shadow;
         } else {
-            const GlassMaterial glass = material.glass();
+            glass_value = material.glass();
+            const GlassMaterial& glass = glass_value;
             mp.mat[0] = glass.frost.blur_sigma * inputs_.scale;
             mp.mat[1] = glass.frost.tint_weight;
             mp.mat[2] = glass.frost.opacity;
