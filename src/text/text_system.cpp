@@ -104,7 +104,11 @@ Result<TextLayout> TextSystem::layout(std::string_view text,
     const auto found = impl_->layouts.find(key);
     if (found != impl_->layouts.end()) {
         found->second.last_use = ++impl_->layout_clock;
-        return TextLayout(std::move(found->second.payload));
+        // The cached payload is shared, never moved out: a hit hands the
+        // caller a copy of the shared immutable payload so the entry
+        // serves the next identical request too.
+        return TextLayout(
+            std::shared_ptr<const TextLayout::Impl>(found->second.payload));
     }
     Result<TextLayout> assembled = text::LayoutFactory::assemble(
         text, style, constraints, direction, impl_->database);

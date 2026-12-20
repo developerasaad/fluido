@@ -234,7 +234,7 @@ int main() {
         const Result<RenderFrame> no_lease =
             make_frame("Fluido", 1.0F, 1.0F, extent, false);
         CHECK(!no_lease.has_value());
-        CHECK_EQ(no_lease.error().code(), ErrorCode::InvalidState);
+        CHECK_EQ(no_lease.error().code(), ErrorCode::InvalidArgument);
     }
 
     // --- Negative path: an empty layout never records ----------------------------

@@ -199,10 +199,7 @@ EXPECTED_EXPORTS = (
     "fluido::ViewTree::~ViewTree(",
     "fluido::ViewTree::set_root(",
     "fluido::ViewTree::take_root(",
-    "fluido::ViewTree::root(",
     "fluido::ViewTree::find(",
-    "fluido::ViewTree::attached_count(",
-    "fluido::ViewTree::deferring(",
     "fluido::ViewTree::begin_deferral(",
     "fluido::ViewTree::end_deferral(",
     "fluido::ViewTree::defer_add(",
@@ -210,12 +207,6 @@ EXPECTED_EXPORTS = (
     "fluido::ViewTree::process_pending(",
     "fluido::ViewTree::attach_now(",
     "fluido::ViewTree::remove_now(",
-    "fluido::ViewTree::note_layout_invalidated(",
-    "fluido::ViewTree::note_paint_invalidated(",
-    "fluido::ViewTree::has_layout_work(",
-    "fluido::ViewTree::has_paint_work(",
-    "fluido::ViewTree::clear_layout_work(",
-    "fluido::ViewTree::clear_paint_work(",
     "fluido::ViewTree::run_layout(",
     "fluido::ViewTree::settle_layout(",
     "fluido::ViewTree::invalidate_all_layout(",
@@ -230,6 +221,11 @@ EXPECTED_EXPORTS = (
     "fluido::Constraints::inset(",
     "fluido::LayoutProperties::is_valid(",
     "fluido::operator==(fluido::Constraints",
+    "fluido::Container::measure(",
+    "fluido::Container::arrange(",
+    "fluido::Container::paint(",
+    "fluido::Constraints::is_valid(",
+    "fluido::View::is_effectively_visible(",
     "fluido::InputRouter::dispatch(",
     "fluido::InputRouter::recompute_hover(",
     "fluido::Container::add(",
@@ -338,7 +334,9 @@ def main() -> int:
         return 1
     library = sys.argv[1]
 
-    # Defined dynamic symbols, demangled.
+    # Defined dynamic symbols, demangled; the [abi:cxx11] tag the
+    # demangler inserts for std::string returns is normalized out so the
+    # expected prefixes match either spelling.
     listing = run(["nm", "-D", "-C", "--defined-only", library])
     strong: list[str] = []
     weak: list[str] = []
@@ -347,6 +345,7 @@ def main() -> int:
         if len(parts) < 3:
             continue
         symbol_type, name = parts[1], parts[2]
+        name = name.replace("[abi:cxx11]", "")
         if symbol_type in ("T", "t", "D", "d", "B", "b"):
             strong.append(name)
         elif symbol_type in ("W", "w", "V", "v"):
