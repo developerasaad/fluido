@@ -151,17 +151,23 @@ int main() {
         Surface* clipped_surface = host->find_surface(clipped.value());
         auto stack = std::make_unique<Stack>(Axis::Vertical);
         stack->set_padding(Insets{0.0F, 0.0F, 0.0F, 0.0F});
+        // One unbreakable token wider than the stack: the layout keeps it
+        // on a single line and the stack's clip must cut the overflow.
         auto& wide_label = stack->emplace<Label>(
-            "This long label is wider than the clipped stack allows and "
-            "must not paint outside the clip");
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         (void)wide_label;
         CHECK(clipped_surface->set_root(std::move(stack)).has_value());
         const Result<CapturedImage> read = host->capture(clipped.value());
         CHECK(read.has_value());
-        // The label's unbreakable overflow stays inside the stack's clip:
-        // no ink in the rightmost column of the surface.
+        // The overflow never paints past the stack's clip edge: the two
+        // rightmost pixel columns carry no ink.
         const std::uint64_t outside = dark_pixels(*read, 58, 0, 2, 300);
         CHECK(outside == 0);
+        // The clip did not erase the label: its beginning paints ink
+        // inside the visible area.
+        const std::uint64_t inside = dark_pixels(*read, 0, 8, 40, 24);
+        CHECK(inside > 0);
     }
 
     // --- Animation: the pixels change over the stepped frames ----------------------
