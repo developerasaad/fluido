@@ -93,10 +93,13 @@ public:
     // --- Invalidation ----------------------------------------------------------
     FLUIDO_API void note_layout_invalidated() noexcept { layout_work_ = true; }
     FLUIDO_API void note_paint_invalidated() noexcept { paint_work_ = true; }
+    FLUIDO_API void note_semantics_invalidated() noexcept { semantics_work_ = true; }
     FLUIDO_API bool has_layout_work() const noexcept { return layout_work_; }
     FLUIDO_API bool has_paint_work() const noexcept { return paint_work_; }
+    FLUIDO_API bool has_semantics_work() const noexcept { return semantics_work_; }
     FLUIDO_API void clear_layout_work() noexcept { layout_work_ = false; }
     FLUIDO_API void clear_paint_work() noexcept { paint_work_ = false; }
+    FLUIDO_API void clear_semantics_work() noexcept { semantics_work_ = false; }
 
     // --- Animation transaction recording ---------------------------------------
     // Beginning a transaction clears any stale recording; ending one
@@ -194,6 +197,7 @@ private:
 
     bool layout_work_ = true;
     bool paint_work_ = true;
+    bool semantics_work_ = true;
 
     Timeline* timeline_ = nullptr;
     AnimationTransaction* active_transaction_ = nullptr;

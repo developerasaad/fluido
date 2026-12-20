@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 
+#include <fluido/accessibility/semantics.hpp>
 #include <fluido/animation/animation.hpp>
 #include <fluido/appearance/appearance.hpp>
 #include <fluido/foundation/geometry.hpp>
@@ -74,7 +75,6 @@ private:
     friend class Runtime;
     friend class HeadlessHost;
     Surface();
-
 public:
     // --- View tree ----------------------------------------------------------
     FLUIDO_API Result<void> set_root(std::unique_ptr<View> root);
@@ -90,6 +90,20 @@ public:
 
     // --- Input -----------------------------------------------------------------
     FLUIDO_API void dispatch(const InputEvent& event);
+
+    // --- Accessibility ------------------------------------------------------------
+    // Routes one typed semantic action against the live tree: the target
+    // must exist in the current committed snapshot, the action must be
+    // in the node's supported action set, and the live view performs it
+    // exactly once through its own action path (never through synthetic
+    // pointer input).
+    FLUIDO_API Result<void> dispatch_accessibility(
+        const AccessibilityAction& action);
+
+    // The last committed semantic snapshot of the surface (the immutable
+    // value the runtime publishes; an empty root yields an empty
+    // snapshot).
+    FLUIDO_API const SemanticSnapshot& semantic_snapshot() const noexcept;
 
     // --- Animation ---------------------------------------------------------------
     // Groups the model changes of `changes` under one motion spec: the
@@ -123,6 +137,10 @@ private:
     void attach(Runtime& runtime, SurfaceId id);
     // Runs the outstanding layout with the current metrics.
     void run_layout();
+    // Builds the semantic snapshot of the committed tree, publishes it
+    // through the host services (when installed) and commits it as the
+    // surface's last semantic state.
+    void publish_semantics();
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

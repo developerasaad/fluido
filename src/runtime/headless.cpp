@@ -11,6 +11,9 @@
 #include <unordered_map>
 #include <utility>
 
+#include "headless_services.hpp"
+#include "host_services.hpp"
+
 namespace fluido {
 
 namespace {
@@ -26,6 +29,10 @@ struct HeadlessHost::Impl {
 
     Options options;
     Result<std::unique_ptr<Runtime>> runtime_created;
+
+    // The deterministic host services (installed into the runtime below;
+    // surfaces resolve them per use).
+    HeadlessHostServices services;
 
     MonotonicTime clock{};
 
@@ -66,6 +73,9 @@ Result<std::unique_ptr<HeadlessHost>> HeadlessHost::create(
             "HeadlessHost::create: the runtime failed: " +
                 host->impl_->runtime_created.error().message()));
     }
+    // The deterministic host is the runtime's host-services provider.
+    detail::HostServiceLink::install(*host->impl_->runtime(),
+                                     &host->impl_->services);
     return host;
 }
 
@@ -132,9 +142,61 @@ void HeadlessHost::dispatch(SurfaceId surface, const InputEvent& event) {
     }
 }
 
+void HeadlessHost::set_clipboard_text(std::string text) {
+    impl_->services.set_clipboard_text(std::move(text));
+}
+
+const std::string& HeadlessHost::clipboard_text() const noexcept {
+    return impl_->services.clipboard_text();
+}
+
+Result<void> HeadlessHost::ime_update(
+    SurfaceId surface, const TextBuffer::ImeUpdate& update) {
+    return impl_->services.deliver_ime_update(surface, update);
+}
+
+bool HeadlessHost::ime_state_published(SurfaceId surface) const noexcept {
+    return impl_->services.ime_state(surface).has_value();
+}
+
+bool HeadlessHost::last_ime_enabled(SurfaceId surface) const noexcept {
+    const std::optional<ImeState>& state = impl_->services.ime_state(surface);
+    return state.has_value() && state->enabled;
+}
+
+TextBuffer::Purpose HeadlessHost::last_ime_purpose(
+    SurfaceId surface) const noexcept {
+    const std::optional<ImeState>& state = impl_->services.ime_state(surface);
+    return state.has_value() ? state->content_purpose
+                             : TextBuffer::Purpose::Normal;
+}
+
+std::optional<Rect> HeadlessHost::last_ime_caret_rect(
+    SurfaceId surface) const noexcept {
+    const std::optional<ImeState>& state = impl_->services.ime_state(surface);
+    if (!state.has_value() || !state->caret_rect_known) {
+        return std::nullopt;
+    }
+    return state->caret_rect;
+}
+
+std::optional<TextBuffer::Surrounding> HeadlessHost::last_ime_surrounding(
+    SurfaceId surface) const {
+    const std::optional<ImeState>& state = impl_->services.ime_state(surface);
+    return state.has_value() ? state->surrounding : std::nullopt;
+}
+
+std::uint32_t HeadlessHost::semantic_publication_count(
+    SurfaceId surface) const noexcept {
+    return impl_->services.semantic_publications(surface);
+}
+
 Result<bool> HeadlessHost::step_frame(SurfaceId surface_id, bool force) {
-    // The safe boundary: posted work drains first (owner thread).
+    // The safe boundary (drain boundary of step_frame). then
+    // the host's pending clipboard transfers complete into the editing
+    // session that requested them.
     impl_->runtime()->run_posts();
+    impl_->services.drain();
     impl_->clock = impl_->clock + impl_->options.frame_step;
 
     Surface* surface = impl_->runtime()->find_surface(surface_id);

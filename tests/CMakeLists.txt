@@ -129,6 +129,19 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
 endif()
 add_test(NAME text_tests COMMAND text_tests)
 
+# The Phase 5 editing model tests: real editing sequences over the
+# TextBuffer (composition, undo/redo, navigation, protocol projections).
+add_executable(text_buffer_tests text/text_buffer_tests.cpp)
+target_link_libraries(text_buffer_tests PRIVATE fluido)
+target_include_directories(text_buffer_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${PROJECT_SOURCE_DIR}/src/text)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(text_buffer_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME text_buffer_tests COMMAND text_buffer_tests)
+
 add_executable(text_render_tests text/text_render_tests.cpp)
 target_link_libraries(text_render_tests PRIVATE fluido)
 target_include_directories(text_render_tests PRIVATE
@@ -166,6 +179,23 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
 endif()
 add_test(NAME ui_layout_tests COMMAND ui_layout_tests)
 
+# --- Accessibility tests --------------------------------------------------------
+# The semantic model: snapshot structure, stable identities, removal,
+# delta computation and the typed action contracts.
+add_executable(accessibility_semantics_tests accessibility/semantics_tests.cpp)
+target_link_libraries(accessibility_semantics_tests PRIVATE fluido)
+target_include_directories(accessibility_semantics_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${PROJECT_SOURCE_DIR}/src/accessibility
+    ${PROJECT_SOURCE_DIR}/src/ui)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(accessibility_semantics_tests PRIVATE
+        -Wall -Wextra)
+endif()
+add_test(NAME accessibility_semantics_tests
+    COMMAND accessibility_semantics_tests)
+
 # --- Runtime tests ------------------------------------------------------------
 # The frame state machine and the headless end-to-end fixture exercise the
 # real renderer (a working Vulkan adapter is required, llvmpipe in CI).
@@ -191,6 +221,41 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
 endif()
 add_test(NAME headless_render_tests COMMAND headless_render_tests)
 
+# The Phase 5 editing integration: the focused editing session over the
+# real surface (keyboard fallback, host-services clipboard/IME contracts,
+# semantic actions on the live tree).
+add_executable(editing_integration_tests runtime/editing_tests.cpp)
+target_link_libraries(editing_integration_tests PRIVATE fluido)
+target_include_directories(editing_integration_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${PROJECT_SOURCE_DIR}/src/text
+    ${PROJECT_SOURCE_DIR}/src/ui)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(editing_integration_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME editing_integration_tests COMMAND editing_integration_tests)
+
+# --- Headless snapshot gallery (Phase 5 capture pipeline) -----------------------
+# The deterministic capture harness: builds the demonstration scenes from
+# public APIs, renders through the real headless host, writes PNG
+# artifacts and validates them. Executed by scripts/capture.sh; the
+# executable requires a working Vulkan adapter.
+find_package(ZLIB REQUIRED)
+add_executable(fluido_capture
+    capture/png_writer.cpp
+    capture/scenes.cpp
+    capture/capture_harness.cpp)
+target_link_libraries(fluido_capture PRIVATE fluido ZLIB::ZLIB)
+target_include_directories(fluido_capture PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${CMAKE_CURRENT_SOURCE_DIR}/capture
+    ${PROJECT_SOURCE_DIR}/src/text)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(fluido_capture PRIVATE -Wall -Wextra)
+endif()
+
 # --- Header isolation: every public header compiles as the first include ----
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/header_isolation")
 set(FLUIDO_PUBLIC_HEADERS
@@ -200,7 +265,8 @@ set(FLUIDO_PUBLIC_HEADERS
     input/command.hpp input/event.hpp
     animation/animation.hpp animation/curve.hpp animation/spring.hpp
     text/font.hpp text/text_style.hpp text/text_layout.hpp
-    text/text_system.hpp
+    text/text_system.hpp text/text_buffer.hpp
+    accessibility/semantics.hpp
     appearance/appearance.hpp appearance/preferences.hpp
     graphics/image.hpp graphics/material.hpp graphics/painter.hpp
     graphics/path.hpp graphics/render_frame.hpp graphics/renderer.hpp

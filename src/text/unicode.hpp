@@ -52,4 +52,17 @@ std::vector<BidiRun> bidi_logical_runs(std::string_view text,
 // precede the reported offset; wrapping decisions stay with the layout.
 std::vector<std::uint32_t> line_break_offsets(std::string_view text);
 
+// Grapheme-cluster boundaries (UAX #29 extended grapheme clusters) as
+// ascending UTF-8 byte offsets including 0 and the text length. Editing
+// caret positions, selection edges and deletion units are grapheme
+// boundaries. Empty text yields {0}. Invalid UTF-8 yields {0, length}.
+std::vector<std::uint32_t> grapheme_boundaries(std::string_view text);
+
+// Word boundaries of the text as ascending UTF-8 byte offsets including 0
+// and the text length (the boundary positions ICU's word break iterator
+// reports; a word navigation step moves to the next boundary in the
+// requested direction). Empty text yields {0}. Invalid UTF-8 yields
+// {0, length}.
+std::vector<std::uint32_t> word_boundaries(std::string_view text);
+
 } // namespace fluido::text

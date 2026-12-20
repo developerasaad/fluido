@@ -140,4 +140,144 @@ TEXT-FONT-FIXTURE
     environment differences surface as the reported identity, never as
     assertion noise.
 
+--------------------------------------------------------------------------------
+Phase 5 editing, IME and accessibility protocol research
+--------------------------------------------------------------------------------
+
+WL-TEXT-INPUT-V3-CONTRACT
+    Classification: DOCUMENTED (protocol text read at the phase gate)
+    Source(s): https://wayland.app/protocols/text-input-unstable-v3
+    (WL-TIV3-PAGE in sources.txt).
+    Finding (exact interface contract of zwp_text_input_v3):
+    - Requests: destroy, enable, disable, set_surrounding_text(text,
+      cursor, anchor), set_text_change_cause(cause),
+      set_content_type(hint, purpose), set_cursor_rectangle(x, y, width,
+      height), commit. State is double-buffered and applied on commit;
+      enable/disable reset previously committed state.
+    - Events: enter(surface), leave(surface), preedit_string(text,
+      cursor_begin, cursor_end), commit_string(text),
+      delete_surrounding_text(before_length, after_length),
+      done(serial). Serial equals the number of commit requests already
+      issued on the object; a done with a different serial must be
+      evaluated but must not change the current state.
+    - done evaluation order (normative): 1. replace preedit with the
+      cursor; 2. delete requested surrounding text; 3. insert commit
+      string with the cursor at its end; 4. calculate surrounding text;
+      5. insert new preedit; 6. place cursor inside preedit; 7. perform
+      the requested action.
+    - Units: all indices/lengths are UTF-8 bytes on code point
+      boundaries; surrounding text is bounded (4000 bytes) and excludes
+      the preedit (a present preedit is replaced by the cursor for this
+      request); cursor_begin/cursor_end are byte offsets inside the
+      preedit buffer, hidden when both are -1.
+    - change_cause {input_method=0, other=1}; content_hint is a bitfield
+      (none 0x0 ... sensitive_data 0x80, multiline 0x200 ...); content
+      purpose {normal 0 ... password 8, pin 9 ... terminal 13}.
+    - delete_surrounding_text: before/after bytes around the cursor
+      position, excluding the selection; with a preedit present the
+      lengths count from the beginning/end of the preedit region.
+    Implication: TextBuffer::apply_ime_update implements the done order
+      exactly; the ImeState publication carries purpose/hints, caret rect
+      (surface-logical -> the Phase 6 adapter converts) and the bounded
+      surrounding window; byte/codepoint translation happens at the owning
+      text domain (codepoint_index/byte_offset_of). The set_cursor_rect
+      two-stage application (commit stores, wl_surface.commit applies,
+      invalidated on enable/disable/focus change) is a Phase 6 native
+      adapter concern recorded here.
+
+AT-SPI2-PROVIDER-CONTRACTS
+    Classification: DOCUMENTED (interface docs read at the phase gate;
+    the GDBus transport itself is Phase 6 scope)
+    Source(s): https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/
+    doc-org.a11y.atspi.Socket.html, doc-org.a11y.atspi.Accessible.html,
+    doc-org.a11y.atspi.Action.html, doc-org.a11y.atspi.Component.html,
+    doc-org.a11y.atspi.EditableText.html, doc-org.a11y.atspi.Value.html,
+    doc-org.a11y.atspi.Text.html (AT-SPI2-* in sources.txt).
+    Finding (exact signatures the Phase 6 adapter must implement):
+    - Socket.Embed(IN plug (so), OUT socket (so)): the app's root
+      (carrying the org.a11y.atspi.Application interface) embeds into the
+      registry socket; the registry sets the Id property on the plug;
+      Embed returns the registry root reference. Unembed deregisters;
+      the registry detects disconnection itself. The old port's
+      RegisterApp path plus a wrong GetState "(uu)" return is the
+      recorded defect (FLUIDO-OLD-ATSPI above) - do not copy it.
+    - Accessible: GetChildAtIndex(i)->(so), GetChildren->a(so),
+      GetIndexInParent->i, GetRelationSet->a(ua(so)), GetRole->u,
+      GetRoleName/GetLocalizedRoleName->s, GetState->au (an ARRAY of
+      uint32 state flags - the old adapter returned a (uu) tuple),
+      GetAttributes->a(ss), GetApplication->(so), GetInterfaces->as;
+      Name/Description/Parent/ChildCount/Locale are properties.
+    - Action: GetName(i)->s, GetLocalizedName(i)->s, GetDescription(i)->s,
+      GetKeyBinding(i)->s, GetActions->a(sss), DoAction(i)->b, property
+      NActions (i).
+    - Value: properties MinimumValue/MaximumValue/MinimumIncrement (d,
+      readable), CurrentValue (d, readwrite), Text (s) - the AT-SPI2 core
+      exposes these as properties, not the historical Get* methods.
+    - Component: Contains(x,y,coord_type)->b, GetAccessibleAtPoint->(so),
+      GetExtents(coord_type)->(iiii), GetPosition->(x,y), GetSize->(w,h),
+      GrabFocus->b; CoordinateType 0=screen, 1=window, 2=parent.
+    - EditableText: SetTextContents(s)->b, InsertText(position i, text s,
+      length i)->b, DeleteText(start i, end i)->b, CutText->b,
+      CopyText(start i, end i), PasteText(position i)->b.
+    - Text: GetText(start i, end i)->s, SetCaretOffset(i)->b,
+      GetSelection(i)->(start,end), SetSelection->b, GetNSelections->i,
+      GetCharacterExtents(offset,coordType)->(x,y,w,h), boundary types
+      0..6 (CHAR .. LINE_END); caret offset and character data in
+      character (code point) units, translated centrally.
+    Implication: the Phase 5 semantic model deliberately exposes
+      everything these interfaces need (stable ids, roles, state flags,
+      names/values/ranges, actions, presentation bounds in surface
+      coordinates, editable text values and caret/selection), so the
+      Phase 6 adapter maps without re-deriving; Fluido's typed
+      SemanticRole/SemanticState stay toolkit-owned, the adapter maps
+      them onto the AT-SPI enums. Screen-reader trials and independent
+      client verification remain Phase 6 gates (as before).
+
+TEXT-EDITING-UNICODE-SEAM
+    Classification: DOCUMENTED (verified against the installed headers
+    and probes of this session)
+    Source(s): ICU-UBRK-HEADER (ubrk.h of the sandbox ICU 76.1), the
+    text_stack_probe of Phase 4, session probes
+    /tmp/icu_raw.cpp + /tmp/bidi_probe.cpp (not committed; findings
+    only).
+    Finding:
+    - ubrk_open(UBRK_CHARACTER,...) is the extended grapheme-cluster
+      break iterator and UBRK_WORD the word boundary iterator
+      (ubrk.h lines 104-108); both operate on UTF-16 and map back to
+      byte offsets through the parallel unit map, exactly as the
+      existing UBRK_LINE seam does.
+    - Boundary lists must include 0 and the text length explicitly
+      (ubrk_first() yields 0 and ubrk_next() ends at UBRK_DONE without
+      yielding the end position as a value distinct from DONE).
+    - UAX #29 (GB9) confirmed empirically: "e" + U+0301 + "g" has
+      grapheme boundaries {0, 3, 4}; ICU 76.1 agrees.
+    Implication: grapheme_boundaries()/word_boundaries() implement the
+      editing navigation seam; TextBuffer consumes them for caret/
+      selection/backspace word policies.
+
+TEXT-UTF16-DECODE-DEFECT (found and fixed in Phase 5)
+    Classification: OBSERVED -> FIXED (root-caused with a raw ICU probe
+    and the raw-sequence decode probe this session)
+    Source(s): src/text/unicode.cpp to_utf16 (pre-fix), probes
+    /tmp/icu_raw.cpp, /tmp/decode_probe.cpp, /tmp/bidi_probe.cpp (not
+    committed; findings only).
+    Finding: the pre-Phase-5 to_utf16 decode loop set cp = raw lead
+    byte at k=0 and shifted it left by 6 per continuation without
+    masking the lead's count prefix, so every multi-byte code point
+    reached ICU wrong (U+0301 as 0x3301, Arabic as CJK-looking values).
+    The Phase 4 acceptance assertions on mixed-direction text were
+    structural (line/caret monotonicity), so the corrupted values never
+    failed them: ubidi saw one all-LTR run for mixed Latin/Arabic text
+    (bidi_probe: 1 LTR run where 3 runs with an RTL level-1 run are
+    correct), and the visual-order consequences were latent.
+    Fix: decode_scalar() masks the lead payload bits (0x7F/0x1F/0x0F/
+    0x07 by sequence length) and shifts continuations in by 6; verified
+    by the raw-ICU agreement probe (boundaries 0 2 3 for the composed
+    fixture) and the corrected bidi probe (3 runs, the Arabic run RTL).
+    Regression coverage: text_buffer_tests (grapheme navigation on
+    composed clusters) and the Phase 4 text tests now run against the
+    corrected conversion; a follow-up in Phase 4's own suite asserted
+    the mixed-run structure only loosely, so Phase 5's editing tests
+    carry the strict cluster assertions.
+
 End of linux research notes.

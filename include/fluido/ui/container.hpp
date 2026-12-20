@@ -81,6 +81,7 @@ private:
     friend class ViewTree;
     friend class InputRouter;
     friend class ViewSceneBuilder;
+    friend class SemanticSnapshotBuilder;
     template <class Visit>
     friend void walk_views(View& view, const Visit& visit);
     std::vector<std::unique_ptr<View>> children_;

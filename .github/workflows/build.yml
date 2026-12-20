@@ -58,6 +58,16 @@ jobs:
             - name: Run the library suite (release, foundation to runtime)
               shell: bash
               run: ./scripts/test.sh --suite foundation --preset ci-release
+            - name: Run the headless snapshot pipeline (Phase 5 gallery)
+              shell: bash
+              run: ./scripts/capture.sh --preset ci-release
+            - name: Upload the snapshot gallery
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: phase5-snapshot-gallery
+                  path: build/test-artifacts/captures/
+                  if-no-files-found: warn
             - name: Save Dawn dependency cache
               if: success()
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

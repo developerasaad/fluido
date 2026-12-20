@@ -9,6 +9,8 @@
 #include <mutex>
 #include <utility>
 
+#include "host_services.hpp"
+
 #include "../ui/tree.hpp"
 
 #include <fluido/graphics/renderer.hpp>
@@ -47,6 +49,10 @@ struct Runtime::Impl {
     std::mutex posts_mutex;
     std::deque<std::function<void(Runtime&)>> posts;
     bool closed = false;
+
+    // The host's services (installed by the owning host before surfaces
+    // are created; null when no host installed any).
+    HostServices* host_services = nullptr;
 
     // Text and renderer creation failures are deferred to create().
     bool services_valid() const noexcept {
@@ -191,6 +197,15 @@ std::size_t Runtime::surface_count() const noexcept {
 std::size_t Runtime::pending_posts() const noexcept {
     std::lock_guard<std::mutex> guard(impl_->posts_mutex);
     return impl_->posts.size();
+}
+
+void detail::HostServiceLink::install(Runtime& runtime,
+                                       HostServices* services) {
+    runtime.impl_->host_services = services;
+}
+
+HostServices* detail::HostServiceLink::services_of(Runtime& runtime) {
+    return runtime.impl_->host_services;
 }
 
 } // namespace fluido

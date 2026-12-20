@@ -38,7 +38,11 @@ Result<void> FocusScope::set_focus(ViewTree& tree, ViewId id) {
             ErrorCode::InvalidState,
             "FocusScope::set_focus: the view is hidden or disabled"));
     }
-    focused_ = id;
+    if (focused_ != id) {
+        focused_ = id;
+        // The Focused semantic state moves with the focus.
+        tree.note_semantics_invalidated();
+    }
     return {};
 }
 
@@ -54,6 +58,7 @@ View* FocusScope::focus_next(ViewTree& tree) {
     }
     if (eligible.empty()) {
         focused_ = ViewId{};
+        tree.note_semantics_invalidated();
         return nullptr;
     }
     std::size_t index = 0;
@@ -66,6 +71,7 @@ View* FocusScope::focus_next(ViewTree& tree) {
     const std::size_t next =
         focused_.is_valid() ? (index + 1) % eligible.size() : 0;
     focused_ = eligible[next]->id();
+    tree.note_semantics_invalidated();
     return eligible[next];
 }
 
@@ -80,6 +86,7 @@ View* FocusScope::focus_previous(ViewTree& tree) {
     }
     if (eligible.empty()) {
         focused_ = ViewId{};
+        tree.note_semantics_invalidated();
         return nullptr;
     }
     std::size_t index = eligible.size();
@@ -94,6 +101,7 @@ View* FocusScope::focus_previous(ViewTree& tree) {
             ? (index + eligible.size() - 1) % eligible.size()
             : eligible.size() - 1;
     focused_ = eligible[previous]->id();
+    tree.note_semantics_invalidated();
     return eligible[previous];
 }
 
@@ -104,6 +112,7 @@ void FocusScope::validate(ViewTree& tree) {
     View* view = tree.find(focused_);
     if (view == nullptr || !eligible_for_focus(tree, *view)) {
         focused_ = ViewId{};
+        tree.note_semantics_invalidated();
     }
 }
 

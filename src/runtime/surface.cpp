@@ -13,8 +13,12 @@
 #include <utility>
 #include <vector>
 
+#include "editing_session.hpp"
+#include "host_services.hpp"
+
 #include "../ui/focus_scope.hpp"
 #include "../ui/input_router.hpp"
+#include "../ui/semantics_builder.hpp"
 #include "../ui/tree.hpp"
 #include "../ui/view_scene.hpp"
 
@@ -25,12 +29,14 @@ namespace fluido {
 struct Surface::Impl {
     SurfaceId id{};
     TextSystem* text = nullptr; // the runtime's shared service
+    Runtime* runtime = nullptr; // shared services and host services
 
     // View state and services.
     ViewTree tree;
     Timeline timeline;
     InputRouter router;
     FocusScope focus;
+    EditingSession editing;
 
     // Appearance.
     AppearancePreferences preferences{};
@@ -53,17 +59,37 @@ struct Surface::Impl {
     std::uint64_t rendered_scene_generation = 0;
     std::uint64_t prepared_scene_generation = 0;
     bool extent_changed = true;
+
+    // The committed semantic state (ARCHITECTURE.txt section 3): the last
+    // published snapshot and its generation.
+    SemanticSnapshot last_semantics;
+    std::uint64_t semantic_generation = 0;
+    bool semantics_published = false;
+
+    HostServices* host_services() {
+        return runtime != nullptr
+                   ? detail::HostServiceLink::services_of(*runtime)
+                   : nullptr;
+    }
 };
 
 Surface::Surface() : impl_(std::make_unique<Impl>()) {}
 
-Surface::~Surface() = default;
+Surface::~Surface() {
+    // Release the editing binding before the tree goes away: pending
+    // clipboard transfers of this surface are cancelled with the sink.
+    if (impl_->runtime != nullptr) {
+        impl_->editing.deactivate();
+    }
+}
 
 void Surface::attach(Runtime& runtime, SurfaceId id) {
     impl_->id = id;
     impl_->text = &runtime.text_system();
+    impl_->runtime = &runtime;
     impl_->tree.set_surface(id);
     impl_->tree.set_timeline(&impl_->timeline);
+    impl_->editing.set_context(impl_->tree, impl_->focus, runtime, id);
     impl_->preferences = runtime.options().appearance;
     impl_->snapshot = AppearanceSnapshot::resolve(
         impl_->preferences, impl_->appearance_generation);
@@ -76,6 +102,10 @@ Result<void> Surface::set_root(std::unique_ptr<View> root) {
             "Surface::set_root: the root view must not be null"));
     }
     impl_->tree.set_root(std::move(root));
+    // A replaced root invalidates the focused identity and releases the
+    // editing binding of the old tree.
+    impl_->focus.validate(impl_->tree);
+    impl_->editing.sync();
     return {};
 }
 
@@ -158,7 +188,15 @@ void Surface::dispatch(const InputEvent& event) {
     if (impl_->tree.has_layout_work()) {
         run_layout();
     }
+    // The focused editable target consumes its keyboard commands first
+    // (the basic keyboard input path; non-editing keys continue below).
+    if (impl_->editing.try_key_event(event)) {
+        return;
+    }
     (void)impl_->router.dispatch(event, impl_->tree, impl_->focus);
+    // Focus may have moved as a result of the dispatch: re-bind the
+    // editing session and publish the new IME state.
+    impl_->editing.sync();
 }
 
 Result<void> Surface::animate(const AnimationSpec& spec,
@@ -235,11 +273,19 @@ Result<std::optional<Frame>> Surface::prepare_frame(
                       impl_->tree.has_paint_work() || animating ||
                       settled_now;
     if (!work && !request.forced) {
+        // Idle for rendering, but a semantics-only change still publishes
+        // with no visual frame (ARCHITECTURE.txt section 6.3).
+        if (impl_->tree.has_semantics_work()) {
+            publish_semantics();
+        }
         return std::optional<Frame>{}; // idle: prepare nothing
     }
     if (impl_->tree.has_layout_work()) {
         run_layout();
     }
+    // The semantic snapshot of the committed presentation, published
+    // together with the frame it belongs to.
+    publish_semantics();
 
     const std::uint64_t prepared =
         impl_->prepared_scene_generation + 1;
@@ -332,6 +378,82 @@ bool Surface::has_outstanding_frame() const noexcept {
 
 std::uint64_t Surface::rendered_scene_generation() const noexcept {
     return impl_->rendered_scene_generation;
+}
+
+void Surface::publish_semantics() {
+    if (impl_->tree.has_semantics_work()) {
+        impl_->tree.clear_semantics_work();
+    }
+    impl_->semantic_generation += 1;
+    SemanticSnapshotBuilder::Inputs inputs{
+        impl_->tree,
+        impl_->id,
+        impl_->semantic_generation,
+        impl_->focus.focused_id(),
+    };
+    SemanticSnapshot snapshot = SemanticSnapshotBuilder::build(inputs);
+    // Nothing to publish when nothing changed after the first committed
+    // snapshot (the host would republish identical state).
+    if (impl_->semantics_published && snapshot == impl_->last_semantics) {
+        return;
+    }
+    const SemanticDelta delta =
+        compute_semantic_delta(impl_->last_semantics, snapshot);
+    impl_->last_semantics = std::move(snapshot);
+    impl_->semantics_published = true;
+    if (HostServices* services = impl_->host_services()) {
+        services->publish_semantics(impl_->id, impl_->last_semantics, delta);
+    }
+}
+
+Result<void> Surface::dispatch_accessibility(
+    const AccessibilityAction& action) {
+    if (!action.target.is_valid()) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidArgument,
+            "Surface::dispatch_accessibility: the action target is "
+            "required"));
+    }
+    // Checked against the live tree first: a destroyed view's identity is
+    // never dispatched.
+    impl_->tree.process_pending();
+    View* view = impl_->tree.find(action.target.view());
+    if (view == nullptr) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidHandle,
+            "Surface::dispatch_accessibility: the target identity is "
+            "stale"));
+    }
+    // Then against the current committed snapshot: the node must exist
+    // and support the requested action.
+    const SemanticNode* node = impl_->last_semantics.find(action.target);
+    if (node == nullptr) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidHandle,
+            "Surface::dispatch_accessibility: the target is not in the "
+            "current semantic snapshot"));
+    }
+    if (std::find(node->actions.begin(), node->actions.end(),
+                  action.action) == node->actions.end()) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidState,
+            "Surface::dispatch_accessibility: the node does not support "
+            "the requested action"));
+    }
+    // The live view's own action path, executed exactly once.
+    if (!view->on_accessibility_action(action)) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidState,
+            "Surface::dispatch_accessibility: the view refused the "
+            "action"));
+    }
+    // The action may have changed semantic state: publish it now.
+    publish_semantics();
+    return {};
+}
+
+const SemanticSnapshot& Surface::semantic_snapshot() const noexcept {
+    return impl_->last_semantics;
 }
 
 } // namespace fluido

@@ -54,6 +54,9 @@ PACKAGES=(
     build-essential cmake ninja-build git python3 pkg-config
     libicu-dev libfontconfig1-dev libharfbuzz-dev libfreetype-dev
     fonts-dejavu-core
+    # The Phase 5 capture harness (tests/capture) encodes PNG snapshots;
+    # zlib is a test-side substrate, never a libfluido dependency.
+    zlib1g-dev
 )
 if [[ "$SUITE" == "all" ]]; then
     # Phase 0 probe scope: Vulkan with software rendering, the remaining

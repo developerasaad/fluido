@@ -41,6 +41,10 @@ protected:
                            const LayoutContext& context) override;
     FLUIDO_API void paint(Painter& painter,
                           const PaintContext& context) const override;
+    // The label's semantic node: role Text (or the explicit override)
+    // named by the label's text.
+    FLUIDO_API void describe_accessibility(
+        AccessibilityBuilder& builder) const override;
 
 private:
     std::string text_;

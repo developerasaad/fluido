@@ -98,6 +98,8 @@ fluido_add_domain_module(
         src/text/shaper.cpp
         src/text/glyph_rasterizer.cpp
         src/text/text_layout.cpp
+        src/text/text_buffer.cpp
+        src/text/undo_history.cpp
         src/text/text_system.cpp
     DEPENDS_ON
         foundation)
@@ -106,6 +108,13 @@ fluido_add_domain_module(
 # the text domain: only its seam units include the C headers, and no public
 # header mentions any of their types.
 target_link_libraries(fluido_text PRIVATE PkgConfig::FLUIDO_TEXT_STACK)
+
+fluido_add_domain_module(
+    accessibility
+    SOURCES
+        src/accessibility/semantics.cpp
+    DEPENDS_ON
+        foundation)
 
 fluido_add_domain_module(
     graphics
@@ -158,6 +167,7 @@ fluido_add_domain_module(
         src/ui/input_router.cpp
         src/ui/focus_scope.cpp
         src/ui/view_scene.cpp
+        src/ui/semantics_builder.cpp
         src/ui/stack.cpp
         src/ui/overlay.cpp
         src/ui/label.cpp
@@ -168,10 +178,11 @@ fluido_add_domain_module(
         input
         animation
         text
+        accessibility
         graphics
         appearance)
-        # The accessibility domain joins when Phase 5 implements it; the
-        # module edge is declared then, keeping domains bottom-up.
+        # The accessibility domain edge (ui -> accessibility) is the
+        # semantic derivation seam of ARCHITECTURE.txt section 6.3.
 
 fluido_add_domain_module(
     runtime
@@ -179,16 +190,20 @@ fluido_add_domain_module(
         src/runtime/runtime.cpp
         src/runtime/surface.cpp
         src/runtime/frame.cpp
+        src/runtime/editing_session.cpp
+        src/runtime/headless_services.cpp
         src/runtime/headless.cpp
     DEPENDS_ON
         foundation
         input
         animation
         text
+        accessibility
         graphics
         appearance
         ui)
-        # The accessibility domain joins with Phase 5.
+        # The accessibility domain edge (runtime -> accessibility) carries
+        # the host services' semantic publication contract.
 
 # The graphics backend is the declared narrow vendor seam of
 # ARCHITECTURE.txt section 2: only the private Dawn implementation units

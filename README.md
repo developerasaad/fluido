@@ -21,13 +21,23 @@ readback and debug luminance statistics), the animation domain (a
 closed-form damped spring solver across all damping regimes, duration
 curves, checked animation specifications and motion presets, a timeline
 with retargeting velocity carry and settling, transactions with nesting
-precedence and reduced-motion resolution) and the appearance domain (the
+precedence and reduced-motion resolution), the appearance domain (the
 resolved palette, density, radii, spacing and text-style tokens, the
 contrast-protected material recipes with the optical strength response,
-and the reduced-transparency/increased-contrast enforcement). The text
-stack, view system, native Wayland host and controls arrive in later
-implementation phases; see `docs/ARCHITECTURE.txt`, `docs/DESIGN.txt`
-and `docs/IMPLEMENTATION.txt` for the authoritative specifications.
+and the reduced-transparency/increased-contrast enforcement), the text
+engine (Fontconfig discovery, FreeType rasterization, HarfBuzz shaping
+per bidi/coverage segment, ICU segmentation and grapheme-aware caret
+mapping, an immutable `TextLayout`, the glyph atlas pipeline, and the
+`TextBuffer` editing model with undo/redo and IME composition), the
+retained view system (`View`/`Container` with a checked view tree,
+Stack/Overlay/Panel/Label/Divider layout, typed input routing, focus
+traversal), the runtime (surfaces, the prepared-frame state machine, the
+deterministic headless host) and the semantic accessibility model
+(immutable snapshots, typed roles/states/actions, checked dispatch).
+The native Wayland host, control set and native clipboard/IME/AT-SPI
+adapters arrive in later implementation phases; see
+`docs/ARCHITECTURE.txt`, `docs/DESIGN.txt` and `docs/IMPLEMENTATION.txt`
+for the authoritative specifications.
 
 ## Build and test
 
@@ -44,11 +54,15 @@ The library suite runs the focused foundation unit tests, the animation
 and appearance unit tests, the graphics tests (display-list, damage and
 rasterizer unit tests plus the GPU render fixture and the GPU material
 laboratory driving the real renderer and comparing readback pixels
-against analytical expectations), the static include/domain boundary
-check (with its negative fixture), the shared-library export contract
-and an installed-package consumer check. A sanitizer configuration
-(`--preset ci-sanitize`) runs the same tests under ASan/UBSan. The GPU
-fixture requires a working Vulkan adapter (CI uses llvmpipe/lavapipe).
+against analytical expectations), the text and editing model tests, the
+view/layout/accessibility suites, the runtime and headless end-to-end
+fixtures, the static include/domain boundary check (with its negative
+fixture), the shared-library export contract and an installed-package
+consumer check. A sanitizer configuration (`--preset ci-sanitize`) runs
+the same tests under ASan/UBSan. The GPU fixture requires a working
+Vulkan adapter (CI uses llvmpipe/lavapipe). `scripts/capture.sh`
+renders the deterministic snapshot gallery (original demonstration
+scenes through the public APIs, validated PNG captures with a manifest).
 The Phase 0 dependency and native-feasibility probe fixtures under
 `probes/` build separately with `scripts/build.sh --project probes` and
 validate the pinned Dawn/Vulkan stack and Wayland presentation; see
@@ -56,10 +70,13 @@ validate the pinned Dawn/Vulkan stack and Wayland presentation; see
 
 ## Status and limitations
 
-The toolkit is not complete: the foundation, graphics, animation and
-appearance domains are implemented. There is no text system, widget set,
-native window host or package release yet, and nothing here claims any
-proprietary platform's private implementation. The `main` branch preserves the historical
+The toolkit is not complete: the foundation, graphics, animation,
+appearance, text, view-system, runtime and semantic-accessibility
+domains are implemented, including the editing model and the headless
+capture pipeline. There is no native window host, native clipboard/IME/
+AT-SPI adapter, or complete control set yet (they arrive with the later
+phases), and nothing here claims any proprietary platform's private
+implementation. The `main` branch preserves the historical
 immediate-mode port unchanged; it is a study reference, not the product.
 
 ## Licensing

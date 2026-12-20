@@ -21,6 +21,12 @@
 
 namespace fluido {
 
+namespace detail {
+
+class HostServiceLink; // private runtime seam (src/runtime/host_services.hpp)
+
+} // namespace detail
+
 class Renderer;
 class Surface;
 
@@ -82,6 +88,7 @@ public:
     FLUIDO_API std::size_t pending_posts() const noexcept;
 
 private:
+    friend class detail::HostServiceLink;
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

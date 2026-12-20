@@ -129,6 +129,7 @@ void ViewTree::process_pending() {
     if (!queue.empty()) {
         layout_work_ = true;
         paint_work_ = true;
+        semantics_work_ = true;
     }
 }
 
@@ -147,6 +148,7 @@ void ViewTree::attach_now(Container& parent, std::unique_ptr<View> child) {
     register_subtree(added, &parent);
     layout_work_ = true;
     paint_work_ = true;
+    semantics_work_ = true;
     parent.on_child_added(added);
 }
 
@@ -240,6 +242,7 @@ void ViewTree::mark_pending_removal(View& view, bool pending) {
 void ViewTree::invalidate_all_layout() {
     if (root_ == nullptr) {
         layout_work_ = true;
+        semantics_work_ = true;
         return;
     }
     walk_views(*root_, [](View& view) {
@@ -248,6 +251,7 @@ void ViewTree::invalidate_all_layout() {
     });
     layout_work_ = true;
     paint_work_ = true;
+    semantics_work_ = true;
 }
 
 void ViewTree::invalidate_all_paint() {

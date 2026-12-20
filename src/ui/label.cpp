@@ -13,6 +13,7 @@
 #include <cmath>
 #include <utility>
 
+#include "semantics_builder.hpp"
 #include "tree.hpp"
 
 #include <fluido/graphics/painter.hpp>
@@ -51,6 +52,8 @@ void Label::set_text(std::string text) {
     text_ = std::move(text);
     layout_ = TextLayout{};
     invalidate_layout();
+    // The accessible name follows the text.
+    invalidate_accessibility();
 }
 
 void Label::set_text_role(TextRole role) {
@@ -135,6 +138,21 @@ void Label::paint(Painter& painter, const PaintContext& context) const {
 float Label::content_baseline() const noexcept {
     return layout_.is_valid() ? layout_.metrics().ascent
                               : bounds().size.height;
+}
+
+void Label::describe_accessibility(AccessibilityBuilder& builder) const {
+    if (accessibility().decorative) {
+        return;
+    }
+    SemanticDraft draft;
+    draft.role = accessibility().role.value_or(SemanticRole::Text);
+    // The accessible name defaults to the label's text (an explicit
+    // name overrides it); the value carries the text content.
+    draft.name = !accessibility().name.empty() ? accessibility().name
+                                                : text_;
+    draft.description = accessibility().description;
+    draft.value_text = text_;
+    builder.add_node(std::move(draft));
 }
 
 } // namespace fluido

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <utility>
 
+#include "semantics_builder.hpp"
 #include "tree.hpp"
 
 namespace fluido {
@@ -40,6 +41,8 @@ void View::set_enabled(bool enabled) {
     }
     enabled_ = enabled;
     invalidate_paint();
+    // The disabled state is semantic information.
+    invalidate_accessibility();
 }
 
 void View::set_visibility(Visibility visibility) {
@@ -49,6 +52,8 @@ void View::set_visibility(Visibility visibility) {
     visibility_ = visibility;
     // Hidden changes layout; reserved changes paint and hit testing only.
     invalidate_layout();
+    // Hidden and reserved subtrees leave the semantic tree.
+    invalidate_accessibility();
 }
 
 void View::set_transform(Transform transform) {
@@ -112,6 +117,37 @@ bool View::is_effectively_visible() const noexcept {
     return true;
 }
 
+void View::set_accessibility(AccessibilityProperties properties) {
+    accessibility_ = std::move(properties);
+    invalidate_accessibility();
+}
+
+TextBuffer* View::editing_model() noexcept { return nullptr; }
+
+std::optional<Rect> View::editing_caret_rect() const noexcept {
+    return std::nullopt;
+}
+
+bool View::on_accessibility_action(const AccessibilityAction&) {
+    return false;
+}
+
+void View::describe_accessibility(AccessibilityBuilder& builder) const {
+    // The default contribution: one node when the view carries explicit
+    // accessibility properties, nothing for a plain (potentially purely
+    // decorative) view.
+    if (accessibility_.decorative) {
+        return;
+    }
+    if (!accessibility_.name.empty() || accessibility_.role.has_value()) {
+        SemanticDraft draft;
+        draft.role = accessibility_.role.value_or(SemanticRole::Generic);
+        draft.name = accessibility_.name;
+        draft.description = accessibility_.description;
+        builder.add_node(std::move(draft));
+    }
+}
+
 EventResult View::on_event(const InputEvent&, EventContext&) {
     return EventResult::Unhandled;
 }
@@ -141,6 +177,12 @@ void View::invalidate_paint() {
     paint_dirty_ = true;
     if (tree_ != nullptr) {
         tree_->note_paint_invalidated();
+    }
+}
+
+void View::invalidate_accessibility() {
+    if (tree_ != nullptr) {
+        tree_->note_semantics_invalidated();
     }
 }
 

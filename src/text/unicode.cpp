@@ -71,6 +71,36 @@ std::size_t decode_sequence(std::string_view text, std::size_t i) noexcept {
     return 0;
 }
 
+// The payload mask of a lead byte: the bits after the continuation-count
+// prefix (0x7F for ASCII, 0x1F two-byte, 0x0F three-byte, 0x07 four-byte).
+unsigned char lead_payload(std::size_t length) noexcept {
+    switch (length) {
+    case 1:
+        return 0x7FU;
+    case 2:
+        return 0x1FU;
+    case 3:
+        return 0x0FU;
+    default:
+        return 0x07U;
+    }
+}
+
+// Decodes the scalar value of the well-formed sequence at `i` (callers
+// validate with decode_sequence first).
+char32_t decode_scalar(std::string_view text, std::size_t i,
+                       std::size_t length) noexcept {
+    char32_t cp = static_cast<char32_t>(
+        static_cast<unsigned char>(text[i]) & lead_payload(length));
+    for (std::size_t k = 1; k < length; ++k) {
+        cp = (cp << 6) |
+             (static_cast<char32_t>(
+                  static_cast<unsigned char>(text[i + k])) &
+              0x3FU);
+    }
+    return cp;
+}
+
 // Strict UTF-8 -> UTF-16 conversion with the parallel byte map.
 // Returns false at the first malformed sequence, reporting its offset in
 // `error_at`.
@@ -88,23 +118,19 @@ bool to_utf16(std::string_view text, Utf16Text& out,
             error_at = i;
             return false;
         }
-        char32_t cp = 0;
-        for (std::size_t k = 0; k < length; ++k) {
-            cp <<= 6;
-            if (k == 0) {
-                cp = static_cast<unsigned char>(text[i]);
-            } else {
-                cp = (cp & ~0x3FU) |
-                     (static_cast<unsigned char>(text[i + k]) & 0x3FU);
-            }
-        }
+        // The scalar value of the sequence: the lead byte's payload bits
+        // and each continuation's six bits (the old loop forgot the lead
+        // mask, corrupting every multi-byte code point before ICU).
+        const char32_t cp = decode_scalar(text, i, length);
         if (cp <= 0xFFFF) {
             out.units.push_back(static_cast<char16_t>(cp));
             out.unit_bytes.push_back(static_cast<std::uint32_t>(i));
         } else {
-            cp -= 0x10000;
-            out.units.push_back(static_cast<char16_t>(0xD800 + (cp >> 10)));
-            out.units.push_back(static_cast<char16_t>(0xDC00 + (cp & 0x3FF)));
+            const char32_t pair = cp - 0x10000;
+            out.units.push_back(
+                static_cast<char16_t>(0xD800 + (pair >> 10)));
+            out.units.push_back(
+                static_cast<char16_t>(0xDC00 + (pair & 0x3FF)));
             out.unit_bytes.push_back(static_cast<std::uint32_t>(i));
             out.unit_bytes.push_back(static_cast<std::uint32_t>(i));
         }
@@ -211,6 +237,52 @@ std::vector<std::uint32_t> line_break_offsets(std::string_view text) {
     std::sort(offsets.begin(), offsets.end());
     offsets.erase(std::unique(offsets.begin(), offsets.end()), offsets.end());
     return offsets;
+}
+
+namespace {
+
+// Shared form of the grapheme/word boundary walks: one ubrk kind over the
+// UTF-16 image, mapped back to UTF-8 byte offsets. The returned list
+// includes 0 and the text length.
+std::vector<std::uint32_t> break_boundaries(std::string_view text,
+                                            UBreakIteratorType kind) {
+    std::vector<std::uint32_t> offsets;
+    offsets.push_back(0);
+    Utf16Text converted;
+    std::size_t error_at = 0;
+    if (!to_utf16(text, converted, error_at) || converted.units.empty()) {
+        return offsets; // empty (or invalid) text: boundary 0 only
+    }
+    offsets.push_back(static_cast<std::uint32_t>(converted.bytes));
+    UErrorCode status = U_ZERO_ERROR;
+    UBreakIterator* breaks = ubrk_open(
+        kind, "en_US", converted.units.data(),
+        static_cast<int32_t>(converted.units.size()), &status);
+    if (U_FAILURE(status) || breaks == nullptr) {
+        ubrk_close(breaks);
+        return offsets;
+    }
+    for (int32_t p = ubrk_first(breaks); p != UBRK_DONE;
+         p = ubrk_next(breaks)) {
+        if (p == 0 || p >= static_cast<int32_t>(converted.units.size())) {
+            continue; // 0 and the end are already in the list
+        }
+        offsets.push_back(converted.unit_bytes[static_cast<std::size_t>(p)]);
+    }
+    ubrk_close(breaks);
+    std::sort(offsets.begin(), offsets.end());
+    offsets.erase(std::unique(offsets.begin(), offsets.end()), offsets.end());
+    return offsets;
+}
+
+} // namespace
+
+std::vector<std::uint32_t> grapheme_boundaries(std::string_view text) {
+    return break_boundaries(text, UBRK_CHARACTER);
+}
+
+std::vector<std::uint32_t> word_boundaries(std::string_view text) {
+    return break_boundaries(text, UBRK_WORD);
 }
 
 } // namespace fluido::text

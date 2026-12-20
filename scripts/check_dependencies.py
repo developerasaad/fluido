@@ -164,12 +164,14 @@ TEXT_SEAM_FILES = {
 # The runtime's designated private ui seams (ARCHITECTURE.txt section 10:
 # "Runtime-private timeline/tree/scene seams use designated headers and
 # allowed downward edges"): the surface drives the tree, router, focus
-# scope and scene builder through these exact private headers.
+# scope, scene builder and the semantic snapshot builder through these
+# exact private headers.
 RUNTIME_SEAM_FILES = {
     "src/ui/tree.hpp",
     "src/ui/input_router.hpp",
     "src/ui/focus_scope.hpp",
     "src/ui/view_scene.hpp",
+    "src/ui/semantics_builder.hpp",
 }
 
 # Designated private seams for internal tests (ARCHITECTURE.txt section 2:
@@ -191,11 +193,17 @@ TEST_PRIVATE_SEAMS = {
         "src/ui/focus_scope.hpp",
         "src/ui/view_scene.hpp",
     ],
+    "tests/accessibility": [
+        "src/ui/tree.hpp",
+        "src/ui/focus_scope.hpp",
+        "src/ui/semantics_builder.hpp",
+    ],
     "tests/runtime": [
         "src/ui/tree.hpp",
         "src/ui/input_router.hpp",
         "src/ui/focus_scope.hpp",
         "src/ui/view_scene.hpp",
+        "src/ui/semantics_builder.hpp",
     ],
 }
 

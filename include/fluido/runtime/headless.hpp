@@ -14,6 +14,7 @@
 #include <fluido/input/event.hpp>
 #include <fluido/runtime/runtime.hpp>
 #include <fluido/runtime/surface.hpp>
+#include <fluido/text/text_buffer.hpp>
 
 // Export control for libfluido (see foundation/geometry.hpp).
 #ifndef FLUIDO_API
@@ -70,6 +71,34 @@ public:
     // --- Scripted input ---------------------------------------------------------
     // Routes one typed event through the surface's dispatch path.
     FLUIDO_API void dispatch(SurfaceId surface, const InputEvent& event);
+
+    // --- Host services driving -----------------------------------------------
+    // The deterministic host's clipboard (an in-memory service of the
+    // host process; the native wl_data_device integration is the later
+    // native host's contract).
+    FLUIDO_API void set_clipboard_text(std::string text);
+    FLUIDO_API const std::string& clipboard_text() const noexcept;
+
+    // Delivers one IME update (the text-input done-event order) to the
+    // focused editing session of the surface; fails when the surface has
+    // no focused editable target.
+    FLUIDO_API Result<void> ime_update(
+        SurfaceId surface, const TextBuffer::ImeUpdate& update);
+
+    // The last IME state the surface's editing session published.
+    FLUIDO_API bool ime_state_published(SurfaceId surface) const noexcept;
+    FLUIDO_API bool last_ime_enabled(SurfaceId surface) const noexcept;
+    FLUIDO_API TextBuffer::Purpose last_ime_purpose(
+        SurfaceId surface) const noexcept;
+    FLUIDO_API std::optional<Rect> last_ime_caret_rect(
+        SurfaceId surface) const noexcept;
+    FLUIDO_API std::optional<TextBuffer::Surrounding> last_ime_surrounding(
+        SurfaceId surface) const;
+
+    // How many semantic snapshots the host received from the surface
+    // (including semantics-only publications with no visual frame).
+    FLUIDO_API std::uint32_t semantic_publication_count(
+        SurfaceId surface) const noexcept;
 
     // --- Frame stepping ---------------------------------------------------------
     // One frame of one surface: drains posts, advances the clock, prepares

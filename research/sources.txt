@@ -276,7 +276,6 @@ AT-SPI2
     Status: deferred (Phase 5/6); defect confirmation recorded now from
     the old adapter source.
 
-End of source registry.
 
 --------------------------------------------------------------------------------
 Text substrate headers (Phase 4 seam study)
@@ -325,3 +324,35 @@ FONTCONFIG-HEADER
     Status: READ.
     License: Fontconfig (permissive); header text not redistributed.
     Cited by: linux.txt TEXT-STACK-CONTRACTS.
+
+WL-TIV3-PAGE
+    Wayland text-input-unstable-v3 protocol page (zwp_text_input_v3
+    requests/events, double-buffered state, done serial semantics and
+    evaluation order, change cause/hint/purpose enums, surrounding text
+    bounds and byte units).
+    https://wayland.app/protocols/text-input-unstable-v3
+    Status: READ (Phase 5 gate; the contract drives
+    src/runtime/host_services.hpp and TextBuffer::apply_ime_update).
+
+AT-SPI2-SOCKET / AT-SPI2-ACTION / AT-SPI2-COMPONENT /
+AT-SPI2-EDITABLETEXT / AT-SPI2-VALUE / AT-SPI2-TEXT
+    The official interface pages of at-spi2-core (devel-docs), read in
+    full at the Phase 5 gate: Socket.Embed (so)->(so) registration
+    handshake, Accessible method set with GetState -> au, Action
+    (DoAction(i)->b, GetActions->a(sss)), Component (GetExtents->(iiii),
+    CoordinateType 0/1/2, GrabFocus->b), EditableText (SetTextContents/
+    InsertText/DeleteText/CutText/CopyText/PasteText), Value (d
+    properties + Text s), Text (GetText/SetCaretOffset/selection and
+    extent methods, boundary types 0..6).
+    https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Socket.html
+    https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Accessible.html
+    https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Action.html
+    https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Component.html
+    https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.EditableText.html
+    https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Value.html
+    https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Text.html
+    Status: READ (Phase 5 gate; signatures recorded in
+    research/linux.txt AT-SPI2-PROVIDER-CONTRACTS for the Phase 6
+    GDBus adapter).
+
+End of source registry.

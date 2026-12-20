@@ -26,9 +26,12 @@
 #include <fluido/input/event.hpp>
 
 #include <fluido/text/font.hpp>
+#include <fluido/text/text_buffer.hpp>
 #include <fluido/text/text_layout.hpp>
 #include <fluido/text/text_style.hpp>
 #include <fluido/text/text_system.hpp>
+
+#include <fluido/accessibility/semantics.hpp>
 
 #include <fluido/appearance/appearance.hpp>
 #include <fluido/appearance/preferences.hpp>

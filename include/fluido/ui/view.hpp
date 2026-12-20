@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include <fluido/accessibility/semantics.hpp>
 #include <fluido/appearance/appearance.hpp>
 #include <fluido/foundation/geometry.hpp>
 #include <fluido/foundation/identity.hpp>
@@ -15,6 +16,8 @@
 #include <fluido/ui/event_context.hpp>
 #include <fluido/ui/layout.hpp>
 
+#include <optional>
+
 // Export control for libfluido (see foundation/geometry.hpp).
 #ifndef FLUIDO_API
 #define FLUIDO_API
@@ -22,9 +25,11 @@
 
 namespace fluido {
 
+class AccessibilityBuilder;
 class EventContext;
 class InputRouter;
 class Painter;
+class TextBuffer;
 class ViewSceneBuilder;
 class ViewTree;
 
@@ -100,6 +105,7 @@ public:
     FLUIDO_API void set_visibility(Visibility visibility);
     FLUIDO_API void set_transform(Transform transform);
     FLUIDO_API void set_opacity(float opacity);
+    FLUIDO_API void set_accessibility(AccessibilityProperties properties);
 
     LayoutProperties layout_properties() const noexcept {
         return layout_properties_;
@@ -108,6 +114,10 @@ public:
     bool enabled() const noexcept { return enabled_; }
     Transform transform() const noexcept { return transform_; }
     float opacity() const noexcept { return opacity_; }
+    // The explicit accessibility overrides (ARCHITECTURE.txt section 5.4).
+    const AccessibilityProperties& accessibility() const noexcept {
+        return accessibility_;
+    }
     // Effective enabled state including ancestors.
     FLUIDO_API InteractionState interaction_state() const noexcept;
     bool is_effectively_visible() const noexcept;
@@ -118,6 +128,18 @@ public:
     // text ascent for labels; the bottom for plain content), used by
     // baseline-aligned stacks.
     FLUIDO_API virtual float content_baseline() const noexcept;
+
+    // --- Editing model -------------------------------------------------------
+    // The editing target's model (null on plain views). A view that owns
+    // an editable TextBuffer overrides this; the runtime's editing
+    // session binds the focused target's buffer through it.
+    virtual TextBuffer* editing_model() noexcept;
+
+    // The caret rectangle in this view's local coordinates while it is
+    // the focused editing target (nullopt when the caret position is
+    // unknown). The editing session maps it through the committed
+    // presentation into surface coordinates for the IME host contract.
+    virtual std::optional<Rect> editing_caret_rect() const noexcept;
 
 protected:
     View();
@@ -138,23 +160,45 @@ protected:
     // --- Event contract ------------------------------------------------------
     virtual EventResult on_event(const InputEvent& event, EventContext& context);
 
+    // --- Editing model -------------------------------------------------------
+    // (public editing queries above)
+
+    // --- Accessibility --------------------------------------------------------
+    // Routes one checked semantic action against this view's live state;
+    // returns true when the view performed it. The default implementation
+    // performs nothing (an unsupported action is honestly unperformed).
+    virtual bool on_accessibility_action(const AccessibilityAction& action);
+
     // --- Lifecycle hooks ------------------------------------------------------
     virtual void on_attach();
     virtual void on_detach();
 
+    // --- Semantics collection ------------------------------------------------
+    // Collects this view's semantic nodes into the builder (role, name,
+    // states, value and actions; the builder derives identity, parent,
+    // focus/disabled states and presentation bounds from the tree). The
+    // default implementation contributes one node from the stored
+    // accessibility properties and nothing for a plain decorative view.
+    virtual void describe_accessibility(AccessibilityBuilder& builder) const;
+
     // --- Invalidation (ARCHITECTURE.txt section 4.3) -----------------------
     // Invalidates layout (the subtree re-measures/re-arranges at the next
     // frame), paint (local drawing), or both. Layout invalidation implies
-    // paint invalidation of the affected coverage.
+    // paint invalidation of the affected coverage. Semantics-only
+    // invalidation publishes a semantic update without a render when the
+    // visual state is unchanged (ARCHITECTURE.txt section 4.3).
     FLUIDO_API void invalidate_layout();
     FLUIDO_API void invalidate_paint();
+    FLUIDO_API void invalidate_accessibility();
 
     friend class Container;
+    friend class EditingSession; // the focused target's invalidations
     friend class InputRouter;
     friend class LayoutContext;
+    friend class SemanticSnapshotBuilder;
+    friend class Surface; // the runtime dispatches checked semantic actions
     friend class ViewSceneBuilder;
     friend class ViewTree;
-
 private:
     // Tree-managed internal state: identity, parent link, dirty flags.
     ViewId id_{};
@@ -171,6 +215,7 @@ private:
     Transform transform_{};
     float opacity_ = 1.0F;
     Rect bounds_{};
+    AccessibilityProperties accessibility_{};
 };
 
 } // namespace fluido
