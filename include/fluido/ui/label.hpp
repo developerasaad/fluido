@@ -21,7 +21,7 @@ namespace fluido {
 // under the measured width, the width-dependent height computed from the
 // same immutable layout the paint draws. Measurement and drawing share
 // one TextLayout per (text, style, width).
-FLUIDO_API class Label : public View {
+class FLUIDO_API Label : public View {
 public:
     FLUIDO_API explicit Label(std::string text);
     FLUIDO_API ~Label() override;

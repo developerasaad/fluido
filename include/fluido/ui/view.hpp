@@ -78,7 +78,7 @@ private:
 // attachment. Model state (bounds, visibility, enabled, transform,
 // opacity, content) is authoritative; presentation values derived from
 // animation are read at frame time.
-FLUIDO_API class View {
+class FLUIDO_API View {
 public:
     FLUIDO_API virtual ~View();
 

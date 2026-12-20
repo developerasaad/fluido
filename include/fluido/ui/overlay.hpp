@@ -16,7 +16,7 @@ namespace fluido {
 // The overlay: every child is arranged within the overlay's full content
 // area, each positioned by its own LayoutProperties alignment; later
 // children paint above earlier ones (no z values).
-FLUIDO_API class Overlay : public Container {
+class FLUIDO_API Overlay : public Container {
 public:
     FLUIDO_API Overlay();
 

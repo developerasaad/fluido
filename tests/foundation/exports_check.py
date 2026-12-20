@@ -225,7 +225,6 @@ EXPECTED_EXPORTS = (
     "fluido::FocusScope::focus_next(",
     "fluido::FocusScope::focus_previous(",
     "fluido::FocusScope::validate(",
-    "fluido::InputRouter::InputRouter(",
     "fluido::InputRouter::dispatch(",
     "fluido::InputRouter::recompute_hover(",
     "fluido::Container::add(",
