@@ -6,7 +6,7 @@ Repository: https://github.com/developerasaad/fluido
 Development branch: next (base: main 95d2c9152677ebb8f6506b7eeadd11e979d20afd)
 Historical branch: main (preserved unchanged; verified after every push)
 Current authorization: Phase 4 - text, retained view system and runtime (owner instruction, 2026-12-20, including the text engine, retained view hierarchy, layout, input routing, runtime and headless execution).
-Status: Phase 4 IN_PROGRESS (implementation pushed; the three remaining CI failures root-caused and corrected at their owners this session; CI validation of the corrections running).
+Status: Phase 4 ACCEPTED (2026-12-20): text, retained view system, runtime and headless execution implemented, defect-corrected and CI-validated end to end; see CURRENT CHECKPOINT.
 
 AUTHORITATIVE DOCUMENTS
 
@@ -31,7 +31,7 @@ Phase 0 - software scope complete and pushed (checkpoint ac69e34); external DMA-
 Phase 1 - ACCEPTED (2026-12-19): foundation domain and enforced module boundaries; old immediate-mode build removed from next (preserved in main history).
 Phase 2 - ACCEPTED (2026-12-19): graphics engine and GPU composition implemented and CI-validated; see CURRENT CHECKPOINT.
 Phase 3 - ACCEPTED (2026-12-20): material optics, appearance and animation implemented and CI-validated; see the Phase 3 acceptance record in Git history (commit cc7098c's TASKS.txt) and research/rendering.txt.
-Phase 4 - IN_PROGRESS: text, retained view system and runtime implemented (commit of 2026-12-20); CI validation running.
+Phase 4 - ACCEPTED (2026-12-20): text, retained view system, runtime and headless execution; see CURRENT CHECKPOINT for the acceptance evidence.
 Phase 5 - NOT STARTED: Editing, semantics and host service contracts.
 Phase 6 - NOT STARTED: Wayland application, native services and embedding.
 Phase 7 - NOT STARTED: Required controls and native design validation.
@@ -43,7 +43,15 @@ Phase 4 implementation (this commit): the text engine (Fontconfig discovery with
 
 Phase 4 validation corrections (this session, root-caused from the CI failure at ebf1ea8: runtime_tests epoch/moved, headless_render_tests fade): RUNTIME-METRICS-EPOCH-OWNERSHIP (resize mints the surface-owned epoch instead of incrementing the host-supplied field; a Submitted completion at a stale metrics epoch is demoted to damage preservation; settled animation channels force one final frame before idle), VIEWTREE-TRANSACTION-RECORDING-LIFECYCLE (ending the active transaction preserves the recorded changes for Surface::animate's registration loop), ANIMATION-TARGET-IDENTITY-UNIFICATION (ViewTree::target_of is the one {view slot, generation} mapping for recording, registration, presentation evaluation, hit testing and cancellation; the effective local transform is the tree's single evaluation shared by the scene builder and the input router; detach cancels the subtree's scheduled animation through Timeline::untrack_target) and HEADLESS-FADE-FIXTURE-METHODOLOGY (the fade measures the label's own band and verifies the no-teleport time base, genuine intermediate presentations, the settled final frame before idle, background restoration and deterministic capture). Full findings with sources and evidence in research/rendering.txt; no assertions weakened, none of the previously fixed defects reopened.
 
-Dawn-independent local validation this session: view_tests 72/72, layout_tests 34/34, animation_tests 385/385, check_dependencies clean, and a presentation-chain probe (model mutation -> transaction -> timeline channel -> scene PushOpacity 0.5285 at 48ms -> settled 0.0000) against the real text stack; the Dawn-linked suites (runtime_tests, headless_render_tests) and the full library build run in CI on this push.
+Dawn-independent local validation this session: view_tests 72/72, layout_tests 34/34, animation_tests 385/385, text_tests 718/718, check_dependencies clean, and a presentation-chain probe (model mutation -> transaction -> timeline channel -> scene PushOpacity 0.5285 at 48ms -> settled 0.0000) against the real text stack.
+
+PHASE 4 ACCEPTANCE EVIDENCE (final run 50660238123, tested code SHA 51e9cec0a6ddab3eb5c3586dbe73e145c5b9823d, 2026-12-20, all three jobs green):
+https://github.com/developerasaad/fluido/actions/runs/50660238123
+- Library and tests job (Debian trixie, g++ 14.2, CMake/Ninja, llvmpipe): ci-release 24/24 ctest PASS with the dependency check and its negative self-test, the staged installation and the independent installed consumer ("fluido 0.1.0 foundation and graphics contracts satisfied"); ci-sanitize (ASan+UBSan) 24/24 ctest PASS. The sanitizer-stage artifacts were resolved at their owners this session: the deferred-mutation test's heap-use-after-free on its destroyed view (mirrored event log), Fontconfig's process-global state (FcInit mints, FcFini releases - proven by a minimal probe; the five test executables finalize it through the exported text seam finalize_process_fonts, no suppression), and two 56-byte ASan-runtime-internal exit allocations of the GPU-device suites (exact-frame suppression file, ci-sanitize only, application stacks can never match). The local sanitizer validation: view_tests, layout_tests and text_tests ran ASan+UBSan+LSan-clean after the fixes.
+- The corrected engine path is exercised by the strengthened fixtures: runtime_tests 133 checks (monotonic surface-owned epochs, obsolete-epoch demotion, damage preservation across skip/fail/outdated, exactly-once completion, the animation binding through Surface::animate, the mid-flight retarget settle) and headless_render_tests (the fade fixture's label-band methodology: no-teleport time base, genuine intermediate presentations, the settled final frame before idle, background restoration, deterministic recapture; plus the two-surface independence and the fractional-scale capture).
+- Native dependency proof job: dawn_vulkan_probe, same_device_embed and text_stack_probe PASS; dmabuf_interop exit 3 (llvmpipe lacks the fence-fd extensions) - the Phase 0 hardware-only interop gate remains BLOCKED, unchanged.
+- Wayland presentation proof job: PASS (unchanged fixture).
+- Research: PHASE4 findings recorded in research/rendering.txt (RUNTIME-METRICS-EPOCH-OWNERSHIP, VIEWTREE-TRANSACTION-RECORDING-LIFECYCLE, ANIMATION-TARGET-IDENTITY-UNIFICATION, HEADLESS-FADE-FIXTURE-METHODOLOGY, PHASE4-SANITIZER-VALIDATION).
 
 The Phase 3 acceptance evidence (run 50601501098, SHA 26bafcad) remains the record of the accepted predecessor; see the cc7098c tracker commit. graphics material optics (frost/glass Material variants with the grouping contract; the material pass over the preceding ordered scene - capture ROI expanded by the material effect reach, seed composited over the render background on opaque targets, dual-filter blur chain, SDF smooth-union shape field with bounded refraction/dispersion, tint mix with the bounded local luminance protection, rim optics along the fixed scene-light direction, soft elevation shadow), appearance (preferences/snapshot, palette, density, text-style tokens, roles and the commissioning recipes under the strength response, reduced-transparency and increased-contrast enforcement), animation (closed-form damped spring across all regimes with recorded provenance, duration curves, checked specifications, retargeting timeline, transaction nesting, reduced-motion resolution).
 
@@ -61,12 +69,12 @@ https://github.com/developerasaad/fluido/actions/runs/50601501098
 - The local reproduction environment (the same Debian 13 trixie Mesa 25.0.7 llvmpipe adapter as CI) ran the release suite 18/18 and the full foundation script locally before the push; the local ci-sanitize build cannot complete in this sandbox (the second configure of the shared dependency-cache Dawn build exceeds the sandbox disk), so the sanitizer evidence above is CI's.
 
 Licensing: unchanged; headers carry the Fluido Software License 1.0 notice; no third-party code incorporated (the rust-glass shader study remains attributed research; the spring adaptation and tent-filter idea carry their MIT/Apache-2.0 provenance in research notes and comments).
-Research gate: rendering research updated with PHASE3-MATERIAL-BLUR-EXTENT, PHASE3-FIXTURE-CHECKER-GEOMETRY and PHASE3-GLASS-SHADOW-LIFETIME; design/motion research was committed with the Phase 3 implementation (ba43123).
+Research gate: rendering research updated with the PHASE3 defects and, this session, RUNTIME-METRICS-EPOCH-OWNERSHIP, VIEWTREE-TRANSACTION-RECORDING-LIFECYCLE, ANIMATION-TARGET-IDENTITY-UNIFICATION, HEADLESS-FADE-FIXTURE-METHODOLOGY and PHASE4-SANITIZER-VALIDATION; design/motion research was committed with the Phase 3 implementation (ba43123).
 Sync mechanism status: absent in this sandbox (verified again this session); GitHub is the primary durable source of truth; the worktree is pushed after every checkpoint.
 
 NEXT ACTION
 
-Monitor the CI validation of this correction checkpoint (release suite, sanitizers, dependency-boundary negative self-tests, ABI exports and header isolation, staged install and independent installed-consumer verification, native dependency and Wayland presentation proofs). On green, record the Phase 4 acceptance evidence in this tracker, push the final checkpoint, report and stop for the owner's review. Phase 5 requires explicit owner authorization. The Phase 0 hardware-only DMA-BUF gate remains open unless the owner closes it.
+Owner review of the Phase 4 acceptance report; explicit authorization required before Phase 5 (editing, semantics and host service contracts). The Phase 0 hardware-only DMA-BUF gate remains open unless the owner closes it.
 
 TRACKER MAINTENANCE
 
