@@ -135,10 +135,10 @@ public:
 
     // Equality is payload identity: two layouts of the same text, style,
     // constraints and font generation share one immutable payload.
-    friend FLUIDO_API bool operator==(const TextLayout& a,
-                                      const TextLayout& b) noexcept;
-    friend FLUIDO_API bool operator!=(const TextLayout& a,
-                                      const TextLayout& b) noexcept;
+    friend bool operator==(const TextLayout& a,
+                           const TextLayout& b) noexcept;
+    friend bool operator!=(const TextLayout& a,
+                           const TextLayout& b) noexcept;
 
 private:
     friend class TextSystem;

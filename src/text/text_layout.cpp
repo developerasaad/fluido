@@ -754,14 +754,16 @@ TextDirectionFlag TextLayout::direction() const noexcept {
     return impl_ != nullptr ? impl_->direction : TextDirectionFlag::Ltr;
 }
 
-bool operator==(const TextLayout& a, const TextLayout& b) noexcept {
+FLUIDO_API bool operator==(const TextLayout& a,
+                            const TextLayout& b) noexcept {
     // Equality is immutable-payload identity: equal inputs cache to one
     // payload, so the scene damage diff treats repeated draws of unchanged
     // text as equal and different payloads as different (conservative).
     return a.impl_ == b.impl_;
 }
 
-bool operator!=(const TextLayout& a, const TextLayout& b) noexcept {
+FLUIDO_API bool operator!=(const TextLayout& a,
+                            const TextLayout& b) noexcept {
     return !(a == b);
 }
 
