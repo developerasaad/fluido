@@ -389,11 +389,14 @@ void test_sensitive_treatment() {
 }
 
 void test_semantic_tree_and_actions() {
+    std::printf("st: enter\n");
     Harness harness;
     if (harness.field == nullptr) {
         return;
     }
+    std::printf("st: harness up\n");
     (void)harness.host->step_frame(harness.surface, /*force=*/true);
+    std::printf("st: rendered\n");
     const SemanticSnapshot& snapshot =
         harness.surface_object->semantic_snapshot();
     CHECK(snapshot.node_count() >= 2);
@@ -421,11 +424,13 @@ void test_semantic_tree_and_actions() {
     // dispatch performs exactly once.
     const SemanticId target{harness.field->id().slot(),
                             harness.field->id().generation(), 0};
+    std::printf("st: checked\n");
     AccessibilityAction action;
     action.target = target;
     action.action = SemanticActionId::SetText;
     action.text = "replaced";
     CHECK(harness.surface_object->dispatch_accessibility(action).has_value());
+    std::printf("st: settext dispatched\n");
     CHECK_EQ(harness.field->buffer().text(), std::string("replaced"));
 
     // Unsupported actions are refused; unknown targets are rejected.
@@ -437,11 +442,15 @@ void test_semantic_tree_and_actions() {
     stale.target = SemanticId{9999, 9, 0};
     CHECK(!harness.surface_object->dispatch_accessibility(stale)
                .has_value());
+    std::printf("st: rejections checked\n");
     // Removing the view invalidates the action target.
     (void)harness.root->remove(harness.field->id());
+    std::printf("st: removed\n");
     (void)harness.host->step_frame(harness.surface, /*force=*/true);
+    std::printf("st: stepped after removal\n");
     CHECK(!harness.surface_object->dispatch_accessibility(action)
                .has_value());
+    std::printf("st: stale dispatch rejected\n");
 }
 
 void test_semantics_only_publication() {
