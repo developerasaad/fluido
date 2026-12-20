@@ -16,6 +16,7 @@
 #include <string>
 #include <utility>
 
+#include "fontconfig_source.hpp"
 #include "semantics_builder.hpp"
 #include "tree.hpp"
 
@@ -227,9 +228,11 @@ struct Harness {
         caption = &root->emplace<Label>("Caption");
         (void)surface_object->set_root(std::move(owned));
         // Tab walks focus over the eligible views: the root stack first,
-        // then the field - which binds the editing session.
+        // then the field - which binds the editing session. The caret
+        // starts at the field's end (a click-like placement).
         host->dispatch(surface, key_down_physical(PhysicalKey::Tab));
         host->dispatch(surface, key_down_physical(PhysicalKey::Tab));
+        (void)field->buffer().set_caret(field->buffer().length());
     }
 };
 
@@ -490,5 +493,9 @@ int main() {
     test_sensitive_treatment();
     test_semantic_tree_and_actions();
     test_semantics_only_publication();
-    return ::fluido::test::summary("editing_integration_tests");
+    const int result = ::fluido::test::summary("editing_integration_tests");
+    // Fontconfig is process-global state; the exit seam releases it
+    // (the established pattern of every text-using test executable).
+    text::finalize_process_fonts();
+    return result;
 }

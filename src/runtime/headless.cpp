@@ -28,11 +28,12 @@ struct HeadlessHost::Impl {
           runtime_created(Runtime::create(std::move(runtime_options))) {}
 
     Options options;
-    Result<std::unique_ptr<Runtime>> runtime_created;
-
-    // The deterministic host services (installed into the runtime below;
-    // surfaces resolve them per use).
+    // Declaration order matters: the deterministic host services must be
+    // declared before the runtime so the runtime (and its surfaces) is
+    // destroyed first; a surface's editing session still publishes its
+    // disable-state through the services during its own destruction.
     HeadlessHostServices services;
+    Result<std::unique_ptr<Runtime>> runtime_created;
 
     MonotonicTime clock{};
 

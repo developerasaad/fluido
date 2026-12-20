@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "fontconfig_source.hpp"
 #include "png_writer.hpp"
 #include "scenes.hpp"
 
@@ -176,5 +177,8 @@ int main(int argc, char** argv) {
     }
     std::printf("fluido_capture: %zu capture(s), %d invalid\n",
                 scenes->size(), failures);
+    // The scenes minted Fontconfig state through their text systems; the
+    // exit seam releases it (the pattern of every text-using executable).
+    fluido::text::finalize_process_fonts();
     return failures == 0 ? 0 : 1;
 }
