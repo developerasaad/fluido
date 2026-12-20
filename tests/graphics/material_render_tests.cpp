@@ -377,6 +377,76 @@ int main() {
         {
             render_variant(light.material_for(SurfaceRole::RaisedContent));
         }
+        // Order probe: the full frost with the marker drawn AFTER the
+        // material instead of before it.
+        {
+            auto target_result = renderer->create_target(
+                TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
+                                 TargetAlpha::Opaque});
+            Painter painter;
+            painter.fill_rect(Rect{Point{}, Size{96.0F, 96.0F}},
+                              Color::from_srgb8(200, 200, 200, 255));
+            painter.draw_material(
+                Shape::rounded_rect(Rect{Point{8.0F, 8.0F}, Size{24.0F, 24.0F}},
+                                    8.0F),
+                Material::frost(panel_frost(light)));
+            painter.fill_rect(Rect{Point{40.0F, 8.0F}, Size{2.0F, 80.0F}},
+                              Color::from_srgb8(0, 0, 0, 255));
+            RenderFrameInfo info;
+            info.surface = SurfaceId{std::uint32_t(++marker_surface), 1};
+            info.logical_size = Size{96.0F, 96.0F};
+            info.pixel_size = extent;
+            info.scale = Scale{1.0F};
+            const Result<RenderFrame> frame = painter.finish(info);
+            CHECK(frame.has_value());
+            CHECK(renderer->render(*frame, *target_result, options)
+                      .has_value());
+            Result<CapturedImage> read = renderer->read_pixels(*target_result);
+            CHECK(read.has_value());
+            if (read.has_value()) {
+                std::printf("after-frost marker row:");
+                for (std::uint32_t x = 0; x < 96; ++x) {
+                    std::printf(" %u", pixel_at(*read, x, 20).r);
+                }
+                std::printf("\n");
+            }
+        }
+        // Fresh-renderer probe: the identical full-frost scene on a new
+        // renderer's very first render.
+        {
+            auto fresh_result = Renderer::create();
+            CHECK(fresh_result.has_value());
+            std::unique_ptr<Renderer> fresh = std::move(fresh_result.value());
+            auto target_result = fresh->create_target(
+                TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
+                                 TargetAlpha::Opaque});
+            Painter painter;
+            painter.fill_rect(Rect{Point{}, Size{96.0F, 96.0F}},
+                              Color::from_srgb8(200, 200, 200, 255));
+            painter.fill_rect(Rect{Point{40.0F, 8.0F}, Size{2.0F, 80.0F}},
+                              Color::from_srgb8(0, 0, 0, 255));
+            painter.draw_material(
+                Shape::rounded_rect(Rect{Point{8.0F, 8.0F}, Size{24.0F, 24.0F}},
+                                    8.0F),
+                Material::frost(panel_frost(light)));
+            RenderFrameInfo info;
+            info.surface = SurfaceId{30, 1};
+            info.logical_size = Size{96.0F, 96.0F};
+            info.pixel_size = extent;
+            info.scale = Scale{1.0F};
+            const Result<RenderFrame> frame = painter.finish(info);
+            CHECK(frame.has_value());
+            CHECK(fresh->render(*frame, *target_result, options).has_value());
+            Result<CapturedImage> read = fresh->read_pixels(*target_result);
+            CHECK(read.has_value());
+            if (read.has_value()) {
+                std::printf("fresh-renderer marker row:");
+                for (std::uint32_t x = 0; x < 96; ++x) {
+                    std::printf(" %u", pixel_at(*read, x, 20).r);
+                }
+                std::printf("\n");
+            }
+        }
 
         CHECK(pixel_at(*near_marker, 30, 20).r <
               pixel_at(*far_marker, 30, 20).r);
