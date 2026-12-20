@@ -168,9 +168,10 @@ fluido_add_domain_module(
         input
         animation
         text
-        accessibility
         graphics
-        appearance)
+        appearance
+        # The accessibility domain joins when Phase 5 implements it; the
+        # module edge is declared then, keeping domains bottom-up.)
 
 fluido_add_domain_module(
     runtime
@@ -184,10 +185,10 @@ fluido_add_domain_module(
         input
         animation
         text
-        accessibility
         graphics
         appearance
-        ui)
+        ui
+        # The accessibility domain joins with Phase 5.)
 
 # The graphics backend is the declared narrow vendor seam of
 # ARCHITECTURE.txt section 2: only the private Dawn implementation units
