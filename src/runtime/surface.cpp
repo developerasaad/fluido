@@ -103,11 +103,12 @@ Result<void> Surface::resize(SurfaceMetrics metrics) {
                          impl_->metrics.pixels != metrics.pixels ||
                          impl_->metrics.scale != metrics.scale;
     impl_->metrics = metrics;
+    // The surface owns the monotonic metrics epoch (ARCHITECTURE.txt
+    // section 4.3): the host-supplied field never resets it, an accepted
+    // change mints the next generation and an unchanged update keeps the
+    // current one.
+    impl_->metrics.epoch = changed ? epoch + 1 : epoch;
     if (changed) {
-        // The surface owns the monotonic metrics epoch: an accepted change
-        // mints the next generation, and the host-supplied field never
-        // resets it (ARCHITECTURE.txt section 4.3).
-        impl_->metrics.epoch = epoch + 1;
         impl_->extent_changed = true;
         // Metrics changes relayout and repaint everything.
         impl_->tree.invalidate_all_layout();
