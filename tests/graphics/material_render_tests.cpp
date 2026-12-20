@@ -284,24 +284,19 @@ int main() {
                                  pixel_at(*farther, x, y)));
             }
         }
-        // A marker inside the blur support darkens the material near its
-        // side; the printed profile records the actual diffusion of the
-        // chain (DESIGN.txt 13.1: measure the resulting diffusion).
-        if (!(pixel_at(*near_marker, 30, 20).r <
-              pixel_at(*far_marker, 30, 20).r)) {
-            std::printf("marker profile far: %u %u %u %u %u | near: %u %u "
-                        "%u %u %u\n",
-                        pixel_at(*far_marker, 26, 20).r,
-                        pixel_at(*far_marker, 28, 20).r,
-                        pixel_at(*far_marker, 30, 20).r,
-                        pixel_at(*far_marker, 31, 20).r,
-                        pixel_at(*far_marker, 32, 20).r,
-                        pixel_at(*near_marker, 26, 20).r,
-                        pixel_at(*near_marker, 28, 20).r,
-                        pixel_at(*near_marker, 30, 20).r,
-                        pixel_at(*near_marker, 31, 20).r,
-                        pixel_at(*near_marker, 32, 20).r);
+        // The printed rows record the actual diffusion of the chain
+        // (DESIGN.txt 13.1: measure the resulting diffusion in pixels):
+        // the frost row with and without the near marker, plus the bare
+        // backdrop row as the control.
+        std::printf("marker rows y=20 far:");
+        for (std::uint32_t x = 8; x < 56; ++x) {
+            std::printf(" %u", pixel_at(*far_marker, x, 20).r);
         }
+        std::printf("\nmarker rows y=20 near:");
+        for (std::uint32_t x = 8; x < 56; ++x) {
+            std::printf(" %u", pixel_at(*near_marker, x, 20).r);
+        }
+        std::printf("\n");
         CHECK(pixel_at(*near_marker, 30, 20).r <
               pixel_at(*far_marker, 30, 20).r);
     }
