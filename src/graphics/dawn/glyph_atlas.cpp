@@ -34,22 +34,26 @@ const GlyphAtlas::Entry* GlyphAtlas::ensure(const GlyphKey& key,
     std::size_t page = 0;
     std::uint32_t x = 0;
     std::uint32_t y = 0;
-    if (!allocate(raster->extent.width, raster->extent.height, page, x, y)) {
+    if (!allocate(raster->extent.width, raster->extent.height, device, page,
+                  x, y)) {
         return nullptr;
     }
 
     // The glyph bitmap rows are tightly packed RGBA (4-byte texels), so
     // the upload needs no staged pitch.
-    WGPUTextureDataLayout layout{};
+    WGPUTexelCopyTextureInfo destination{};
+    destination.texture = pages_[page].texture.get();
+    destination.mipLevel = 0;
+    destination.origin = {x, y, 0};
+    destination.aspect = WGPUTextureAspect_All;
+    WGPUTexelCopyBufferLayout layout{};
     layout.offset = 0;
     layout.bytesPerRow = raster->extent.width * 4;
     layout.rowsPerImage = raster->extent.height;
-    WGPUOrigin3D origin{x, y, 0};
-    WGPUExtent3D write_size{raster->extent.width, raster->extent.height, 1};
-    wgpuQueueWriteTexture(queue, pages_[page].texture.get(), &layout,
-                          raster->bytes.data(),
-                          raster->extent.width * raster->extent.height * 4,
-                          &origin, &write_size);
+    const WGPUExtent3D write_size{raster->extent.width,
+                                  raster->extent.height, 1};
+    wgpuQueueWriteTexture(queue, &destination, raster->bytes.data(),
+                          raster->bytes.size(), &layout, &write_size);
 
     Entry entry;
     entry.page = page;
@@ -70,7 +74,7 @@ WGPUBindGroup GlyphAtlas::page_group(std::size_t page, WGPUDevice device,
         return nullptr;
     }
     const Page& storage = pages_[page];
-    if (storage.group == nullptr) {
+    if (!storage.group) {
         storage.group = pipelines.make_source_group(
             device, storage.view.get(), pipelines.nearest_sampler());
     }
@@ -85,8 +89,8 @@ void GlyphAtlas::advance_completed(std::uint64_t completed) {
 }
 
 bool GlyphAtlas::allocate(std::uint32_t width, std::uint32_t height,
-                           std::size_t& page, std::uint32_t& x,
-                           std::uint32_t& y) {
+                           WGPUDevice device, std::size_t& page,
+                           std::uint32_t& x, std::uint32_t& y) {
     for (std::size_t index = 0; index < pages_.size(); ++index) {
         const Page& candidate = pages_[index];
         const bool fits_row = candidate.cursor_x + width <= kPageSize &&

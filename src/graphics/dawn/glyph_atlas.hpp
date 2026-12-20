@@ -79,7 +79,8 @@ private:
     };
 
     bool allocate(std::uint32_t width, std::uint32_t height,
-                  std::size_t& page, std::uint32_t& x, std::uint32_t& y);
+                  WGPUDevice device, std::size_t& page, std::uint32_t& x,
+                  std::uint32_t& y);
     void reclaim_page(std::size_t page);
 
     std::vector<Page> pages_;
