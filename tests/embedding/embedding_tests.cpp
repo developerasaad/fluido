@@ -63,6 +63,8 @@ bool near_pixel(const PixelRgba& got, const PixelRgba& want,
 }
 
 // One compositor-host device: the pinned Dawn objects a host owns.
+// Move-only (the releases happen exactly once; a copy would leave two
+// owners of the same Dawn objects).
 struct HostDevice {
     WGPUInstance instance = nullptr;
     WGPUAdapter adapter = nullptr;
@@ -70,23 +72,60 @@ struct HostDevice {
     WGPUQueue queue = nullptr;
     bool ready = false;
 
-    ~HostDevice() {
-        if (ready) {
+    HostDevice() = default;
+    HostDevice(const HostDevice&) = delete;
+    HostDevice& operator=(const HostDevice&) = delete;
+    HostDevice(HostDevice&& other) noexcept
+        : instance(other.instance), adapter(other.adapter),
+          device(other.device), queue(other.queue),
+          ready(other.ready) {
+        other.instance = nullptr;
+        other.adapter = nullptr;
+        other.device = nullptr;
+        other.queue = nullptr;
+        other.ready = false;
+    }
+    HostDevice& operator=(HostDevice&& other) noexcept {
+        if (this != &other) {
+            release();
+            instance = other.instance;
+            adapter = other.adapter;
+            device = other.device;
+            queue = other.queue;
+            ready = other.ready;
+            other.instance = nullptr;
+            other.adapter = nullptr;
+            other.device = nullptr;
+            other.queue = nullptr;
+            other.ready = false;
+        }
+        return *this;
+    }
+    ~HostDevice() { release(); }
+
+private:
+    void release() noexcept {
+        if (ready && instance != nullptr) {
             // Dawn's tick is a host contract; drain before release.
             wgpuInstanceWaitAny(instance, 0, nullptr, 0);
         }
         if (queue != nullptr) {
             wgpuQueueRelease(queue);
+            queue = nullptr;
         }
         if (device != nullptr) {
             wgpuDeviceRelease(device);
+            device = nullptr;
         }
         if (adapter != nullptr) {
             wgpuAdapterRelease(adapter);
+            adapter = nullptr;
         }
         if (instance != nullptr) {
             wgpuInstanceRelease(instance);
+            instance = nullptr;
         }
+        ready = false;
     }
 };
 
