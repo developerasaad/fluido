@@ -374,3 +374,55 @@ PHASE6-CONSUMER-TREE-CHECKER-GAP (found and fixed in Phase 6)
     negative consumer fixtures proving the enforcement and the seams.
 
 End of linux research notes.
+
+Phase 6: the platform's GDBus connections never dispatched in the
+Wayland-hosted application
+--------------------------------------------------------------------------------
+
+PHASE6-GDBUS-NO-DISPATCH
+    Classification: FLUIDO DEFECT (platform/linux adapter seam),
+    corrected this session.
+    Source(s): CI run 50815234246 (SHA 23aa78b) - the atspi suite's
+    client log ("the Fluido application never appeared on the registry's
+    desktop") and provider log; the at-spi2-core 2.56.2 registryd
+    source (downloaded Debian 2.56.2-1+deb13u2, the exact CI version)
+    reimplemented locally as a mini registryd and driven with a
+    GDBus reproducer of the adapter's exact Socket.Embed call
+    (registry.c impl_Embed/socket_embed/demarshal_reference/handle_
+    disconnection/impl_GetChildren all confirmed against the live
+    2.56.2 logic); GLib's GDBus dispatch model.
+    Finding: the registry protocol itself behaved correctly in every
+    local probe: the ((so)) Embed marshalling demarshals; add_application
+    lists the app on the registry's desktop (verified by an independent
+    GetChildren client); a disconnecting app is correctly REMOVED by the
+    registry's NameOwnerChanged handler (this explained the first local
+    probe run). The CI failure instead came from the FLUIDO side: a
+    GDBus connection delivers INCOMING method calls and signals through
+    the GLib main context bound at creation, and the Fluido application
+    runs a Wayland event loop - the adapter's call_sync calls (the
+    embed) went out, but no incoming call (the independent client's
+    GetName on the served root, the registry's Properties.Set(Id)) ever
+    dispatched. The client's per-member GetName burned its default
+    25s GLib call timeout and reported "never appeared" while the
+    provider stayed alive the whole 120s deadline.
+    Correction: the platform domain gained GlibDispatch
+    (src/platform/linux/glib_dispatch.hpp/.cpp) - the one GLib
+    main-context worker its bus adapters create their connections on.
+    AtspiAdapter::start(GlibDispatch&, ...) runs its whole bus setup on
+    the worker (connection, root registration, embed), so the served
+    interfaces dispatch on the worker thread and cross to the runtime's
+    owner thread only through the existing checked posted-work seam.
+    LinuxPreferences::start(GlibDispatch&, ...) creates its session
+    connection on the worker for the same reason (the portal's
+    SettingChanged subscription was equally silent before this fix);
+    its change callback now posts into the runtime from the worker
+    (the application glue wraps apply_system_appearance in
+    runtime->post). The application owns and stops the worker after
+    the adapters in the teardown order.
+    Evidence: the local at-spi2-core 2.56.2 registryd reproduction
+    (embed + desktop listing verified working); the failing CI logs of
+    run 50815234246; the corrected run's atspi suite is this
+    checkpoint's validation target. The independent python client now
+    prints the distinguishing evidence (desktop member lists, failing
+    member queries) so a future dispatch failure is diagnosable from
+    the artifact alone.
