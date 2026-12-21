@@ -722,14 +722,17 @@ int main() {
         const Result<CapturedImage> read =
             renderer->read_pixels(*scope_target);
         CHECK(read.has_value());
-        // Interior and surroundings of the translated rectangle.
+        // Interior and surroundings of the translated rectangle. The right
+        // sample (42, 35) sits beyond every shape: the translated
+        // rectangle ends at x 40, the rotated rectangle at x 48/y 28 and
+        // the scaled rectangle starts at y 44.
         CHECK(near_pixel(pixel_at(*read, 30, 26), bytes(0, 0, 255, 255),
                          kByteTolerance));
         CHECK(near_pixel(pixel_at(*read, 10, 10), bytes(240, 240, 240, 255),
                          kByteTolerance));
         CHECK(near_pixel(pixel_at(*read, 19, 26), bytes(240, 240, 240, 255),
                          kByteTolerance));
-        CHECK(near_pixel(pixel_at(*read, 41, 26), bytes(240, 240, 240, 255),
+        CHECK(near_pixel(pixel_at(*read, 42, 35), bytes(240, 240, 240, 255),
                          kByteTolerance));
         // Interior and surroundings of the scaled-and-translated rectangle.
         CHECK(near_pixel(pixel_at(*read, 14, 50), bytes(0, 128, 0, 255),
