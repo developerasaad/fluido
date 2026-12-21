@@ -625,10 +625,15 @@ int main(int argc, char** argv) {
     state.spring_panel_id = spring_panel_view->id();
 
     // --- The bounded self-exit of the validation smoke run. ---------------
+    // The watcher lives at main's function scope: the queued copies hold a
+    // reference to this object and re-post it from the runtime's posted-
+    // work loop, so the object must outlive app->run() (a block-scoped
+    // declaration ends its lifetime before run() starts and the copies
+    // would read a destroyed stack object).
+    std::function<void(Runtime&)> watcher;
     if (quit_after_ms.has_value()) {
         const auto deadline = std::chrono::steady_clock::now() +
                               std::chrono::milliseconds(*quit_after_ms);
-        std::function<void(Runtime&)> watcher;
         watcher = [&runtime, &app, &watcher,
                    deadline](Runtime&) {
             if (std::chrono::steady_clock::now() >= deadline) {
