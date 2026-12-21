@@ -18,12 +18,14 @@ namespace {
 
 // One pending run_sync call. Shared between the caller (waiting on the
 // condition) and the worker's idle source (running the function); the
-// stop path completes it without running.
+// stop path completes it without running, and the ran flag keeps that
+// outcome honest for the caller.
 struct Pending {
     std::function<void()> fn;
     std::mutex mutex;
     std::condition_variable done;
     bool completed = false;
+    bool ran = false;
 };
 
 gboolean run_pending(gpointer data) {
@@ -32,6 +34,7 @@ gboolean run_pending(gpointer data) {
     {
         std::lock_guard<std::mutex> guard((*pending)->mutex);
         (*pending)->completed = true;
+        (*pending)->ran = true;
     }
     (*pending)->done.notify_all();
     return G_SOURCE_REMOVE;
@@ -154,11 +157,12 @@ bool GlibDispatch::run_sync(const std::function<void()>& fn) {
         pending->done.wait(guard,
                            [&pending] { return pending->completed; });
     }
+    const bool ran = pending->ran;
     {
         std::lock_guard<std::mutex> calls_guard(impl_->calls_mutex);
         impl_->calls.erase(pending);
     }
-    return true;
+    return ran;
 }
 
 } // namespace fluido::linux_host

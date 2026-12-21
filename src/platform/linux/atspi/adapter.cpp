@@ -118,11 +118,14 @@ struct AtspiAdapter::Impl {
         }
         GVariantBuilder extra;
         g_variant_builder_init(&extra, G_VARIANT_TYPE("a{sv}"));
-        // The event body the registry forwards: (detail, arg1, arg2,
-        // properties) of the protocol's siiva{sv} shape.
+        // The event body the registry forwards: (detail, detail1,
+        // detail2, any_data, properties) of the protocol's
+        // (siiva{sv}) shape - five elements. The second detail is 0
+        // (no caller of this phase carries one); any_data carries the
+        // typed payload as a variant.
         g_dbus_connection_emit_signal(
             bus, nullptr, path.c_str(), kEventInterface, member,
-            g_variant_new("(siiva{sv})", detail, arg1,
+            g_variant_new("(siiva{sv})", detail, arg1, 0,
                           arg2_owned != nullptr
                               ? arg2_owned
                               : g_variant_new_int32(0),

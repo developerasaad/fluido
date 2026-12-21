@@ -280,9 +280,14 @@ void handle_accessible_method(AdapterCore& core, const gchar* path,
     }
     if (g_strcmp0(method, "GetChildren") == 0) {
         const std::optional<BusNode> node = node_at(core, path);
+        // children_variant returns the built array GVariant; the @
+        // prefix passes it through directly. Passing a built variant
+        // where g_variant_new's array format expects a GVariantBuilder
+        // made the first real GetChildren on the root abort the process
+        // (caught by the independent client of run 50830489929).
         g_dbus_method_invocation_return_value(
             invocation,
-            g_variant_new("(a(so))",
+            g_variant_new("(@a(so))",
                           children_variant(core, path,
                                            node.has_value() ? &*node
                                                             : nullptr)));
