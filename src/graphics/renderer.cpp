@@ -23,6 +23,7 @@
 #include "dawn/readback.hpp"
 #include "dawn/target.hpp"
 #include "dawn/texture_pool.hpp"
+#include "dawn/backend_seam.hpp"
 
 namespace fluido {
 
@@ -50,6 +51,10 @@ struct RenderTarget::Impl {
     // rejected by every other one.
     void* owner = nullptr;
     std::uint64_t last_used_submission = 0;
+    // A borrowed (native presentation) target never releases the texture
+    // and cannot be read back; the session's acquire/present pair owns it.
+    bool borrowed = false;
+    WGPUTexture borrowed_texture = nullptr;
 };
 
 RenderTarget::RenderTarget() = default;
@@ -267,19 +272,19 @@ bool frame_has_text(const RenderFrame& frame) noexcept {
 
 } // namespace
 
-Result<Submission> Renderer::render(const RenderFrame& frame,
-                                    RenderTarget& target,
-                                    const RenderOptions& options) {
-    if (impl_ == nullptr) {
-        return std::unexpected(Error(
-            ErrorCode::InvalidState, "Renderer is not initialized"));
-    }
+// The full render path of one frame; the optional external backdrop pair
+// is nonnull only in the composited embedding mode (the authorized imported
+// surface seeds the scene's base, ARCHITECTURE.txt section 7.2).
+Result<Submission> detail::RendererBackendSeam::render_path(
+    Renderer& self, const RenderFrame& frame, RenderTarget& target,
+    const RenderOptions& options, WGPUTextureView backdrop_view,
+    WGPUBindGroup backdrop_group) {
+    Renderer::Impl& impl = *self.impl_;
     if (!frame.is_valid() || !target.is_valid()) {
         return std::unexpected(Error(
             ErrorCode::InvalidArgument,
             "render: the frame and the target must be valid"));
     }
-    Impl& impl = *impl_;
     if (impl.gpu.has_pending_validation_error()) {
         return std::unexpected(Error(
             ErrorCode::GpuFailure,
@@ -287,7 +292,7 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
                 impl.gpu.validation_error()));
     }
     const TargetMetadata& metadata = target.metadata();
-    if (target.impl_->owner != this) {
+    if (target.impl_->owner != &self) {
         return std::unexpected(Error(
             ErrorCode::InvalidArgument,
             "render: the target lease belongs to another renderer"));
@@ -446,6 +451,10 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
                                ? options.background
                                : Color::from_linear(0.0F, 0.0F, 0.0F, 0.0F);
     inputs.scale = frame.scale().value;
+    // The authorized external backdrop of the composited embedding mode
+    // (null pair in every isolated mode).
+    inputs.external_backdrop = backdrop_view;
+    inputs.external_backdrop_group = backdrop_group;
 
     // Material record storage: grown like the draw parameter buffer.
     {
@@ -559,6 +568,23 @@ Result<Submission> Renderer::render(const RenderFrame& frame,
     return submission;
 }
 
+Result<Submission> detail::RendererBackendSeam::render_isolated(
+    Renderer& self, const RenderFrame& frame, RenderTarget& target,
+    const RenderOptions& options) {
+    return render_path(self, frame, target, options, nullptr, nullptr);
+}
+
+Result<Submission> Renderer::render(const RenderFrame& frame,
+                                    RenderTarget& target,
+                                    const RenderOptions& options) {
+    if (impl_ == nullptr) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidState, "Renderer is not initialized"));
+    }
+    return detail::RendererBackendSeam::render_isolated(*this, frame, target,
+                                                         options);
+}
+
 Result<CapturedImage> Renderer::read_pixels(const RenderTarget& target) {
     if (impl_ == nullptr) {
         return std::unexpected(Error(
@@ -568,6 +594,12 @@ Result<CapturedImage> Renderer::read_pixels(const RenderTarget& target) {
         return std::unexpected(Error(
             ErrorCode::InvalidArgument,
             "read_pixels: the target must be valid"));
+    }
+    if (target.impl_->borrowed) {
+        return std::unexpected(Error(
+            ErrorCode::Unsupported,
+            "read_pixels: a borrowed native presentation target cannot "
+            "be read back; capture the headless target instead"));
     }
     Impl& impl = *impl_;
     // Drain the error scopes of the frames since the last drain; the
@@ -702,6 +734,133 @@ Result<void> Renderer::drain_error_scopes(bool log_only) {
         impl.next_submission_token > 0 ? impl.next_submission_token - 1
                                         : 0);
     return {};
+}
+
+// --- The private backend seam (detail::RendererBackendSeam) -----------------
+//
+// The opt-in embedding route and the native presentation factory reach
+// the renderer's device context through exactly these functions; the class
+// is declared opaque in the public header and defined in
+// src/graphics/dawn/backend_seam.hpp.
+
+dawn_backend::AdoptionOutcome detail::RendererBackendSeam::create_renderer_adopted(
+    WGPUInstance instance, WGPUAdapter adapter, WGPUDevice device,
+    WGPUQueue queue) {
+    dawn_backend::AdoptionOutcome outcome;
+    std::unique_ptr<Renderer> renderer(new Renderer());
+    renderer->impl_ = std::make_unique<Renderer::Impl>();
+    const dawn_backend::DeviceRequestOutcome adopted =
+        renderer->impl_->gpu.adopt(instance, adapter, device, queue);
+    if (!adopted.failure.empty()) {
+        outcome.renderer = std::unexpected(Error(
+            ErrorCode::NativeFailure,
+            "Renderer adoption: " + adopted.failure));
+        return outcome;
+    }
+    renderer->impl_->adapter_description = adopted.adapter_description;
+
+    std::string pipeline_failure;
+    if (!renderer->impl_->pipelines.initialize(
+            renderer->impl_->gpu.instance(), renderer->impl_->gpu.device(),
+            WGPUTextureFormat_RGBA16Float, pipeline_failure)) {
+        outcome.renderer = std::unexpected(Error(
+            ErrorCode::GpuFailure,
+            "Renderer adoption: " + pipeline_failure));
+        return outcome;
+    }
+    // The 1x1 texture shadow-only solid materials sample in place of a
+    // backdrop, exactly as the ordinary create() path.
+    WGPUTextureDescriptor desc{};
+    desc.label = dawn_backend::sv("material-dummy");
+    desc.usage = WGPUTextureUsage_TextureBinding;
+    desc.dimension = WGPUTextureDimension_2D;
+    desc.size = {1, 1, 1};
+    desc.format = WGPUTextureFormat_RGBA16Float;
+    desc.mipLevelCount = 1;
+    desc.sampleCount = 1;
+    Renderer::Impl& impl = *renderer->impl_;
+    impl.dummy_texture = dawn_backend::TextureHandle(
+        wgpuDeviceCreateTexture(impl.gpu.device(), &desc));
+    if (impl.dummy_texture) {
+        impl.dummy_view = dawn_backend::TextureViewHandle(
+            wgpuTextureCreateView(impl.dummy_texture.get(), nullptr));
+    }
+    if (!impl.dummy_texture || !impl.dummy_view) {
+        outcome.renderer = std::unexpected(Error(
+            ErrorCode::GpuFailure,
+            "Renderer adoption: material dummy texture failed"));
+        return outcome;
+    }
+    outcome.renderer = std::move(renderer);
+    return outcome;
+}
+
+WGPUInstance detail::RendererBackendSeam::instance_of(Renderer& renderer) {
+    return renderer.impl_->gpu.instance();
+}
+
+WGPUAdapter detail::RendererBackendSeam::adapter_of(Renderer& renderer) {
+    return renderer.impl_->gpu.adapter();
+}
+
+WGPUDevice detail::RendererBackendSeam::device_of(Renderer& renderer) {
+    return renderer.impl_->gpu.device();
+}
+
+WGPUQueue detail::RendererBackendSeam::queue_of(Renderer& renderer) {
+    return renderer.impl_->gpu.queue();
+}
+
+Result<RenderTarget> detail::RendererBackendSeam::wrap_native_target(
+    Renderer& renderer, WGPUTexture texture,
+    const TargetDescriptor& descriptor) {
+    if (renderer.impl_ == nullptr) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidState, "Renderer is not initialized"));
+    }
+    Result<dawn_backend::TargetImpl> wrapped = dawn_backend::wrap_target_impl(
+        texture, descriptor, renderer.impl_->gpu.generation());
+    if (!wrapped.has_value()) {
+        return std::unexpected(wrapped.error());
+    }
+    RenderTarget target;
+    target.impl_ = std::make_unique<RenderTarget::Impl>();
+    target.impl_->texture = std::move(wrapped->texture);
+    target.impl_->view = std::move(wrapped->view);
+    target.impl_->metadata = wrapped->metadata;
+    target.impl_->borrowed = wrapped->borrowed;
+    target.impl_->borrowed_texture = wrapped->borrowed_texture;
+    target.impl_->owner = &renderer;
+    return target;
+}
+
+Result<Submission> detail::RendererBackendSeam::render_composited(
+    Renderer& renderer, const RenderFrame& frame, RenderTarget& target,
+    const RenderOptions& options, WGPUTextureView backdrop_view,
+    WGPUBindGroup backdrop_group) {
+    if (renderer.impl_ == nullptr) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidState, "Renderer is not initialized"));
+    }
+    if (backdrop_view == nullptr || backdrop_group == nullptr) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidArgument,
+            "render_composited: the authorized backdrop lease must be "
+            "complete"));
+    }
+    return render_path(renderer, frame, target, options, backdrop_view,
+                        backdrop_group);
+}
+
+dawn_backend::BindGroupHandle
+detail::RendererBackendSeam::make_source_group(Renderer& renderer,
+                                               WGPUTextureView view) {
+    if (renderer.impl_ == nullptr || view == nullptr) {
+        return {};
+    }
+    return renderer.impl_->pipelines.make_source_group(
+        renderer.impl_->gpu.device(), view,
+        renderer.impl_->pipelines.linear_sampler());
 }
 
 } // namespace fluido

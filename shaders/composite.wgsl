@@ -48,3 +48,25 @@ fn fs_output(fs_in: VsOut) -> @location(0) vec4f {
     // Premultiplied linear target (mode 4) is stored as-is.
     return c;
 }
+
+// Native Wayland swapchain targets: the same single output conversion as
+// fs_output with the red/blue channels swapped into the wl ARGB8888
+// memory order (BGRA). No second transfer conversion happens anywhere.
+@fragment
+fn fs_output_bgra(fs_in: VsOut) -> @location(0) vec4f {
+    return fs_output(fs_in).bgra;
+}
+
+// External-backdrop seeding of the composited mode
+// (ARCHITECTURE.txt section 7.2): the authorized imported backdrop is an
+// sRGB-encoded premultiplied BGRA surface (the granted lease declares its
+// encoding). The seed decodes it once into the scene's linear premultiplied
+// space; the frame's ordinary passes then composite over it and the output
+// conversion replaces the granted region exactly once. (Named distinctly
+// from the blur-chain's fs_seed: every shader file composes one module.)
+@fragment
+fn fs_external_seed(fs_in: VsOut) -> @location(0) vec4f {
+    let c = textureSampleLevel(source_texture, source_sampler, fs_in.uv, 0.0);
+    let decoded = srgb_decode3(c.bgr);
+    return vec4f(decoded, c.a);
+}

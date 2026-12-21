@@ -88,6 +88,22 @@ fn srgb_encode3(c: vec3f) -> vec3f {
                  srgb_encode_channel(c.b));
 }
 
+// The matching decoder of an sRGB-encoded imported surface (the
+// external-backdrop seed of composite.wgsl); the inverse of
+// srgb_encode_channel within the encoded range.
+fn srgb_decode_channel(x: f32) -> f32 {
+    let v = clamp(x, 0.0, 1.0);
+    if (v <= 0.04045) {
+        return v / 12.92;
+    }
+    return pow((v + 0.055) / 1.055, 2.4);
+}
+
+fn srgb_decode3(c: vec3f) -> vec3f {
+    return vec3f(srgb_decode_channel(c.r), srgb_decode_channel(c.g),
+                 srgb_decode_channel(c.b));
+}
+
 // Records of the material passes. MatShape maps one grouped shape into
 // its local space (the same inverse-transform record DrawParams carries);
 // MatParams carries the numeric material description of one material draw

@@ -52,6 +52,11 @@ using InstanceHandle = WgpuHandle<WGPUInstance, &wgpuInstanceRelease>;
 using AdapterHandle = WgpuHandle<WGPUAdapter, &wgpuAdapterRelease>;
 using DeviceHandle = WgpuHandle<WGPUDevice, &wgpuDeviceRelease>;
 using QueueHandle = WgpuHandle<WGPUQueue, &wgpuQueueRelease>;
+using SurfaceHandle = WgpuHandle<WGPUSurface, &wgpuSurfaceRelease>;
+using SharedTextureMemoryHandle =
+    WgpuHandle<WGPUSharedTextureMemory, &wgpuSharedTextureMemoryRelease>;
+using SharedFenceHandle =
+    WgpuHandle<WGPUSharedFence, &wgpuSharedFenceRelease>;
 using ShaderModuleHandle = WgpuHandle<WGPUShaderModule, &wgpuShaderModuleRelease>;
 using RenderPipelineHandle =
     WgpuHandle<WGPURenderPipeline, &wgpuRenderPipelineRelease>;

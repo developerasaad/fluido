@@ -47,6 +47,10 @@ public:
     // The output conversion runs into the target's native format; one
     // pipeline exists per supported target format.
     WGPURenderPipeline output(TargetFormat target_format) const;
+    // The external-backdrop seed pass of the composited embedding mode.
+    WGPURenderPipeline backdrop_seed() const {
+        return backdrop_seed_.get();
+    }
 
     WGPUBindGroupLayout params_layout() const {
         return params_layout_.get();
@@ -104,6 +108,10 @@ private:
     ComputePipelineHandle luminance_;
     RenderPipelineHandle output_rgba8_;
     RenderPipelineHandle output_rgba16_;
+    RenderPipelineHandle output_bgra8_;
+    // The external-backdrop seed of the composited embedding mode: writes
+    // the authorized imported surface into the persistent scene texture.
+    RenderPipelineHandle backdrop_seed_;
     BindGroupLayoutHandle params_layout_;
     BindGroupLayoutHandle source_layout_;
     BindGroupLayoutHandle blur_layout_;

@@ -35,6 +35,17 @@ public:
     // descriptive adapter line on success; a failure message otherwise.
     [[nodiscard]] DeviceRequestOutcome request_device();
 
+    // Adopts pinned Dawn references of an embedding host
+    // (ARCHITECTURE.txt section 7.3): each handle gets its own retained
+    // reference (the host keeps its originals), and the context releases
+    // exactly those retained references on destruction. The adopted
+    // device's loss handling stays the host's contract; the renderer
+    // observes it through the generation.
+    [[nodiscard]] DeviceRequestOutcome adopt(WGPUInstance instance,
+                                            WGPUAdapter adapter,
+                                            WGPUDevice device,
+                                            WGPUQueue queue);
+
     ~DeviceContext() = default;
 
     WGPUInstance instance() const noexcept { return instance_.get(); }

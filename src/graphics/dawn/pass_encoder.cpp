@@ -985,7 +985,23 @@ Result<void> PassEncoder::encode(WGPUCommandEncoder encoder,
                                  const RenderOptions& options) {
     // Full damage clears the whole scene with the pass load op; partial
     // damage clears the damaged region through the clear pipeline first.
-    if (inputs_.full_damage) {
+    // The composited embedding mode seeds the same regions from the
+    // authorized imported backdrop instead: the scene's base is the
+    // granted content, never a fabricated color.
+    const bool composited = inputs_.external_backdrop != nullptr;
+    if (composited) {
+        begin_scene_pass(encoder, false);
+        const Rect region = inputs_.full_damage
+                                ? Rect{Point{}, Size{float(inputs_.extent.width),
+                                                     float(inputs_.extent.height)}}
+                                : inputs_.damage_bounds;
+        GpuDrawParams& seed = append_param();
+        set_quad(seed, region.left(), region.top(), region.right(),
+                 region.bottom());
+        set_extent(seed);
+        draw_quad(region, inputs_.pipelines->backdrop_seed(),
+                  inputs_.external_backdrop_group);
+    } else if (inputs_.full_damage) {
         begin_scene_pass(encoder, true);
     } else {
         begin_scene_pass(encoder, false);
@@ -1107,7 +1123,10 @@ Result<void> PassEncoder::encode(WGPUCommandEncoder encoder,
         out.color[2] = options.background.blue();
         out.color[3] = options.background.alpha();
         float mode = 0.0F;
-        if (metadata.format == TargetFormat::Rgba8SrgbEncoded) {
+        if (metadata.format == TargetFormat::Rgba8SrgbEncoded ||
+            metadata.format == TargetFormat::Bgra8SrgbEncoded) {
+            // Both 8-bit encoded targets use the encoded byte modes; the
+            // BGRA target only swaps the channel order at the store.
             mode = metadata.alpha == TargetAlpha::Opaque     ? 2.0F
                    : metadata.alpha == TargetAlpha::Premultiplied ? 1.0F
                                                                   : 0.0F;

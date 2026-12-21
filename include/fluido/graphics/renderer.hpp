@@ -22,13 +22,30 @@
 
 namespace fluido {
 
+namespace detail {
+
+// Private backend seam of the graphics domain (the pinned Dawn
+// implementation owns the definition): the opt-in embedding entry and the
+// native presentation-target factory reach the renderer's device context
+// through this class. Declared opaque here exactly like the runtime's
+// HostServiceLink; no native type crosses the public surface.
+class RendererBackendSeam;
+
+} // namespace detail
+
 // Storage encoding of an output render target. Rgba8SrgbEncoded holds
 // sRGB-encoded bytes written by the renderer's single output conversion;
 // Rgba16FloatLinear holds linear premultiplied half-float values with no
 // transfer conversion (the headless/debug form for exact linear math).
+// Bgra8SrgbEncoded is the native Wayland swapchain channel order: the same
+// encoded byte policy as Rgba8SrgbEncoded with the red/blue channels
+// swapped at the single output conversion (wl ARGB8888 buffers are BGRA in
+// memory). Native presentation targets use it; it never appears in the
+// headless capture pipeline.
 enum class TargetFormat {
     Rgba8SrgbEncoded,
     Rgba16FloatLinear,
+    Bgra8SrgbEncoded,
 };
 
 // Alpha convention of the target contents. Opaque targets receive the scene
@@ -73,6 +90,9 @@ public:
 
 private:
     friend class Renderer;
+    // The backend seam constructs the borrowed native presentation
+    // targets (see detail::RendererBackendSeam above).
+    friend class detail::RendererBackendSeam;
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
@@ -110,6 +130,9 @@ public:
 
 private:
     friend class Renderer;
+    // The backend seam records the stats of the composited embedding
+    // renders through the same path (see detail::RendererBackendSeam).
+    friend class detail::RendererBackendSeam;
     std::uint64_t token_ = 0;
     RenderStats stats_{};
 };
@@ -189,6 +212,11 @@ private:
     // points (readback, teardown); with log_only the outcome is only
     // reported.
     Result<void> drain_error_scopes(bool log_only);
+
+    // The pinned backend seam (embedding adoption, the native presentation
+    // target factory and the authorized external-backdrop route); see the
+    // declaration of detail::RendererBackendSeam above.
+    friend class detail::RendererBackendSeam;
 
     struct Impl;
     std::unique_ptr<Impl> impl_;

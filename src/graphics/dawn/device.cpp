@@ -133,6 +133,52 @@ DeviceRequestOutcome DeviceContext::request_device() {
     return outcome;
 }
 
+DeviceRequestOutcome DeviceContext::adopt(WGPUInstance instance,
+                                          WGPUAdapter adapter,
+                                          WGPUDevice device,
+                                          WGPUQueue queue) {
+    DeviceRequestOutcome outcome;
+    if (instance == nullptr || adapter == nullptr || device == nullptr ||
+        queue == nullptr) {
+        outcome.failure = "adopt: every reference must be nonnull";
+        return outcome;
+    }
+    // Retained references of the borrowed handles: the host keeps its
+    // originals, the context owns and releases exactly these.
+    wgpuInstanceAddRef(instance);
+    wgpuAdapterAddRef(adapter);
+    wgpuDeviceAddRef(device);
+    wgpuQueueAddRef(queue);
+    instance_ = InstanceHandle(instance);
+    adapter_ = AdapterHandle(adapter);
+    device_ = DeviceHandle(device);
+    queue_ = QueueHandle(queue);
+
+    {
+        WGPUAdapterInfo info{};
+        if (wgpuAdapterGetInfo(adapter, &info) == WGPUStatus_Success) {
+            char line[512]{};
+            std::snprintf(line, sizeof(line), "%.*s %.*s (backend %d, adopted)",
+                          static_cast<int>(info.vendor.length),
+                          info.vendor.data ? info.vendor.data : "",
+                          static_cast<int>(info.architecture.length),
+                          info.architecture.data ? info.architecture.data : "",
+                          static_cast<int>(info.backendType));
+            outcome.adapter_description = line;
+            if (info.backendType != WGPUBackendType_Vulkan) {
+                outcome.failure =
+                    "adopted adapter does not report the Vulkan backend";
+                return outcome;
+            }
+            wgpuAdapterInfoFreeMembers(info);
+        } else {
+            outcome.failure = "adopt: wgpuAdapterGetInfo failed";
+            return outcome;
+        }
+    }
+    return outcome;
+}
+
 void DeviceContext::tick() {
     if (instance_) {
         wgpuInstanceWaitAny(instance_.get(), 0, nullptr, 0);

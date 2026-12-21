@@ -401,14 +401,15 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
     // The output conversion stores into the target without blending; the
     // pipeline's color format must match the target attachment, so one
     // variant exists per native target format.
-    const auto make_output = [&](const char* label,
-                                 WGPUTextureFormat format) {
+    const auto make_output_entry = [&](const char* label,
+                                       WGPUTextureFormat format,
+                                       const char* entry_point) {
         WGPUColorTargetState target{};
         target.format = format;
         target.writeMask = WGPUColorWriteMask_All;
         WGPUFragmentState fragment{};
         fragment.module = module_.get();
-        fragment.entryPoint = sv("fs_output");
+        fragment.entryPoint = sv(entry_point);
         fragment.targetCount = 1;
         fragment.targets = &target;
         WGPURenderPipelineDescriptor desc{};
@@ -423,10 +424,22 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
         desc.fragment = &fragment;
         return wgpuDeviceCreateRenderPipeline(device, &desc);
     };
+    const auto make_output = [&](const char* label,
+                                 WGPUTextureFormat format) {
+        return make_output_entry(label, format, "fs_output");
+    };
     output_rgba8_ =
         RenderPipelineHandle(make_output("output-rgba8", WGPUTextureFormat_RGBA8Unorm));
     output_rgba16_ = RenderPipelineHandle(
         make_output("output-rgba16", WGPUTextureFormat_RGBA16Float));
+    output_bgra8_ = RenderPipelineHandle(
+        make_output_entry("output-bgra8", WGPUTextureFormat_BGRA8Unorm,
+                          "fs_output_bgra"));
+    // The external-backdrop seed writes into the scene format through the
+    // source bind group layout (imported surface view + sampler).
+    backdrop_seed_ = RenderPipelineHandle(make_output_entry(
+        "external-backdrop-seed", WGPUTextureFormat_RGBA16Float,
+        "fs_external_seed"));
 
     // The debug luminance statistics compute pipeline. A validation
     // failure would otherwise surface later as an invalid-object cascade,
@@ -457,7 +470,8 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
 
     if (!shape_ || !mask_ || !glyph_ || !image_ || !clear_ || !layer_ ||
         !seed_ || !downsample_ || !upsample_ || !material_ ||
-        !output_rgba8_ || !output_rgba16_) {
+        !output_rgba8_ || !output_rgba16_ || !output_bgra8_ ||
+        !backdrop_seed_) {
         failure = "render pipeline creation failed";
         return false;
     }
@@ -467,6 +481,9 @@ bool Pipelines::initialize(WGPUInstance instance, WGPUDevice device,
 WGPURenderPipeline Pipelines::output(TargetFormat target_format) const {
     if (target_format == TargetFormat::Rgba16FloatLinear) {
         return output_rgba16_.get();
+    }
+    if (target_format == TargetFormat::Bgra8SrgbEncoded) {
+        return output_bgra8_.get();
     }
     return output_rgba8_.get();
 }

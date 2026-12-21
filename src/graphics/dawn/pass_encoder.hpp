@@ -130,6 +130,13 @@ public:
         WGPUTextureView dummy_view = nullptr; // sampled by shadow-only solids
         Color backdrop_seed{};
         float scale = 1.0F;
+        // The authorized external backdrop of the composited embedding
+        // mode (ARCHITECTURE.txt section 7.2): when set, the scene's base is
+        // seeded from this imported view instead of a cleared color, and
+        // the granted region's output replaces the destination once. Null
+        // for every isolated mode.
+        WGPUTextureView external_backdrop = nullptr;
+        WGPUBindGroup external_backdrop_group = nullptr;
     };
 
     explicit PassEncoder(const Inputs& inputs);
