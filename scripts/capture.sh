@@ -50,10 +50,12 @@ mkdir -p "$ART"
 COMMIT=$(git -c safe.directory="$ROOT" -C "$ROOT" rev-parse HEAD \
     2>/dev/null || echo "unknown")
 BACKEND=$(vulkaninfo --summary 2>/dev/null \
-    | grep -m1 'deviceName' | tr -s ' ' | sed 's/^ //')
+    | grep -m1 'deviceName' | tr '\t' ' ' | tr -s ' ' \
+    | sed 's/^ //')
 [[ -n "$BACKEND" ]] || BACKEND="adapter unrecorded (vulkaninfo unavailable)"
 GPU=$(vulkaninfo --summary 2>/dev/null \
-    | grep -m1 'apiVersion' | tr -s ' ' | sed 's/^ //')
+    | grep -m1 'apiVersion' | tr '\t' ' ' | tr -s ' ' \
+    | sed 's/^ //')
 DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
 echo "== headless snapshot pipeline (preset: $PRESET) =="
