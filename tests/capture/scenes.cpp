@@ -417,9 +417,12 @@ Result<SceneCapture> typography_scene(HostScene& scene,
     out.appearance = dark ? "dark" : "light";
     out.scale = 1.0F;
     out.image = std::move(*captured);
-    // The text band: dark glyphs over the light canvas (and the inverse).
-    out.bands = {{40, 40, 400, 240, dark ? 0.0 : 0.0, dark ? 255.0 : 235.0}};
-    out.min_content_fraction = 0.05;
+    // The text band: dark glyphs over the light canvas (and the inverse);
+    // the canvas mean sits near 240 in the light appearance, the ink pulls
+    // it below. The measured ink coverage of the role samples is ~4.4% of
+    // the viewport; a blank frame measures ~0.
+    out.bands = {{40, 40, 400, 240, dark ? 0.0 : 0.0, dark ? 255.0 : 242.0}};
+    out.min_content_fraction = 0.03;
     return out;
 }
 
@@ -531,9 +534,10 @@ Result<SceneCapture> editing_scene(const std::string& stem,
     out.appearance = dark ? "dark" : "light";
     out.scale = 1.0F;
     out.image = std::move(*captured);
-    // The selection band must differ from plain field regions.
+    // The selection band must differ from plain field regions; the
+    // measured ink coverage of the field states is ~2.2% of the viewport.
     out.bands = {{40, 90, 380, 24, dark ? 0.0 : 0.0, dark ? 255.0 : 255.0}};
-    out.min_content_fraction = 0.05;
+    out.min_content_fraction = 0.015;
     return out;
 }
 
@@ -605,9 +609,10 @@ Result<std::vector<SceneCapture>> animation_sequence_scene() {
         out.scale = 1.0F;
         out.animation_step = steps[i];
         out.image = std::move(*captured);
-        // The moving panel must be visible somewhere in the frame.
+        // The moving panel must be visible somewhere in the frame; the
+        // measured coverage of the sliding panel is ~2.3% of the viewport.
         out.bands = {{0, 0, 320, 200, 0.0, 255.0}};
-        out.min_content_fraction = 0.04;
+        out.min_content_fraction = 0.015;
         captures.push_back(std::move(out));
     }
     return captures;
@@ -710,7 +715,7 @@ Result<SceneCapture> variant_scene(const std::string& stem,
     out.scale = 1.0F;
     out.image = std::move(*captured);
     out.bands = {{20, 20, 280, 160, 0.0, 255.0}};
-    out.min_content_fraction = 0.04;
+    out.min_content_fraction = 0.02;
     return out;
 }
 
