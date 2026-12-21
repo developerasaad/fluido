@@ -754,3 +754,39 @@ PHASE5-TRANSLATED-DRAW-LOCAL-MAPPING
     field, underline and frost colors in the affected regions); the
     corrected gallery of this checkpoint's CI run; the new GPU
     regression cases.
+
+Phase 6: the embedding fixture's inside-composite assertion sampled
+outside its rectangle
+--------------------------------------------------------------------------------
+
+PHASE6-EMBEDDING-INSIDE-ASSERTION
+    Classification: FLUIDO DEFECT (test fixture), corrected this
+    session.
+    Source(s): CI runs 50801391561 (SHA 0c65550) and 50805643105 (SHA
+    78ccb9e); tests/embedding/embedding_tests.cpp of those revisions;
+    the composite.wgsl fs_external_seed contract; the linear-premultiplied
+    compositing contract of ARCHITECTURE.txt section 7.4.
+    Finding: after the lease-byte fix of 78ccb9e the same-device
+    composited render's four assertions narrowed to one failure: the
+    inside-rectangle check at (16,32). Two defects shared the check: the
+    sample point lay OUTSIDE the red rectangle (the 78ccb9e change moved
+    the rectangle to x,y in [8,24] of the 64x64 extent while the point
+    kept its old y=32), and the expected bytes composited in ENCODED
+    space (treating the sRGB-encoded channel values 220/255 etc. as
+    linear weights) while the pipeline decodes the granted backdrop and
+    the foreground color to linear light, composites premultiplied and
+    encodes exactly once.
+    Correction: the probe points now derive from the extent (the
+    far-right mid-height sample, the corner sample and the rectangle's
+    center), the expectation decodes both colors with the standard sRGB
+    EOTF, premultiplies the source at 128/255, composites over the
+    decoded destination and encodes once - the pipeline's declared
+    contract, giving (162,48,148) for this case. The fixture extent
+    grew to 256x160 and the verified composited render now exports as
+    the trusted-backdrop gallery entry when FLUIDO_EMBEDDING_CAPTURE is
+    set (capture.sh), so the gallery shows the exact render the
+    assertions verify.
+    Evidence: the failing logs of the two runs above (the inside check
+    FAIL with dmabuf=0 syncfd=0 on the llvmpipe adapter, the other
+    three checks passing after 78ccb9e); the corrected fixture is part
+    of this checkpoint's dispatched development validation.
