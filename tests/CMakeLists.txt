@@ -256,6 +256,56 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
     target_compile_options(fluido_capture PRIVATE -Wall -Wextra)
 endif()
 
+# --- Phase 6 native fixtures (the suite harnesses drive them) -------------
+# The embedding fixture: the compositor-host role with the pinned Dawn C
+# API; runs as an ordinary ctest (it needs the working Vulkan adapter
+# like the other GPU fixtures).
+add_executable(embedding_tests embedding/embedding_tests.cpp)
+target_link_libraries(embedding_tests PRIVATE fluido dawn::webgpu_dawn)
+target_include_directories(embedding_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(embedding_tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME embedding_tests COMMAND embedding_tests)
+
+# The native Wayland integration fixture: the labwc harness of the
+# wayland-native suite runs it (not an ordinary ctest; it needs the
+# compositor socket). The fixture drives the compositor's own virtual
+# input, input-method and output-management peers as a second native
+# connection, so it compiles the generated test-only protocol bindings
+# and links libwayland-client beside them (the consumer vendor seam the
+# dependency checker records for this tree).
+add_executable(native_wayland_tests
+    platform/native_wayland_tests.cpp
+    ${FLUIDO_WAYLAND_TEST_PROTOCOL_SOURCES})
+target_link_libraries(native_wayland_tests
+    PRIVATE fluido PkgConfig::FLUIDO_WAYLAND_STACK)
+target_include_directories(native_wayland_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${FLUIDO_WAYLAND_PROTOCOL_INCLUDE_DIR})
+add_dependencies(native_wayland_tests
+    ${FLUIDO_WAYLAND_PROTOCOL_GENERATION})
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(native_wayland_tests PRIVATE -Wall -Wextra)
+endif()
+
+# The AT-SPI provider fixture: a real native Application serving its
+# committed semantics through the platform's GDBus provider; the atspi
+# suite harness runs it under the compositor and the isolated D-Bus
+# session (not an ordinary ctest; the independent python client drives
+# it from a separate process).
+add_executable(fluido_atspi_provider platform/atspi_provider.cpp)
+target_link_libraries(fluido_atspi_provider PRIVATE fluido)
+target_include_directories(fluido_atspi_provider PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(fluido_atspi_provider PRIVATE -Wall -Wextra)
+endif()
+
 # --- Header isolation: every public header compiles as the first include ----
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/header_isolation")
 set(FLUIDO_PUBLIC_HEADERS
@@ -276,7 +326,8 @@ set(FLUIDO_PUBLIC_HEADERS
     runtime/runtime.hpp runtime/surface.hpp runtime/frame.hpp
     runtime/headless.hpp
     application/application.hpp application/window.hpp
-    application/popup.hpp application/panel_surface.hpp)
+    application/popup.hpp application/panel_surface.hpp
+    embedding/dawn.hpp)
 set(FLUIDO_ISOLATION_SOURCES "")
 foreach(header IN LISTS FLUIDO_PUBLIC_HEADERS)
     string(REGEX REPLACE "[/\\.]" "_" stem "${header}")
@@ -288,6 +339,11 @@ add_library(fluido_header_isolation OBJECT ${FLUIDO_ISOLATION_SOURCES})
 target_compile_features(fluido_header_isolation PUBLIC cxx_std_23)
 target_include_directories(fluido_header_isolation
     PRIVATE ${PROJECT_SOURCE_DIR}/include)
+# The opt-in embedding header exposes the pinned WGPU types by design
+# (its install travels through the separate fluido::dawn_embedding
+# target): its isolation unit compiles with the matching Dawn headers,
+# exactly like the embedding consumer target.
+target_link_libraries(fluido_header_isolation PRIVATE dawn::webgpu_dawn)
 
 # --- Shared-library export contract ------------------------------------------
 find_package(Python3 REQUIRED COMPONENTS Interpreter)

@@ -74,6 +74,15 @@ if [[ "$SUITE" == "all" ]]; then
         # build.
         libx11-dev libx11-xcb-dev
         labwc grim python3-pil
+        # The Phase 6 native suites: the external clipboard clients
+        # (distinct native processes of the exchange test) and the
+        # isolated AT-SPI session (the a11y bus launcher and registry of
+        # at-spi2-core, the D-Bus session, and the python GDBus client).
+        # The native Wayland suites need the Vulkan adapter too (the
+        # application fixtures render through the real Dawn device);
+        # the isolated at-spi2 session provides the a11y bus services
+        # (at-spi2-common arrives with at-spi2-core).
+        wl-clipboard dbus at-spi2-core at-spi2-common python3-gi
     )
 fi
 

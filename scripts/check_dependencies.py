@@ -279,6 +279,27 @@ TEST_PRIVATE_SEAMS = {
         "src/ui/view_scene.hpp",
         "src/ui/semantics_builder.hpp",
     ],
+    "tests/platform": [
+        "src/ui/semantics_builder.hpp",
+    ],
+}
+
+# Consumer-tree vendor seams (the consumer-side counterparts of the
+# library's narrow seams above). The ordinary rule stays: consumers never
+# include native/vendor headers. Two designated fixtures are exceptions,
+# mirroring their library seam exactly:
+# - tests/embedding is the consumer of the opt-in embedding route
+#   (ARCHITECTURE.txt section 7.3: the compositor-host role adopts its own
+#   pinned Dawn device through the same C API the exported embedding
+#   header exposes, like the fluido::dawn_embedding link of the library).
+# - tests/platform is the native Wayland peer fixture: the suite's driver
+#   client connects to the compositor as a distinct foreign client (the
+#   same role the wl-clipboard processes play) and needs libwayland-client
+#   next to its generated protocol bindings, exactly like the Linux host
+#   domain of the library.
+CONSUMER_VENDOR_SEAM_PREFIXES = {
+    "tests/embedding/": ("webgpu/", "dawn/", "wgpu/"),
+    "tests/platform/": ("wayland-client",),
 }
 
 FORBIDDEN_VENDOR_PREFIXES = (
@@ -301,12 +322,17 @@ def domain_of_path(path: str) -> str | None:
 
 
 def collect_files(root: str):
-    """Yield (mapped, unmapped) repo-relative C++ file lists.
+    """Yield (mapped, unmapped, consumer) repo-relative C++ file lists.
 
     Files under src/ or include/fluido/ that belong to no registered domain
-    are unmapped and reported as violations by the caller.
+    are unmapped and reported as violations by the caller. Files under a
+    consumer tree are outside the library module graph but inside the
+    checked include policy: they are scanned as consumers (public headers
+    of any domain, their own local headers and their tree's designated
+    private seams; the forbidden native/vendor headers still apply except
+    through the consumer vendor seams).
     """
-    mapped, unmapped = [], []
+    mapped, unmapped, consumers = [], [], []
     for dirpath, dirnames, filenames in os.walk(root):
         rel_dir = os.path.relpath(dirpath, root)
         if rel_dir == ".":
@@ -316,15 +342,25 @@ def collect_files(root: str):
             if not name.endswith(SOURCE_EXTENSIONS):
                 continue
             rel = f"{rel_dir}/{name}" if rel_dir else name
-            if domain_of_path(rel) is not None:
+            if in_consumer_tree(rel):
+                consumers.append(rel)
+            elif domain_of_path(rel) is not None:
                 mapped.append(rel)
             elif rel.startswith("src/") or rel.startswith("include/fluido/"):
                 unmapped.append(rel)
-    return mapped, unmapped
+    return mapped, unmapped, consumers
 
 
 def in_consumer_tree(rel: str) -> bool:
     return any(rel == t or rel.startswith(t + "/") for t in CONSUMER_TREES)
+
+
+def consumer_vendor_seam(rel: str, target: str) -> bool:
+    """True when a designated consumer fixture includes its seam's vendors."""
+    for prefix, vendors in CONSUMER_VENDOR_SEAM_PREFIXES.items():
+        if rel.startswith(prefix) and target.startswith(vendors):
+            return True
+    return False
 
 
 def domain_has_files(root: str, domain: str) -> bool:
@@ -349,12 +385,14 @@ class Checker:
         self.system_includes = 0
 
     def scan(self) -> list[str]:
-        mapped, unmapped = collect_files(self.root)
+        mapped, unmapped, consumers = collect_files(self.root)
         for rel in unmapped:
             self.violations.append(
                 f"{rel}: source file under src/ or include/fluido/ belongs "
                 f"to no registered domain")
         for rel in mapped:
+            self.scan_file(os.path.join(self.root, rel), rel)
+        for rel in consumers:
             self.scan_file(os.path.join(self.root, rel), rel)
         self.detect_cycles()
         return self.violations
@@ -407,15 +445,18 @@ class Checker:
                             rel in BACKEND_SEAM_FILES or
                             rel in TEXT_SEAM_FILES or
                             rel in EMBEDDING_PUBLIC_SEAM_FILES or
-                            rel.startswith(LINUX_VENDOR_SEAM_PREFIX))
+                            rel.startswith(LINUX_VENDOR_SEAM_PREFIX) or
+                            consumer_vendor_seam(rel, stripped))
                         if stripped.startswith(FORBIDDEN_VENDOR_PREFIXES):
                             if not in_backend_seam:
                                 self.violations.append(
                                     f"{where}: forbidden native/vendor include "
                                     f"<{target}> (the private graphics backend "
                                     f"seam, the text substrate seam, the Linux "
-                                    f"host domain and the opt-in embedding "
-                                    f"header are the only exceptions)")
+                                    f"host domain, the opt-in embedding "
+                                    f"header and the designated consumer "
+                                    f"fixtures of CONSUMER_VENDOR_SEAM_PREFIXES "
+                                    f"are the only exceptions)")
                         else:
                             self.system_includes += 1
                     if resolved is not None:
@@ -538,14 +579,49 @@ def self_test() -> int:
         with open(os.path.join(good, "src/foundation/geometry.cpp"),
                   "w") as handle:
             handle.write('#include <fluido/foundation/error.hpp>\n')
+        # Positive consumer fixtures: a consumer file may use any public
+        # header; the designated vendor seams (the opt-in embedding
+        # consumer's Dawn C API, the native peer fixture's Wayland client)
+        # and the designated private test seams of its tree hold.
+        for tree in (good, bad):
+            os.makedirs(os.path.join(tree, "tests/embedding"))
+            os.makedirs(os.path.join(tree, "tests/platform"))
+            os.makedirs(os.path.join(tree, "tests/runtime"))
+            os.makedirs(os.path.join(tree, "src/ui"))
+            open(os.path.join(tree, "src/ui/tree.hpp"), "w").close()
+        with open(os.path.join(good, "tests/embedding/host.cpp"),
+                  "w") as handle:
+            handle.write('#include <webgpu/webgpu.h>\n')
+        with open(os.path.join(good, "tests/platform/peer.cpp"),
+                  "w") as handle:
+            handle.write('#include <wayland-client.h>\n')
+        with open(os.path.join(good, "tests/runtime/session.cpp"),
+                  "w") as handle:
+            handle.write('#include <fluido/ui/view.hpp>\n'
+                          '#include "../../src/ui/tree.hpp"\n')
         # Negative fixture: foundation includes a HIGHER domain's public
         # header, an upward edge that is forbidden.
         with open(os.path.join(bad, "src/foundation/geometry.cpp"),
                   "w") as handle:
             handle.write('#include <fluido/ui/view.hpp>\n')
+        # Negative consumer fixtures: a consumer file reaching a private
+        # domain header outside its tree's designated seams, a consumer
+        # vendor include outside its seam, and a vendor include in a
+        # consumer tree with no vendor seam at all.
+        os.makedirs(os.path.join(bad, "tests/foundation"))
+        with open(os.path.join(bad, "tests/foundation/leak.cpp"),
+                  "w") as handle:
+            handle.write('#include "../../src/ui/tree.hpp"\n')
+        with open(os.path.join(bad, "tests/embedding/host.cpp"),
+                  "w") as handle:
+            handle.write('#include <gtk/gtk.h>\n')
+        with open(os.path.join(bad, "tests/runtime/session.cpp"),
+                  "w") as handle:
+            handle.write('#include <webgpu/webgpu.h>\n')
 
         good_count = len(Checker(good).scan())
-        bad_count = len(Checker(bad).scan())
+        bad_violations = Checker(bad).scan()
+        bad_count = len(bad_violations)
         if good_count != 0:
             print(f"self-test FAILED: positive fixture reported "
                   f"{good_count} violation(s), expected 0")
@@ -554,8 +630,19 @@ def self_test() -> int:
             print("self-test FAILED: the forbidden foundation->ui edge was "
                   "not rejected")
             return 1
+        joined = "\n".join(bad_violations)
+        if "not a designated test seam" not in joined:
+            print("self-test FAILED: a consumer's private-domain include "
+                  "outside its seams was not rejected")
+            return 1
+        if joined.count("forbidden native/vendor include") < 2:
+            print("self-test FAILED: consumer vendor includes outside the "
+                  "designated seams were not rejected")
+            return 1
         print("self-test PASS: allowed same-domain include accepted; "
-              "forbidden upward edge rejected")
+              "forbidden upward edge rejected; consumer fixtures scanned, "
+              "their private/vendor include policy enforced and the "
+              "designated seams honored")
         return 0
 
 

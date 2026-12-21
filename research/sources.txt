@@ -355,4 +355,30 @@ AT-SPI2-EDITABLETEXT / AT-SPI2-VALUE / AT-SPI2-TEXT
     research/linux.txt AT-SPI2-PROVIDER-CONTRACTS for the Phase 6
     GDBus adapter).
 
+ID: WLR-PROTOCOLS-REPO
+    Title: wlr-protocols (protocols designed for wlroots compositors)
+    URL: https://gitlab.freedesktop.org/wlroots/wlr-protocols
+    Mirror used: https://github.com/swaywm/wlr-protocols (the same
+    MIT-licensed tree)
+    Date accessed: 2026-12-21
+    Files: unstable/wlr-output-management-unstable-v1.xml (committed
+    under protocols/ with the upstream copyright text intact, like the
+    layer-shell/virtual-pointer/input-method/virtual-keyboard
+    inputs of the earlier Phase 6 checkpoints).
+    License: MIT (the upstream copyright block travels in the file).
+    Status: READ (set_scale is wl_fixed; the configuration result is
+    the succeeded/failed event pair; recorded in research/linux.txt
+    WLR-OUTPUT-MANAGEMENT-FRACTIONAL-SCALE).
+
+ID: LABWC-HEADLESS-TRACE
+    Title: wayland_present probe registry trace (the CI harness
+    compositor's advertised globals)
+    URL: the phase0-wayland-proof artifact of the Fluido CI runs
+    (run 50766847609 and successors; wayland_present.log)
+    Date accessed: 2026-12-21
+    Status: READ (the advertised peer set recorded in
+    research/linux.txt LABWC-HEADLESS-ADVERTISED-PEERS; the headless
+    compositor of the CI baseline is the evidence source for which
+    native integrations are exercisable without hardware).
+
 End of source registry.

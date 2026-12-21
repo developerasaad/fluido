@@ -280,4 +280,97 @@ TEXT-UTF16-DECODE-DEFECT (found and fixed in Phase 5)
     the mixed-run structure only loosely, so Phase 5's editing tests
     carry the strict cluster assertions.
 
+PHASE6-PROTOCOL-GENERATION-ORDERING-DEFECT (found and fixed in Phase 6)
+    Classification: OBSERVED -> FIXED (CI run 50766847609, then the
+    completed fix on the application domain in run 50773829788)
+    Source(s): the build log of runs 50766847609/50773829788; the
+    ninja dependency model; cmake/wayland_protocols.cmake.
+    Finding: wayland-scanner's client-header and private-code outputs
+    are separate add_custom_command products of the same directory;
+    ninja scheduled consuming object compilations before the header
+    commands ran (the private-code files happened to complete first),
+    so src/platform/linux/display.cpp and then the application
+    domain's window.cpp/application.cpp (impl.hpp reaches display.hpp)
+    failed with "fatal error: xdg-shell-protocol.h" non-
+    deterministically on a cold cache.
+    Fix: fluido_generate_wayland_protocols also defines one generation
+    target depending on every generated header and source
+    (OUT_GENERATION_TARGET); every consuming target (fluido_linux,
+    fluido_application, the native protocol-fixture test) does
+    add_dependencies() on it, so no consuming object can compile before
+    the scanner finished.
+    Verification: the library and native-compositor CI jobs of the
+    Phase 6 validation runs compile the platform, application and
+    protocol-fixture targets against the same generation.
+
+LABWC-HEADLESS-ADVERTISED-PEERS (the CI compositor capability set)
+    Classification: OBSERVED (the wayland_present probe's registry
+    trace of the phase0-wayland-proof artifact, run 50766847609)
+    Source(s): the wl_registry global dump the probe logs; labwc of
+    Debian trixie under WLR_BACKENDS=headless.
+    Finding: the harness compositor advertises, among others:
+    wl_seat v9, wl_data_device_manager v3, xdg_wm_base v3,
+    xdg_activation_v1, zwlr_layer_shell_v1 v4, wp_presentation v1,
+    wp_viewporter v1, wp_fractional_scale_manager_v1 v1,
+    zwp_text_input_manager_v3 v1, zwp_input_method_manager_v2 v1,
+    zwlr_virtual_pointer_manager_v1 v2, zwp_virtual_keyboard_manager_v1
+    v1, zwlr_output_manager_v1 v4, zwlr_data_control_manager_v1 v2,
+    zwlr_screencopy_manager_v1 v3.
+    Implication: the Phase 6 native suite drives the seat through the
+    compositor's own virtual-keyboard/pointer peers, plays the input-
+    method peer against text-input-v3, reconfigures the output through
+    wlr-output-management and exercises fractional-scale/viewporter on
+    the real compositor; zwlr_screencopy/data-control stay unused
+      (grim and wl-clipboard play those roles as independent processes).
+
+WLR-OUTPUT-MANAGEMENT-FRACTIONAL-SCALE
+    Classification: DOCUMENTED (the committed protocol text)
+    Source(s): protocols/wlr-output-management-unstable-v1.xml
+    (MIT-licensed wlr-protocols, upstream copyright intact), request
+    zwlr_output_configuration_head_v1.set_scale.
+    Finding: set_scale carries wl_fixed, not an integer: fractional
+    output scales (1.5) are settable through the protocol, and the
+    configuration result arrives as separate succeeded/failed events
+    (not a flags arg).
+    Implication: the native suite applies real output scales 1.5 and 2
+    through the headless compositor instead of leaving fractional
+    scaling at a deterministic-only gate; if a future runner rejects
+    a fractional apply, the fixture reports the honest compositor
+    refusal as a stage error.
+
+WLR-INPUT-METHOD-V2-COMMIT-SERIAL
+    Classification: DOCUMENTED (the committed protocol text)
+    Source(s): protocols/input-method-unstable-v2.xml, requests
+    commit_string and commit of zwp_input_method_v2 (the wlr variant
+    wlroots compositors implement; no zwp_input_method_context_v1).
+    Finding: commit_string takes only the text; the serial lives on
+    the commit request and equals the number of done events the
+    method object already received ("the value of the serial argument
+    must be equal to the number of done events already issued by that
+    object"); a mismatch means the compositor does not apply the
+    state rather than raising a protocol error.
+    Implication: the peer counts done rounds after activation and
+    echoes that count in commit.
+
+PHASE6-CONSUMER-TREE-CHECKER-GAP (found and fixed in Phase 6)
+    Classification: OBSERVED -> FIXED (the --self-test fixtures now
+    prove the rejection paths)
+    Source(s): scripts/check_dependencies.py (collect_files/scan_file
+    pre-fix), the owner's recovery briefing pointing at the gap.
+    Finding: collect_files yielded only files mapped to registered
+    domains; tests/ files belong to no domain, so they never entered
+    the scan and the documented consumer policy (public headers, own
+    local includes, designated private seams, forbidden vendor
+    includes) was unenforceable dead code - the interrupted session's
+    atspi provider fixture could include a private adapter header and
+    the embedding fixture could include the Dawn C API with no
+    violation recorded.
+    Fix: collect_files returns the consumer list too and scan_file
+    applies its consumer branch to them; CONSUMER_VENDOR_SEAM_PREFIXES
+    designates the two consumer fixtures whose vendor includes mirror
+    their library seam (tests/embedding -> the opt-in Dawn C API of
+    the embedding route, tests/platform -> libwayland-client beside
+    the generated peer bindings); the self-test builds positive and
+    negative consumer fixtures proving the enforcement and the seams.
+
 End of linux research notes.
