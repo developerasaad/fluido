@@ -229,21 +229,23 @@ void ClipboardCallbacks::selection(void* data, wl_data_device*,
 }
 
 void ClipboardCallbacks::motion(void* data, wl_data_device*,
-                                std::uint32_t, wl_fixed_t, wl_fixed_t) {
+                                std::uint32_t, wl_fixed_t x, wl_fixed_t y) {
     auto* self = static_cast<ClipboardChannel*>(data);
     if (self->drag_ != nullptr) {
-        self->drag_->on_motion();
+        self->drag_->on_motion(wl_fixed_to_double(x),
+                               wl_fixed_to_double(y));
     }
 }
 
 void ClipboardCallbacks::enter(void* data, wl_data_device*,
                                std::uint32_t serial, wl_surface* surface,
-                               wl_fixed_t, wl_fixed_t,
+                               wl_fixed_t x, wl_fixed_t y,
                                wl_data_offer* offer) {
     auto* self = static_cast<ClipboardChannel*>(data);
     wl_data_offer_accept(offer, serial, nullptr);
     if (self->drag_ != nullptr) {
-        self->drag_->on_enter(surface, offer);
+        self->drag_->on_enter(surface, offer, wl_fixed_to_double(x),
+                              wl_fixed_to_double(y));
     }
 }
 

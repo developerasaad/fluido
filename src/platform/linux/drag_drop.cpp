@@ -125,9 +125,17 @@ Result<void> DragDrop::start_drag(wl_surface* origin,
     return {};
 }
 
-void DragDrop::on_enter(wl_surface* surface, wl_data_offer* offer) {
+void DragDrop::on_enter(wl_surface* surface, wl_data_offer* offer,
+                       float x, float y) {
     target_surface_ = surface;
     target_offer_ = offer;
+    target_x_ = x;
+    target_y_ = y;
+}
+
+void DragDrop::on_motion(float x, float y) {
+    target_x_ = x;
+    target_y_ = y;
 }
 
 void DragDrop::on_leave() {
@@ -154,12 +162,16 @@ void DragDrop::drop_finished_transfers() {
 void DragDrop::receive_target_payload(
     const std::vector<std::string>& mime_types) {
     wl_surface* const surface = target_surface_;
+    const float drop_x = target_x_;
+    const float drop_y = target_y_;
     channel_->receive_offer_payload(
         target_offer_, mime_types,
-        [this, surface](Result<ClipboardChannel::Payload> payload) {
+        [this, surface, drop_x, drop_y](
+            Result<ClipboardChannel::Payload> payload) {
             if (payload.has_value() && on_drop_delivered) {
-                on_drop_delivered(surface, Drop{payload->mime_type,
-                                                payload->data});
+                on_drop_delivered(surface,
+                                  Drop{payload->mime_type,
+                                       payload->data, drop_x, drop_y});
             }
         });
 }

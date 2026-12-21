@@ -437,4 +437,26 @@ void EditingSession::complete_clipboard_read(
     }
 }
 
+void EditingSession::deliver_drop(const DragDrop& drop) {
+    // The same bounded-text policy as a completed clipboard read: the
+    // external payload inserts at the caret of the focused editable
+    // target (the release position is recorded by the host; the caret is
+    // the editing insertion point).
+    TextBuffer* buffer = live_buffer();
+    if (buffer == nullptr) {
+        return; // no focused editable target: the drop is not applicable
+    }
+    bool text_payload = false;
+    for (const std::string& mime : drop.mime_types) {
+        if (mime.rfind("text/plain", 0) == 0) {
+            text_payload = true;
+            break;
+        }
+    }
+    if (text_payload && !drop.text_utf8.empty()) {
+        (void)buffer->insert_at_caret(drop.text_utf8);
+        after_buffer_change(*buffer);
+    }
+}
+
 } // namespace fluido

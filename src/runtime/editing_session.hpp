@@ -49,6 +49,12 @@ public:
     // is the same model path.
     void apply_ime_update(const TextBuffer::ImeUpdate& update) override;
 
+    // A drop an external drag source delivered onto this session's
+    // surface (the same insert path as a completed clipboard paste: the
+    // bounded text payload inserts at the caret of the focused editable
+    // target; nothing is applicable without one).
+    void deliver_drop(const DragDrop& drop) override;
+
     // Releases the binding: cancels any composition and publishes the
     // disabled IME state.
     void deactivate();

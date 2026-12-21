@@ -101,6 +101,12 @@ public:
     // One IME update (the text-input done-event order) for the focused
     // editable target.
     virtual void apply_ime_update(const TextBuffer::ImeUpdate& update) = 0;
+    // A drop the compositor delivered onto the session's surface (an
+    // external drag source provides the payload; the position is the
+    // release point in the surface's local logical coordinates). Host-
+    // initiated like the IME updates: not the completion of a session
+    // request. A session without a focused editable target ignores it.
+    virtual void deliver_drop(const DragDrop& drop) = 0;
 };
 
 class HostServices {

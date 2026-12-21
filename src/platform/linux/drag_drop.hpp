@@ -34,10 +34,13 @@ class ClipboardChannel;
 
 class DragDrop {
 public:
-    // One delivered drop: the chosen MIME type and the bounded payload.
+    // One delivered drop: the chosen MIME type, the bounded payload and
+    // the surface-local logical position where the pointer released it.
     struct Drop {
         std::string mime_type;
         std::string data;
+        float x = 0.0F;
+        float y = 0.0F;
     };
 
     DragDrop() = default;
@@ -61,9 +64,12 @@ public:
     // The drag events the channel forwards from its data-device
     // listener. `offer` is the channel's current offer object; the
     // channel keeps its ownership (it destroys it at leave or when a
-    // newer offer arrives).
-    void on_enter(wl_surface* surface, wl_data_offer* offer);
-    void on_motion() {}
+    // newer offer arrives). `x`/`y` are the drag position in the target
+    // surface's local logical coordinates (the same space as the seat's
+    // pointer events).
+    void on_enter(wl_surface* surface, wl_data_offer* offer,
+                  float x, float y);
+    void on_motion(float x, float y);
     void on_leave();
     void on_drop();
 
@@ -99,6 +105,8 @@ private:
     // The target the pointer currently drags over (one of our surfaces).
     wl_surface* target_surface_ = nullptr;
     wl_data_offer* target_offer_ = nullptr;
+    float target_x_ = 0.0F;
+    float target_y_ = 0.0F;
 };
 
 } // namespace fluido::linux_host

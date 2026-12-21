@@ -245,6 +245,25 @@ Result<std::unique_ptr<Application>> Application::create(
         if (channel.has_value()) {
             host->drag.attach(&host->clipboard);
             host->clipboard.attach_drag(&host->drag);
+            // A completed drop reaches the session of its surface through
+            // the checked sink (the same identity-checked delivery as the
+            // IME updates; the fd pump of the payload runs on this loop
+            // thread, the owner thread, so the delivery is synchronous
+            // with the protocol event).
+            host->drag.on_drop_delivered =
+                [impl = impl.get()](wl_surface* surface,
+                                    linux_host::DragDrop::Drop payload) {
+                    const SurfaceId target = impl->surface_id_of(surface);
+                    HostServiceSink* sink = impl->services.sink();
+                    if (!target.is_valid() || sink == nullptr) {
+                        return;
+                    }
+                    if (sink->surface() == target) {
+                        sink->deliver_drop(DragDrop{
+                            Point{payload.x, payload.y},
+                            {payload.mime_type}, payload.data});
+                    }
+                };
         }
         if (impl->display.text_input_manager() != nullptr) {
             (void)host->text_input.attach(
