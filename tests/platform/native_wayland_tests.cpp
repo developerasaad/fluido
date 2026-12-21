@@ -1993,23 +1993,17 @@ int main() {
     }
 
     // --- The disconnection teardown. --------------------------------------
-    // A second application on a socket that dies: run() reports the
+    // A second application on a compositor that dies: run() reports the
     // honest native failure instead of hanging or crashing.
     {
-        // Kill this session's compositor (the harness owns it); a fresh
-        // connection to a dead socket fails at connect, and an existing
-        // connection observes the lost display.
-        const char* runtime_dir = std::getenv("XDG_RUNTIME_DIR");
-        const char* display_name = std::getenv("WAYLAND_DISPLAY");
-        if (runtime_dir != nullptr && display_name != nullptr) {
-            const std::string kill_socket =
-                std::string("sh -c 'rm -f ") + runtime_dir + "/" +
-                display_name + "'";
-            (void)std::system(kill_socket.c_str());
-        }
-        // The already-connected application observes the disconnect on
-        // its next dispatch: run() again (the conductor already quit, so
-        // this returns through the lost-display path).
+        // End the session's compositor (the harness owns it and tolerates
+        // the already-dead process in its cleanup); removing only the
+        // socket file would leave the established connection alive and
+        // the loop below would wait forever.
+        (void)run_command("pkill -x labwc");
+        // The already-connected application observes the lost display on
+        // its next dispatch round: run() again (the conductor already
+        // quit, so this returns through the lost-display path).
         const auto second = app->run();
         CHECK(!second.has_value());
         if (!second.has_value()) {
