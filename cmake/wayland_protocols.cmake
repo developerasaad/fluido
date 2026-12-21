@@ -47,7 +47,8 @@ set(FLUIDO_WAYLAND_PROTOCOL_PATHS
     wlr-layer-shell    "protocols/wlr-layer-shell-unstable-v1.xml"
     input-method       "protocols/input-method-unstable-v2.xml"
     wlr-virtual-pointer "protocols/wlr-virtual-pointer-unstable-v1.xml"
-    virtual-keyboard   "protocols/virtual-keyboard-unstable-v1.xml")
+    virtual-keyboard   "protocols/virtual-keyboard-unstable-v1.xml"
+    wlr-output-management "protocols/wlr-output-management-unstable-v1.xml")
 
 function(_fluido_protocol_xml out_var name)
     set(entries "${FLUIDO_WAYLAND_PROTOCOL_PATHS}")

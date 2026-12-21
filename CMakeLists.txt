@@ -230,6 +230,7 @@ fluido_generate_wayland_protocols(
         cursor-shape text-input xdg-decoration wlr-layer-shell
     TEST_PROTOCOLS
         input-method wlr-virtual-pointer virtual-keyboard
+        wlr-output-management
     OUT_SOURCES FLUIDO_WAYLAND_PROTOCOL_SOURCES
     OUT_TEST_SOURCES FLUIDO_WAYLAND_TEST_PROTOCOL_SOURCES
     OUT_INCLUDE_DIR FLUIDO_WAYLAND_PROTOCOL_INCLUDE_DIR
@@ -303,6 +304,10 @@ fluido_add_domain_module(
         linux)
 target_include_directories(fluido_application PRIVATE
     ${PROJECT_SOURCE_DIR}/src/platform)
+# The application units include the platform headers (impl.hpp reaches
+# display.hpp and its siblings), so the generated protocol headers must
+# exist before this domain's objects compile as well.
+add_dependencies(fluido_application ${FLUIDO_WAYLAND_PROTOCOL_GENERATION})
 
 # ---------------------------------------------------------------------------
 # The opt-in embedding domain (ARCHITECTURE.txt sections 5.1 and 7.3): the
