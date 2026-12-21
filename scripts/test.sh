@@ -195,10 +195,18 @@ suite_wayland_native() {
 
     echo "== running native_wayland_tests =="
     local NATIVE_RC=0
+    # The fixture is bounded: a silent hang (the reader-count defect of
+    # the 2026-12-21 session) must surface as a failure, never stall a
+    # validation run. A healthy full pass stays far below this bound.
     XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$COMPOSITOR_SOCKET" \
         FLUIDO_TEST_ARTIFACTS="$GALLERY_NATIVE" \
+        timeout --signal=TERM 300 \
         "$BIN/native_wayland_tests" 2>&1 | tee "$LOG/native_wayland_tests.log"
     NATIVE_RC=${PIPESTATUS[0]}
+    if ((NATIVE_RC == 124)); then
+        echo "test.sh: the native fixture exceeded its execution bound" >&2
+        NATIVE_RC=1
+    fi
     echo "native_wayland_tests: exit $NATIVE_RC"
 
     # The fixture captured the composited output itself during its run

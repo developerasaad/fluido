@@ -848,26 +848,41 @@ public:
         }) && state_.apply_succeeded;
     }
 
-    // A bounded dispatch: pumps the peer's queue for up to `ms`.
+    // A bounded dispatch: pumps the peer's queue for up to `ms`. The
+    // documented prepare/read/cancel sequence (the platform event
+    // loop's discipline): wl_display_prepare_read succeeds only on an
+    // empty queue, so the queue drains until this thread owns the read
+    // slot, and only that owner may call wl_display_read_events - a
+    // call without the slot underflows libwayland's reader count into
+    // the wait-for-another-reader condition and blocks forever (the
+    // silent peer deadlock of the 18:38 session run).
     void pump(int ms) {
         while (true) {
-            const int prepared = wl_display_prepare_read(state_.display);
-            (void)prepared;
-            wl_display_dispatch_pending(state_.display);
-            (void)wl_display_flush(state_.display);
+            while (wl_display_prepare_read(state_.display) != 0) {
+                if (wl_display_dispatch_pending(state_.display) < 0) {
+                    return; // the connection's terminal error
+                }
+            }
+            if (wl_display_flush(state_.display) < 0 && errno != EAGAIN) {
+                wl_display_cancel_read(state_.display);
+                return; // the socket died; read_events would report it
+            }
             pollfd pfd{};
             pfd.fd = wl_display_get_fd(state_.display);
             pfd.events = POLLIN;
             const int ready = ::poll(&pfd, 1, ms);
-            if (ready < 0) {
+            if (ready <= 0) {
+                // A poll error or the bounded wait elapsed: release the
+                // reservation so the next pump can own the read.
                 wl_display_cancel_read(state_.display);
                 return;
             }
-            if (ready == 0) {
-                wl_display_cancel_read(state_.display);
-                return; // the bounded wait elapsed
+            if (wl_display_read_events(state_.display) < 0) {
+                return; // terminal: EPIPE or a protocol error
             }
-            wl_display_read_events(state_.display);
+            if (wl_display_dispatch_pending(state_.display) < 0) {
+                return;
+            }
             ms = 0; // after the first blocking round only drain pending
         }
     }
