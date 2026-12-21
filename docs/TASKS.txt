@@ -33,103 +33,80 @@ Phase 2 - ACCEPTED (2026-12-19): graphics engine and GPU composition implemented
 Phase 3 - ACCEPTED (2026-12-20): material optics, appearance and animation implemented and CI-validated (run 50601501098, SHA 26bafcad); acceptance record in Git history (cc7098c) and research/rendering.txt.
 Phase 4 - ACCEPTED (2026-12-20): text, retained view system, runtime and headless execution implemented, defect-corrected and CI-validated end to end (run 50660238123, tested SHA 51e9cec, all three jobs green); acceptance record in Git history (28c349e) and research/rendering.txt.
 Phase 5 - ACCEPTED (2026-12-21): editing, semantics, host services and the snapshot pipeline implemented, defect-corrected and CI-validated end to end (run 50729628118, tested SHA 5fde8ea, all three jobs green: release 27/27 suites, ASan/UBSan 27/27, native and Wayland proofs); the 18-capture gallery validated by the harness's ink checks and by independent artifact-level pixel verification (47/47). Defect record PHASE5-TRANSLATED-DRAW-LOCAL-MAPPING in research/rendering.txt.
-Phase 6 - IN_PROGRESS (2026-12-21): pushed checkpoints 7c52035, ca4fa63, fba0cba, d3b55d2, a815707/e8518a9 (the generated-header ordering fix), 8bafcc5 (the native peer-driven Wayland suite, the AT-SPI application fixture + independent python client, the embedding GPU fixture, the consumer-tree checker enforcement, the native-compositor CI job), 217bc35..78ccb9e (the first validation rounds: the xdg-shell binding in the fixture, the DnD/AT-SPI adapters of the platform domain, the Dawn-cache save contract, the embedding-lease bytes, the negative-frame rect and the native fixture paths). CI runs 50801391561 (0c65550) and 50805643105 (78ccb9e) narrowed the embedding fixture to one remaining assertion (the inside-composite check sampled outside the drawn rectangle with an expectation computed in encoded space); this session fixed both defects at the test's owner. The owner then authorized the pipeline restructuring: manual-dispatch-only validation, one release build per run, aggregate test interface, per-configuration dependency caches, the retired Phase 0 probes (the DMA-BUF interop fixture retained as the hardware gate), the apps/ demonstration + diagnostics applications and the ready-to-run fluido-linux-x86_64.zip. Not represented as accepted.
+Phase 6 - IN_PROGRESS (2026-12-21): pushed checkpoints 7c52035, ca4fa63, fba0cba, d3b55d2, a815707/e8518a9 (the generated-header ordering fix), 8bafcc5 (the native peer-driven Wayland suite, the AT-SPI application fixture + independent python client, the embedding GPU fixture, the consumer-tree checker enforcement, the native-compositor CI job), 217bc35..78ccb9e (the first validation rounds: the xdg-shell binding in the fixture, the DnD/AT-SPI adapters of the platform domain, the Dawn-cache save contract, the embedding-lease bytes, the negative-frame rect and the native fixture paths). CI runs 50801391561 (0c65550) and 50805643105 (78ccb9e) narrowed the embedding fixture to one remaining assertion (the inside-composite check sampled outside the drawn rectangle with an expectation computed in encoded space); this session fixed both defects at the test's owner. The owner then authorized the pipeline restructuring (23aa78b): manual-dispatch-only validation, one release build per run, aggregate test interface, per-configuration dependency caches, the retired Phase 0 probes (the DMA-BUF interop fixture retained as the hardware gate), the apps/ demonstration + diagnostics applications and the ready-to-run fluido-linux-x86_64.zip. The GLib dispatch worker (7f9e6e9) and the corrected demonstration smoke path (6852618) followed; development run 50830489929 then failed on two platform defects (the demonstration watcher's stack-use-after-scope, the AT-SPI GetChildren marshalling abort), both corrected and pushed this session (2e7de8a, 4db19bb, e6396cb, 405b4d0) alongside the Wayland listener-ownership correction. Not represented as accepted.
 Phase 7 - NOT STARTED: Required controls and native design validation.
 Phase 8 - NOT STARTED: End-to-end production validation, performance and package.
 
 CURRENT CHECKPOINT
 
-Session 3 of Phase 6 (2026-12-21; recovered from the second interruption - the sandbox survived with everything pushed, next == origin/next at 78ccb9e):
+Session 4 of Phase 6 (2026-12-21; recovered from the third interruption -
+the sandbox survived, next == origin/next, every surviving correction
+located and verified before this session rebuilt anything):
 
-1. The embedding fixture defect (the last failing CI assertion, found by
-   the runs of 0c65550 and 78ccb9e): the inside-composite check sampled
-   (16,32) outside the red rectangle (which spans x,y in
-   [extent/8, extent/8 + extent/4]) and its expected bytes composited in
-   encoded space while the pipeline composites in linear light
-   (ARCHITECTURE.txt 7.4). Both fixed at the test: the sample point
-   derives from the extent now and the expectation decodes both colors,
-   premultiplies, composites and encodes exactly once (derived
-   (162,48,148) for the 128/255 red over the blue half, tolerance 2).
-   The fixture extent grew to 256x160 so the same render doubles as the
-   trusted-backdrop gallery export, and FLUIDO_EMBEDDING_CAPTURE exports
-   the verified composited bytes as a PNG for the gallery (the ordinary
-   ctest run writes nothing).
-2. The build pipeline restructuring (the owner's mandate recorded as the
-   2026-12-21 amendments of IMPLEMENTATION.txt section 4.2):
-   .github/workflows/build.yml is a single workflow_dispatch-only
-   workflow with three modes (development/full/hardware); no push, PR,
-   schedule or tag trigger exists anymore, so checkpoints never start
-   CI. development builds ONE release configuration and runs
-   dependencies -> build -> test.sh --suite all -> capture.sh ->
-   package.sh --verify-sdk -> package.sh --runtime-zip in that order,
-   with every suite, capture and package step consuming the same
-   build. full adds the separately instrumented ASan/UBSan build and
-   its foundation suite. hardware runs the diagnostics and the
-   independent DMA-BUF interop fixture and assembles the runnable
-   hardware kit.
-3. The dependency caches: keyed on hashFiles('cmake/dependencies.cmake')
-   (the pin and Dawn option set), the distro id, the g++ version and
-   the configuration (release vs sanitize) - never the root
-   CMakeLists.txt; build.sh keeps one FLUIDO_DEP_CACHE subdirectory per
-   preset so the two configurations can never reuse or overwrite each
-   other's objects; caches save only after the build step succeeded,
-   and a later test failure no longer races two jobs into one key (the
-   whole development run is one job now).
-4. The retired Phase 0 probes and their duplicate Dawn build are deleted
-   (dawn_vulkan_probe, same_device_embed, text_stack_probe,
-   wayland_present and the probes/ project); their responsibilities are
-   covered by the real framework tests of the foundation and
-   wayland-native suites. dmabuf_interop moved to tests/hardware/ and
-   links the library's own fetched Dawn build (scripts/test.sh --suite
-   hardware runs it; exit 3 records the pending hardware gate).
-5. The applications of the testing package (apps/): fluido-demo (two
-   windows incl. one translucent, the glass material showcase over an
-   original gradient/checker backdrop, the editing field with the real
-   TextBuffer/IME host route, the native popup with appearance switching
-   and spring retargeting through Surface::animate, --quit-after-ms for
-   the bounded smoke run) and fluido-diagnostics (the pinned Dawn C API
-   adapter/limits/features report with the physical-vs-software
-   distinction, real headless frame+readback timing measurements, the
-   compositor registry enumeration, the native window's confirmed
-   metrics, the GDBus accessibility-bus availability and the external
-   interop capability - enumerated, never claimed as proven).
-6. The ready-to-run package: scripts/package.sh --runtime-zip assembles
-   fluido-linux-x86_64.zip (bin/fluido-demo + bin/fluido-diagnostics,
-   the versioned libfluido.so links, the runnable test suite, the
-   reference snapshot gallery, LICENSE/, LICENSE.txt, NOTICE, BUILD.txt
-   with the exact commit/toolchain, README.txt, run.sh) and verifies it
-   by extracting into a clean directory and executing run.sh (relative
-   library resolution, prerequisite detection, CPU/text/GPU test
-   groups, the regenerated offscreen gallery, the interop fixture's
-   PROVEN/PENDING report); --verify-sdk replaces --foundation and now
-   checks every installed public header against the source set.
-7. The snapshot gallery: one directory with three manifest-labeled
-   categories - offscreen/ (the Phase 5 scenes plus the new
-   native_content_transparency premultiplied-alpha scene; the headless
-   host's alpha-policy defect fixed: step_frame overwrote a transparent
-   surface's alpha with Opaque), native/ (the wayland-native suite's
-   compositor-integrated grim captures plus the new popup-open,
-   scale-1.5 and scale-2 captures and the demonstration smoke capture)
-   and embedding/ (the trusted same-device composited render).
-8. The checker: tests/ consumer coverage extended to apps/ and
-   tests/hardware/ with designated vendor seams (the diagnostics tool
-   mirrors the embedding C API and the platform substrate; the demo
-   stays on the public surface only).
-
-Local validation of this checkpoint: every changed C++ unit (the demo,
-the diagnostics tool, the embedding/native/capture fixtures, the headless
-alpha fix) passes full -fsyntax-only -Wall -Wextra -Wpedantic against the
-public headers, the pinned webgpu.h, the generated protocol bindings and
-the vendor headers (tests/hardware/dmabuf_interop.cpp is unchanged
-content, verified by CI as the probe; the local vendor root carries no
-vulkan/gbm headers); bash -n on every script; the workflow YAML parses;
-the checker self-test and a clean real-tree check pass. The CMake changes
-get their first compile in the next dispatched run - the dispatch is the
-milestone's validation.
+1. The GDBus dispatch defect (PHASE6-GDBUS-NO-DISPATCH in
+   research/linux.txt) was corrected by 7f9e6e9: the platform domain
+   gained GlibDispatch, the one GLib main-context worker its bus
+   adapters create their connections on, so served AT-SPI interfaces and
+   the appearance portal's subscription dispatch off the Wayland loop;
+   cross-thread work crosses only through the runtime's posted-work
+   seam. The registry protocol itself was re-verified against the real
+   at-spi2-core 2.56.2 registryd source before the defect was located.
+2. The two development-validation failures of the last dispatched run
+   50830489929 (SHA 6852618; foundation 28/28 green):
+   - wayland-native failed at the demonstration smoke run, exit 139 -
+     the bounded self-exit watcher was declared inside the
+     quit_after_ms scope which ends before Application::run(); the
+     queued self-reposting copies read the destroyed object (the
+     targeted ASan round established the stack-use-after-scope
+     diagnosis and the invalid Runtime::post). Corrected by 2e7de8a
+     (the declaration lives at main's function scope now, matching the
+     audited diagnostics watcher).
+   - atspi failed at the provider's first real root GetChildren, exit
+     134: the reply passed an already-built array GVariant where
+     g_variant_new's "(a(so))" format expected a GVariantBuilder, and
+     the forwarded event body built four of the protocol's five
+     (siiva{sv}) elements. Corrected by e6396cb (the @a(so) prefix
+     passes the built variant through; the second detail is the 0 the
+     registry consumers expect; run_sync now reports whether the
+     worker actually ran the call).
+3. The Wayland listener-ownership defect (4db19bb): libwayland keeps a
+   proxy listener's user-data pointer forever and accepts exactly one
+   registration per proxy, but every platform binding class is movable
+   through Result, so listeners registered in create() named
+   construction temporaries - a long-lived session's registry,
+   configure or dismissal events would reach abandoned storage.
+   WaylandDisplay keeps its binding state in a heap Impl the moves
+   transfer; NativeSurface, XdgWindow, XdgPopup and LayerSurface arm
+   their listeners through attach() at the unique_ptr-held final
+   object. The duplicate display-listener warning is also closed at
+   its source: libwayland-client installs its own internal listener on
+   the wl_display proxy at connect time (verified against libwayland
+   1.23.1 wl_display_connect_to_fd), so an application-side
+   wl_display_add_listener is always rejected; the connection's lost
+   contract now follows the documented failure signals of roundtrip()
+   and the dispatch cycle instead.
+4. Hygiene: 405b4d0 stops tracking the compiled client bytecode and
+   gitignores the pycache directory. The recovery archive was
+   refreshed (repo.tar plus repo-history.bundle beside the working
+   tree; lost with the previous sandbox, recreated this session).
+5. Open blocker (this session's active investigation): with all
+   corrections compiled in, the local wayland-native suite's
+   demonstration smoke run passes, but the native fixture then
+   deadlocks - the main thread futex-waits with zero CPU progress
+   while labwc and the GLib worker stay alive, reproducing silently
+   rather than crashing. Under diagnosis at the fixture's source; no
+   suppression or weakened assertion will be used.
 
 NEXT ACTION
 
-Continue Phase 6 (owner-authorized, in progress): manually dispatch the development workflow (gh workflow run build.yml -f mode=development) on this checkpoint, resolve the genuine failures of the restructured pipeline at their architectural source, then dispatch the full mode (the sanitizer round) and record the acceptance evidence or the exact blockers. The Phase 0 hardware-only DMA-BUF gate remains open unless the owner closes it (the fixture ships in the testing package for the owner's hardware).
+Resolve the native fixture deadlock at its architectural source, then
+re-run scripts/test.sh --suite wayland-native --preset ci-release
+locally with bounded execution and persistent logs. With the suite
+green, manually dispatch the development workflow (the manual-dispatch
+pipeline stays untouched otherwise), resolve any genuine CI failure, and
+then dispatch the full mode (the ASan/UBSan round). The Phase 0
+hardware-only DMA-BUF gate remains open unless the owner closes it (the
+fixture ships in the testing package for the owner's hardware).
 
 TRACKER MAINTENANCE
 
