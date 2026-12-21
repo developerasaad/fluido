@@ -69,7 +69,12 @@ jobs:
                   path: build/test-artifacts/captures/
                   if-no-files-found: warn
             - name: Save Dawn dependency cache
-              if: success()
+              # The cache key covers the dependency pin and the build
+              # configuration; a later test failure does not taint the
+              # correctly built dependency, so it saves either way
+              # (otherwise every failed validation round would pay the
+              # full dependency rebuild again).
+              if: always()
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .dep-cache
@@ -188,7 +193,9 @@ jobs:
               shell: bash
               run: ./scripts/test.sh --suite atspi --preset ci-release
             - name: Save Dawn dependency cache
-              if: success()
+              # The same always-save contract as the foundation job: the
+              # key, not the test outcome, establishes cache validity.
+              if: always()
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: .dep-cache
