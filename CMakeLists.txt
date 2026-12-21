@@ -230,7 +230,7 @@ fluido_generate_wayland_protocols(
         cursor-shape text-input xdg-decoration wlr-layer-shell
         tablet
     TEST_PROTOCOLS
-        input-method wlr-virtual-pointer virtual-keyboard
+        xdg-shell input-method wlr-virtual-pointer virtual-keyboard
         wlr-output-management
     OUT_SOURCES FLUIDO_WAYLAND_PROTOCOL_SOURCES
     OUT_TEST_SOURCES FLUIDO_WAYLAND_TEST_PROTOCOL_SOURCES
