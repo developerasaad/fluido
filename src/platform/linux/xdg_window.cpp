@@ -117,6 +117,7 @@ XdgWindow::XdgWindow(XdgWindow&& other) noexcept
       pending_resizing_(other.pending_resizing_),
       pending_activated_(other.pending_activated_),
       close_requested_(other.close_requested_),
+      listener_attached_(other.listener_attached_),
       on_close_request(std::move(other.on_close_request)),
       on_activation_changed(std::move(other.on_activation_changed)) {
     other.surface_ = nullptr;
@@ -125,6 +126,7 @@ XdgWindow::XdgWindow(XdgWindow&& other) noexcept
     other.decoration_ = nullptr;
     other.configure_pending_ = false;
     other.close_requested_ = false;
+    other.listener_attached_ = false;
 }
 
 XdgWindow& XdgWindow::operator=(XdgWindow&& other) noexcept {
@@ -182,14 +184,16 @@ Result<XdgWindow> XdgWindow::create(WaylandDisplay& display,
             ErrorCode::NativeFailure,
             "XdgWindow::create: xdg_wm_base_get_xdg_surface failed"));
     }
-    xdg_surface_add_listener(window.role_, &kXdgSurfaceListener, &window);
+    // The configure listeners are armed by attach() at the final
+    // storage: libwayland keeps the user-data pointer for the proxy
+    // lifetime and accepts exactly one registration, so create() must
+    // not name this stack-local object.
     window.toplevel_ = xdg_surface_get_toplevel(window.role_);
     if (window.toplevel_ == nullptr) {
         return std::unexpected(Error(
             ErrorCode::NativeFailure,
             "XdgWindow::create: xdg_surface_get_toplevel failed"));
     }
-    xdg_toplevel_add_listener(window.toplevel_, &kToplevelListener, &window);
     if (!title.empty()) {
         xdg_toplevel_set_title(window.toplevel_, title.c_str());
     }
@@ -201,6 +205,17 @@ Result<XdgWindow> XdgWindow::create(WaylandDisplay& display,
     // Initial commit without a buffer; the first configure follows.
     surface.commit_initial();
     return window;
+}
+
+void XdgWindow::attach() {
+    if (listener_attached_ || role_ == nullptr) {
+        return;
+    }
+    xdg_surface_add_listener(role_, &kXdgSurfaceListener, this);
+    if (toplevel_ != nullptr) {
+        xdg_toplevel_add_listener(toplevel_, &kToplevelListener, this);
+    }
+    listener_attached_ = true;
 }
 
 void XdgWindow::acknowledge_configure() {

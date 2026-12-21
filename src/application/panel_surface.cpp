@@ -53,6 +53,9 @@ Result<PanelId> Application::Impl::create_panel(
         return std::unexpected(native.error());
     }
     panel->surface = std::move(*native);
+    // The surface listeners arm at the final storage (the unique_ptr-held
+    // NativePanel).
+    panel->surface.attach();
 
     linux_host::LayerSurface::Placement placement;
     switch (options.layer) {
@@ -112,6 +115,8 @@ Result<PanelId> Application::Impl::create_panel(
         return std::unexpected(role.error());
     }
     panel->role = std::move(*role);
+    // The configure/closed listeners arm at the final storage too.
+    panel->role.attach();
 
     Result<linux_host::WindowPresentation> presentation =
         linux_host::WindowPresentation::create(

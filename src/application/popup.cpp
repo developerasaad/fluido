@@ -73,6 +73,9 @@ Result<PopupId> Application::Impl::create_popup(
         return std::unexpected(native.error());
     }
     popup->surface = std::move(*native);
+    // The surface listeners arm at the final storage (the unique_ptr-held
+    // NativePopup).
+    popup->surface.attach();
 
     linux_host::XdgPopup::Anchor anchor;
     anchor.rectangle = options.anchor.rectangle;
@@ -103,6 +106,8 @@ Result<PopupId> Application::Impl::create_popup(
         return std::unexpected(role.error());
     }
     popup->role = std::move(*role);
+    // The configure/dismissal listeners arm at the final storage too.
+    popup->role.attach();
 
     Result<linux_host::WindowPresentation> presentation =
         linux_host::WindowPresentation::create(

@@ -14,6 +14,14 @@
 // preferred_buffer_scale of wl_surface v6+. Opaque and input regions are
 // set from the window's alpha policy; transparent surfaces never claim
 // opacity. Frame callbacks arm per presented frame.
+//
+// Listener lifetime: libwayland keeps the user-data pointer of a proxy
+// listener forever, and a proxy accepts exactly one listener. This
+// class is movable (created through Result), so the surface listener is
+// NOT registered by create(); the owner calls attach() once the object
+// sits at its final storage (the same contract the seat adapters follow).
+// Everything armed after attach() (fractional scale, frame callbacks)
+// already runs at the final address.
 
 #include <cstdint>
 #include <functional>
@@ -59,6 +67,8 @@ public:
     void clear_input_region();
 
     // --- Scale ---------------------------------------------------------------
+    // Arms the wl_surface listener at the final storage (exactly once).
+    void attach();
     // Attaches the fractional scale object when the manager is advertised.
     void enable_fractional_scale(WaylandDisplay& display);
     // The compositor's confirmed logical size (from the role's configure)
@@ -112,6 +122,7 @@ private:
     bool opaque_ = false;
     bool has_role_ = false;
     bool frame_ready_ = false;
+    bool listener_attached_ = false;
     std::int32_t preferred_buffer_scale_ = 0;
 };
 

@@ -5,19 +5,19 @@
 #include "display.hpp"
 
 #include <type_traits>
+#include <utility>
 
 #include <wayland-client.h>
 
 namespace fluido::linux_host {
 
-// The registry/display listener logic; a friend of WaylandDisplay so it
-// can reach the private binding state from the C callbacks.
+// The registry listener logic; a friend of WaylandDisplay so it can reach
+// the Impl state from the C callbacks. The listener data is the Impl
+// pointer: stable across every move of WaylandDisplay itself.
 struct DisplayRegistryCallbacks {
     static void global(void* data, wl_registry* registry, std::uint32_t name,
                        const char* interface, std::uint32_t version);
     static void remove(void* data, wl_registry* registry, std::uint32_t name);
-    static void error(void* data, wl_display* display, void* object,
-                      std::uint32_t code, const char* message);
 };
 
 namespace {
@@ -41,10 +41,96 @@ constexpr std::uint32_t kCursorShapeVersion = 1;
 
 } // namespace
 
+// The listener structs live at file scope: libwayland keeps the pointer.
+constexpr wl_registry_listener kRegistryListener{
+    &DisplayRegistryCallbacks::global,
+    &DisplayRegistryCallbacks::remove};
+
+// The heap state of the connection: the registry listener names this
+// object, so it must outlive every move of the WaylandDisplay wrapper.
+struct WaylandDisplay::Impl {
+    wl_display* display = nullptr;
+    wl_registry* registry = nullptr;
+    wl_compositor* compositor = nullptr;
+    wl_shm* shm = nullptr;
+    xdg_wm_base* wm_base = nullptr;
+    zwlr_layer_shell_v1* layer_shell = nullptr;
+    wp_fractional_scale_manager_v1* fractional_scale_manager = nullptr;
+    wp_viewporter* viewporter = nullptr;
+    wp_presentation* presentation = nullptr;
+    struct wl_data_device_manager* data_device_manager = nullptr;
+    struct zwp_text_input_manager_v3* text_input_manager = nullptr;
+    struct zxdg_decoration_manager_v1* decoration_manager = nullptr;
+    struct wp_cursor_shape_manager_v1* cursor_shape_manager = nullptr;
+
+    std::vector<SeatGlobal> seats;
+    std::vector<OutputGlobal> outputs;
+    DisplayCapabilities caps{};
+    std::string socket;
+    bool lost = false;
+    bool enumerated = false;
+
+    ~Impl() {
+        if (display == nullptr) {
+            return;
+        }
+        // Protocol order teardown: bound globals, then the registry, then
+        // the connection (children before the display).
+        if (cursor_shape_manager != nullptr) {
+            wp_cursor_shape_manager_v1_destroy(cursor_shape_manager);
+        }
+        if (decoration_manager != nullptr) {
+            zxdg_decoration_manager_v1_destroy(decoration_manager);
+        }
+        if (text_input_manager != nullptr) {
+            zwp_text_input_manager_v3_destroy(text_input_manager);
+        }
+        if (data_device_manager != nullptr) {
+            wl_data_device_manager_destroy(data_device_manager);
+        }
+        if (presentation != nullptr) {
+            wp_presentation_destroy(presentation);
+        }
+        if (viewporter != nullptr) {
+            wp_viewporter_destroy(viewporter);
+        }
+        if (fractional_scale_manager != nullptr) {
+            wp_fractional_scale_manager_v1_destroy(fractional_scale_manager);
+        }
+        if (layer_shell != nullptr) {
+            zwlr_layer_shell_v1_destroy(layer_shell);
+        }
+        if (wm_base != nullptr) {
+            xdg_wm_base_destroy(wm_base);
+        }
+        for (OutputGlobal& output : outputs) {
+            if (output.output != nullptr) {
+                wl_output_destroy(output.output);
+            }
+        }
+        for (SeatGlobal& seat : seats) {
+            if (seat.seat != nullptr) {
+                wl_seat_destroy(seat.seat);
+            }
+        }
+        if (shm != nullptr) {
+            wl_shm_destroy(shm);
+        }
+        if (compositor != nullptr) {
+            wl_compositor_destroy(compositor);
+        }
+        if (registry != nullptr) {
+            wl_registry_destroy(registry);
+        }
+        wl_display_disconnect(display);
+    }
+};
+
 void DisplayRegistryCallbacks::global(void* data, wl_registry* registry,
-                                     std::uint32_t name, const char* interface,
-                                     std::uint32_t version) {
-    auto* display = static_cast<WaylandDisplay*>(data);
+                                      std::uint32_t name,
+                                      const char* interface,
+                                      std::uint32_t version) {
+    auto* state = static_cast<WaylandDisplay::Impl*>(data);
     const std::string ifname = interface;
 
     // Binds one global slot once, at the supported minimum version; the
@@ -60,52 +146,52 @@ void DisplayRegistryCallbacks::global(void* data, wl_registry* registry,
     };
 
     if (ifname == "wl_compositor") {
-        bind(reinterpret_cast<void**>(&display->compositor_),
+        bind(reinterpret_cast<void**>(&state->compositor),
              &wl_compositor_interface, kCompositorVersion);
-        display->caps_.compositor = display->compositor_ != nullptr;
+        state->caps.compositor = state->compositor != nullptr;
     } else if (ifname == "wl_shm") {
-        bind(reinterpret_cast<void**>(&display->shm_), &wl_shm_interface,
+        bind(reinterpret_cast<void**>(&state->shm), &wl_shm_interface,
              kShmVersion);
-        display->caps_.shm = display->shm_ != nullptr;
+        state->caps.shm = state->shm != nullptr;
     } else if (ifname == "xdg_wm_base") {
-        bind(reinterpret_cast<void**>(&display->wm_base_),
+        bind(reinterpret_cast<void**>(&state->wm_base),
              &xdg_wm_base_interface, kWmBaseVersion);
-        display->caps_.wm_base = display->wm_base_ != nullptr;
+        state->caps.wm_base = state->wm_base != nullptr;
     } else if (ifname == "zwlr_layer_shell_v1") {
-        bind(reinterpret_cast<void**>(&display->layer_shell_),
+        bind(reinterpret_cast<void**>(&state->layer_shell),
              &zwlr_layer_shell_v1_interface, kLayerShellVersion);
-        display->caps_.layer_shell = display->layer_shell_ != nullptr;
+        state->caps.layer_shell = state->layer_shell != nullptr;
     } else if (ifname == "wp_fractional_scale_manager_v1") {
-        bind(reinterpret_cast<void**>(&display->fractional_scale_manager_),
+        bind(reinterpret_cast<void**>(&state->fractional_scale_manager),
              &wp_fractional_scale_manager_v1_interface,
              kFractionalScaleVersion);
-        display->caps_.fractional_scale =
-            display->fractional_scale_manager_ != nullptr;
+        state->caps.fractional_scale =
+            state->fractional_scale_manager != nullptr;
     } else if (ifname == "wp_viewporter") {
-        bind(reinterpret_cast<void**>(&display->viewporter_),
+        bind(reinterpret_cast<void**>(&state->viewporter),
              &wp_viewporter_interface, kViewporterVersion);
-        display->caps_.viewporter = display->viewporter_ != nullptr;
+        state->caps.viewporter = state->viewporter != nullptr;
     } else if (ifname == "wp_presentation") {
-        bind(reinterpret_cast<void**>(&display->presentation_),
+        bind(reinterpret_cast<void**>(&state->presentation),
              &wp_presentation_interface, kPresentationVersion);
-        display->caps_.presentation_time = display->presentation_ != nullptr;
+        state->caps.presentation_time = state->presentation != nullptr;
     } else if (ifname == "wl_data_device_manager") {
-        bind(reinterpret_cast<void**>(&display->data_device_manager_),
+        bind(reinterpret_cast<void**>(&state->data_device_manager),
              &wl_data_device_manager_interface, kDataDeviceManagerVersion);
-        display->caps_.data_device_manager =
-            display->data_device_manager_ != nullptr;
+        state->caps.data_device_manager =
+            state->data_device_manager != nullptr;
     } else if (ifname == "zwp_text_input_manager_v3") {
-        bind(reinterpret_cast<void**>(&display->text_input_manager_),
+        bind(reinterpret_cast<void**>(&state->text_input_manager),
              &zwp_text_input_manager_v3_interface, kTextInputVersion);
-        display->caps_.text_input_v3 = display->text_input_manager_ != nullptr;
+        state->caps.text_input_v3 = state->text_input_manager != nullptr;
     } else if (ifname == "zxdg_decoration_manager_v1") {
-        bind(reinterpret_cast<void**>(&display->decoration_manager_),
+        bind(reinterpret_cast<void**>(&state->decoration_manager),
              &zxdg_decoration_manager_v1_interface, kDecorationVersion);
-        display->caps_.xdg_decoration = display->decoration_manager_ != nullptr;
+        state->caps.xdg_decoration = state->decoration_manager != nullptr;
     } else if (ifname == "wp_cursor_shape_manager_v1") {
-        bind(reinterpret_cast<void**>(&display->cursor_shape_manager_),
+        bind(reinterpret_cast<void**>(&state->cursor_shape_manager),
              &wp_cursor_shape_manager_v1_interface, kCursorShapeVersion);
-        display->caps_.cursor_shape = display->cursor_shape_manager_ != nullptr;
+        state->caps.cursor_shape = state->cursor_shape_manager != nullptr;
     } else if (ifname == "wl_seat") {
         SeatGlobal seat;
         seat.name = name;
@@ -115,7 +201,7 @@ void DisplayRegistryCallbacks::global(void* data, wl_registry* registry,
         seat.seat = static_cast<wl_seat*>(
             wl_registry_bind(registry, name, &wl_seat_interface, bound));
         if (seat.seat != nullptr) {
-            display->seats_.push_back(seat);
+            state->seats.push_back(seat);
         }
     } else if (ifname == "wl_output") {
         OutputGlobal output;
@@ -125,178 +211,81 @@ void DisplayRegistryCallbacks::global(void* data, wl_registry* registry,
         output.output = static_cast<wl_output*>(
             wl_registry_bind(registry, name, &wl_output_interface, bound));
         if (output.output != nullptr) {
-            display->outputs_.push_back(output);
+            state->outputs.push_back(output);
         }
     }
 }
 
 void DisplayRegistryCallbacks::remove(void* data, wl_registry*,
-                                     std::uint32_t name) {
-    auto* display = static_cast<WaylandDisplay*>(data);
-    for (SeatGlobal& seat : display->seats_) {
+                                      std::uint32_t name) {
+    auto* state = static_cast<WaylandDisplay::Impl*>(data);
+    for (SeatGlobal& seat : state->seats) {
         if (seat.name == name) {
             seat.removed = true;
         }
     }
-    for (OutputGlobal& output : display->outputs_) {
+    for (OutputGlobal& output : state->outputs) {
         if (output.name == name) {
             output.removed = true;
         }
     }
 }
 
-void DisplayRegistryCallbacks::error(void* data, wl_display*, void*,
-                                    std::uint32_t, const char*) {
-    // The protocol error is unrecoverable for this connection; the owner
-    // tears down instead of presenting further frames.
-    static_cast<WaylandDisplay*>(data)->lost_ = true;
-}
+WaylandDisplay::WaylandDisplay() = default;
 
-// The listener structs live at file scope: libwayland keeps the pointer.
-constexpr wl_registry_listener kRegistryListener{
-    &DisplayRegistryCallbacks::global, &DisplayRegistryCallbacks::remove};
-constexpr wl_display_listener kDisplayListener{
-    &DisplayRegistryCallbacks::error, nullptr};
-
-WaylandDisplay::WaylandDisplay(WaylandDisplay&& other) noexcept
-    : display_(other.display_),
-      registry_(other.registry_),
-      compositor_(other.compositor_),
-      shm_(other.shm_),
-      wm_base_(other.wm_base_),
-      layer_shell_(other.layer_shell_),
-      fractional_scale_manager_(other.fractional_scale_manager_),
-      viewporter_(other.viewporter_),
-      presentation_(other.presentation_),
-      data_device_manager_(other.data_device_manager_),
-      text_input_manager_(other.text_input_manager_),
-      decoration_manager_(other.decoration_manager_),
-      cursor_shape_manager_(other.cursor_shape_manager_),
-      seats_(std::move(other.seats_)),
-      outputs_(std::move(other.outputs_)),
-      caps_(other.caps_),
-      socket_(std::move(other.socket_)),
-      lost_(other.lost_),
-      enumerated_(other.enumerated_) {
-    other.display_ = nullptr;
-    other.registry_ = nullptr;
-    other.compositor_ = nullptr;
-    other.shm_ = nullptr;
-    other.wm_base_ = nullptr;
-    other.layer_shell_ = nullptr;
-    other.fractional_scale_manager_ = nullptr;
-    other.viewporter_ = nullptr;
-    other.presentation_ = nullptr;
-    other.data_device_manager_ = nullptr;
-    other.text_input_manager_ = nullptr;
-    other.decoration_manager_ = nullptr;
-    other.cursor_shape_manager_ = nullptr;
-    other.seats_.clear();
-    other.outputs_.clear();
-    other.lost_ = false;
-    other.enumerated_ = false;
-}
+WaylandDisplay::WaylandDisplay(WaylandDisplay&& other) noexcept = default;
 
 WaylandDisplay& WaylandDisplay::operator=(WaylandDisplay&& other) noexcept {
     if (this != &other) {
-        this->~WaylandDisplay();
-        new (this) WaylandDisplay(std::move(other));
+        impl_ = std::move(other.impl_);
     }
     return *this;
 }
 
-WaylandDisplay::~WaylandDisplay() {
-    if (display_ == nullptr) {
-        return;
-    }
-    // Protocol order teardown: bound globals, then the registry, then the
-    // connection (children before the display).
-    if (cursor_shape_manager_ != nullptr) {
-        wp_cursor_shape_manager_v1_destroy(cursor_shape_manager_);
-    }
-    if (decoration_manager_ != nullptr) {
-        zxdg_decoration_manager_v1_destroy(decoration_manager_);
-    }
-    if (text_input_manager_ != nullptr) {
-        zwp_text_input_manager_v3_destroy(text_input_manager_);
-    }
-    if (data_device_manager_ != nullptr) {
-        wl_data_device_manager_destroy(data_device_manager_);
-    }
-    if (presentation_ != nullptr) {
-        wp_presentation_destroy(presentation_);
-    }
-    if (viewporter_ != nullptr) {
-        wp_viewporter_destroy(viewporter_);
-    }
-    if (fractional_scale_manager_ != nullptr) {
-        wp_fractional_scale_manager_v1_destroy(fractional_scale_manager_);
-    }
-    if (layer_shell_ != nullptr) {
-        zwlr_layer_shell_v1_destroy(layer_shell_);
-    }
-    if (wm_base_ != nullptr) {
-        xdg_wm_base_destroy(wm_base_);
-    }
-    for (OutputGlobal& output : outputs_) {
-        if (output.output != nullptr) {
-            wl_output_destroy(output.output);
-        }
-    }
-    for (SeatGlobal& seat : seats_) {
-        if (seat.seat != nullptr) {
-            wl_seat_destroy(seat.seat);
-        }
-    }
-    if (shm_ != nullptr) {
-        wl_shm_destroy(shm_);
-    }
-    if (compositor_ != nullptr) {
-        wl_compositor_destroy(compositor_);
-    }
-    if (registry_ != nullptr) {
-        wl_registry_destroy(registry_);
-    }
-    wl_display_disconnect(display_);
-}
+WaylandDisplay::~WaylandDisplay() = default;
 
 Result<WaylandDisplay> WaylandDisplay::connect(const std::string& socket) {
     WaylandDisplay display;
-    display.socket_ = socket.empty() ? "(session default)" : socket;
-    display.display_ =
+    display.impl_ = std::make_unique<Impl>();
+    Impl& state = *display.impl_;
+    state.socket = socket.empty() ? "(session default)" : socket;
+    state.display =
         wl_display_connect(socket.empty() ? nullptr : socket.c_str());
-    if (display.display_ == nullptr) {
+    if (state.display == nullptr) {
         return std::unexpected(Error(
             ErrorCode::NativeFailure,
             "WaylandDisplay::connect: no compositor at WAYLAND_DISPLAY=" +
                 (socket.empty() ? std::string("(session default)")
                                 : socket)));
     }
-    display.registry_ = wl_display_get_registry(display.display_);
-    if (display.registry_ == nullptr) {
+    state.registry = wl_display_get_registry(state.display);
+    if (state.registry == nullptr) {
         return std::unexpected(Error(
             ErrorCode::NativeFailure,
             "WaylandDisplay::connect: wl_display_get_registry failed"));
     }
-    wl_registry_add_listener(display.registry_, &kRegistryListener, &display);
-    wl_display_add_listener(display.display_, &kDisplayListener, &display);
+    // The registry listener names the heap Impl: the enumeration runs
+    // during connect's roundtrips and later add/remove events of a
+    // long-lived session still reach the live state after WaylandDisplay
+    // moves into its owner's storage.
+    wl_registry_add_listener(state.registry, &kRegistryListener, &state);
     // Two roundtrips: the first delivers the globals, the second the
     // bind-follow-up events (seat capabilities, output details).
-    wl_display_roundtrip(display.display_);
-    wl_display_roundtrip(display.display_);
-    if (display.lost_) {
+    if (wl_display_roundtrip(state.display) < 0 ||
+        wl_display_roundtrip(state.display) < 0 ||
+        wl_display_get_error(state.display) != 0) {
         return std::unexpected(Error(
             ErrorCode::NativeFailure,
-            "WaylandDisplay::connect: the compositor raised a protocol "
-            "error during enumeration"));
+            "WaylandDisplay::connect: the connection or the compositor "
+            "raised an error during enumeration"));
     }
-    display.caps_.seat_count =
-        static_cast<std::uint32_t>(display.seats_.size());
-    display.caps_.output_count =
-        static_cast<std::uint32_t>(display.outputs_.size());
-    display.enumerated_ = true;
-    if (!display.caps_.compositor || !display.caps_.shm ||
-        !display.caps_.wm_base) {
+    state.caps.seat_count =
+        static_cast<std::uint32_t>(state.seats.size());
+    state.caps.output_count =
+        static_cast<std::uint32_t>(state.outputs.size());
+    state.enumerated = true;
+    if (!state.caps.compositor || !state.caps.shm ||
+        !state.caps.wm_base) {
         return std::unexpected(Error(
             ErrorCode::Unsupported,
             "WaylandDisplay::connect: the compositor lacks a required "
@@ -308,9 +297,83 @@ Result<WaylandDisplay> WaylandDisplay::connect(const std::string& socket) {
 }
 
 void WaylandDisplay::roundtrip() {
-    if (display_ != nullptr && !lost_) {
-        wl_display_roundtrip(display_);
+    if (impl_ == nullptr || impl_->display == nullptr || impl_->lost) {
+        return;
     }
+    if (wl_display_roundtrip(impl_->display) < 0 ||
+        wl_display_get_error(impl_->display) != 0) {
+        // A failed roundtrip is terminal for the connection; the owner
+        // observes lost() and tears down instead of presenting into the
+        // dead socket. (The wl_display proxy's listener slot belongs to
+        // libwayland's internal error/delete_id handler, so an
+        // application listener cannot be the source here; the documented
+        // failure contract of the call itself is the honest signal.)
+        impl_->lost = true;
+    }
+}
+
+wl_display* WaylandDisplay::get() const noexcept {
+    return impl_ == nullptr ? nullptr : impl_->display;
+}
+wl_compositor* WaylandDisplay::compositor() const noexcept {
+    return impl_ == nullptr ? nullptr : impl_->compositor;
+}
+wl_shm* WaylandDisplay::shm() const noexcept {
+    return impl_ == nullptr ? nullptr : impl_->shm;
+}
+xdg_wm_base* WaylandDisplay::wm_base() const noexcept {
+    return impl_ == nullptr ? nullptr : impl_->wm_base;
+}
+zwlr_layer_shell_v1* WaylandDisplay::layer_shell() const noexcept {
+    return impl_ == nullptr ? nullptr : impl_->layer_shell;
+}
+wp_fractional_scale_manager_v1*
+WaylandDisplay::fractional_scale_manager() const noexcept {
+    return impl_ == nullptr ? nullptr : impl_->fractional_scale_manager;
+}
+wp_viewporter* WaylandDisplay::viewporter() const noexcept {
+    return impl_ == nullptr ? nullptr : impl_->viewporter;
+}
+wp_presentation* WaylandDisplay::presentation() const noexcept {
+    return impl_ == nullptr ? nullptr : impl_->presentation;
+}
+struct wl_data_device_manager* WaylandDisplay::data_device_manager() const
+    noexcept {
+    return impl_ == nullptr ? nullptr : impl_->data_device_manager;
+}
+struct zwp_text_input_manager_v3* WaylandDisplay::text_input_manager() const
+    noexcept {
+    return impl_ == nullptr ? nullptr : impl_->text_input_manager;
+}
+struct zxdg_decoration_manager_v1* WaylandDisplay::decoration_manager() const
+    noexcept {
+    return impl_ == nullptr ? nullptr : impl_->decoration_manager;
+}
+struct wp_cursor_shape_manager_v1* WaylandDisplay::cursor_shape_manager()
+    const noexcept {
+    return impl_ == nullptr ? nullptr : impl_->cursor_shape_manager;
+}
+const DisplayCapabilities& WaylandDisplay::capabilities() const noexcept {
+    static const DisplayCapabilities none{};
+    return impl_ == nullptr ? none : impl_->caps;
+}
+const std::vector<SeatGlobal>& WaylandDisplay::seats() const noexcept {
+    static const std::vector<SeatGlobal> none{};
+    return impl_ == nullptr ? none : impl_->seats;
+}
+const std::vector<OutputGlobal>& WaylandDisplay::outputs() const noexcept {
+    static const std::vector<OutputGlobal> none{};
+    return impl_ == nullptr ? none : impl_->outputs;
+}
+bool WaylandDisplay::lost() const noexcept {
+    return impl_ == nullptr || impl_->lost;
+}
+bool WaylandDisplay::enumerated() const noexcept {
+    return impl_ != nullptr && impl_->enumerated;
+}
+const std::string& WaylandDisplay::socket_name() const noexcept {
+    static const std::string none;
+    return impl_ == nullptr ? none : impl_->socket;
 }
 
 } // namespace fluido::linux_host

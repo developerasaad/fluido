@@ -9,6 +9,13 @@
 // xdg_surface/xdg_toplevel pair of a NativeSurface, drives the
 // initial-commit/configure/ack sequence, separates requested from
 // compositor-confirmed state and reports close requests with a veto.
+//
+// Listener lifetime: libwayland keeps a proxy listener's user-data
+// pointer forever and accepts exactly one registration per proxy. This
+// class is movable (created through Result), so create() does not
+// register the configure listeners; the owner calls attach() at the
+// final storage, before the first event-loop dispatch can deliver a
+// configure.
 
 #include <cstdint>
 #include <functional>
@@ -42,6 +49,11 @@ public:
     [[nodiscard]] static Result<XdgWindow> create(
         WaylandDisplay& display, NativeSurface& surface,
         const std::string& title, const std::string& app_id);
+
+    // Arms the configure/close listeners at the final storage (exactly
+    // once). The owner calls this after moving the object home and
+    // before any event-loop dispatch.
+    void attach();
 
     // Applies a pending configure and acknowledges it; call exactly once
     // per delivered configure, at the point the window can resize (the
@@ -99,6 +111,7 @@ private:
     bool pending_resizing_ = false;
     bool pending_activated_ = false;
     bool close_requested_ = false;
+    bool listener_attached_ = false;
 };
 
 } // namespace fluido::linux_host

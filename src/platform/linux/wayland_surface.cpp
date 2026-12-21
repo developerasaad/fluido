@@ -97,6 +97,7 @@ NativeSurface::NativeSurface(NativeSurface&& other) noexcept
       opaque_(other.opaque_),
       has_role_(other.has_role_),
       frame_ready_(other.frame_ready_),
+      listener_attached_(other.listener_attached_),
       preferred_buffer_scale_(other.preferred_buffer_scale_) {
     other.display_ = nullptr;
     other.surface_ = nullptr;
@@ -152,7 +153,10 @@ Result<NativeSurface> NativeSurface::create(WaylandDisplay& display,
             ErrorCode::NativeFailure,
             "NativeSurface::create: wl_compositor_create_surface failed"));
     }
-    wl_surface_add_listener(created.surface_, &kSurfaceListener, &created);
+    // The surface listener is NOT armed here: libwayland keeps the
+    // listener's user-data pointer for the proxy's lifetime and accepts
+    // exactly one registration, so it must name the final storage.
+    // attach() arms it after the owner moved this object home.
 
     // An opaque window declares its full area opaque; a translucent one
     // never claims opacity (the compositor blends what is behind it).
@@ -165,6 +169,14 @@ Result<NativeSurface> NativeSurface::create(WaylandDisplay& display,
         wl_region_destroy(region);
     }
     return created;
+}
+
+void NativeSurface::attach() {
+    if (surface_ == nullptr || listener_attached_) {
+        return;
+    }
+    wl_surface_add_listener(surface_, &kSurfaceListener, this);
+    listener_attached_ = true;
 }
 
 void NativeSurface::set_input_region(const Rect& logical_region) {

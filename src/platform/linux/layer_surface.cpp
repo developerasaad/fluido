@@ -47,12 +47,14 @@ LayerSurface::LayerSurface(LayerSurface&& other) noexcept
       configure_pending_(other.configure_pending_),
       pending_width_(other.pending_width_),
       pending_height_(other.pending_height_),
-      closed_(other.closed_) {
+      closed_(other.closed_),
+      listener_attached_(other.listener_attached_) {
     on_closed = std::move(other.on_closed);
     other.surface_ = nullptr;
     other.role_ = nullptr;
     other.configure_pending_ = false;
     other.closed_ = false;
+    other.listener_attached_ = false;
 }
 
 LayerSurface& LayerSurface::operator=(LayerSurface&& other) noexcept {
@@ -97,8 +99,10 @@ Result<LayerSurface> LayerSurface::create(WaylandDisplay& display,
             ErrorCode::NativeFailure,
             "LayerSurface::create: get_layer_surface failed"));
     }
-    zwlr_layer_surface_v1_add_listener(created.role_, &kLayerListener,
-                                       &created);
+    // The configure/closed listeners are armed by attach() at the final
+    // storage: libwayland keeps the user-data pointer for the proxy
+    // lifetime and accepts exactly one registration, so create() must
+    // not name this stack-local object.
 
     std::uint32_t anchor = 0; // no edges anchored yet
     if (placement.anchor_top) {
@@ -137,6 +141,14 @@ Result<LayerSurface> LayerSurface::create(WaylandDisplay& display,
     // placement.
     surface.commit_initial();
     return created;
+}
+
+void LayerSurface::attach() {
+    if (listener_attached_ || role_ == nullptr) {
+        return;
+    }
+    zwlr_layer_surface_v1_add_listener(role_, &kLayerListener, this);
+    listener_attached_ = true;
 }
 
 void LayerSurface::acknowledge_configure() {

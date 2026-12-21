@@ -10,8 +10,27 @@
 // minimum of the compositor's advertised version and the versions this
 // implementation supports. Removed globals and a lost connection are
 // reported to the owner; no invented capability.
+//
+// Listener lifetime: libwayland keeps a proxy listener's user-data
+// pointer forever and accepts exactly one registration per proxy, and
+// this class is movable (created through Result and moved into its
+// owner's storage). All binding state therefore lives in a heap Impl
+// that the moves transfer, and the registry listener names the Impl; a
+// later global add/remove of a long-lived session reaches the live
+// object, not the abandoned storage of a construction temporary.
+//
+// Display errors: libwayland-client installs its own internal listener
+// on the wl_display proxy at connect time (verified against libwayland
+// 1.23.1 wl_display_connect_to_fd), so an application-side
+// wl_display_add_listener registration is always rejected with the
+// "proxy already has listener" warning. The connection state is watched
+// through the documented failure contract instead: roundtrip() checks
+// the wl_display_roundtrip result and wl_display_get_error, and the
+// event loop's prepare/read/flush cycle treats a dispatch failure as the
+// terminal condition.
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -45,7 +64,7 @@ struct OutputGlobal {
 
 // One advertised seat.
 struct SeatGlobal {
-    std::uint32_t name = 0;
+    std::uint32_t name = 0; // registry name
     wl_seat* seat = nullptr;
     std::uint32_t version = 0;
     bool removed = false;
@@ -71,7 +90,7 @@ struct DisplayCapabilities {
 
 class WaylandDisplay {
 public:
-    WaylandDisplay() = default;
+    WaylandDisplay();
     WaylandDisplay(WaylandDisplay&&) noexcept;
     WaylandDisplay& operator=(WaylandDisplay&&) noexcept;
     ~WaylandDisplay();
@@ -83,79 +102,45 @@ public:
         const std::string& socket = "");
 
     // Blocks until all requests are processed (used at registration points
-    // only; the event loop owns the steady-state dispatch).
+    // only; the event loop owns the steady-state dispatch). A failed
+    // roundtrip marks the connection lost.
     void roundtrip();
 
-    wl_display* get() const noexcept { return display_; }
-    wl_compositor* compositor() const noexcept { return compositor_; }
-    wl_shm* shm() const noexcept { return shm_; }
-    xdg_wm_base* wm_base() const noexcept { return wm_base_; }
-    zwlr_layer_shell_v1* layer_shell() const noexcept {
-        return layer_shell_;
-    }
-    wp_fractional_scale_manager_v1* fractional_scale_manager() const noexcept {
-        return fractional_scale_manager_;
-    }
-    wp_viewporter* viewporter() const noexcept { return viewporter_; }
-    wp_presentation* presentation() const noexcept {
-        return presentation_;
-    }
-    struct wl_data_device_manager* data_device_manager() const noexcept {
-        return data_device_manager_;
-    }
-    struct zwp_text_input_manager_v3* text_input_manager() const noexcept {
-        return text_input_manager_;
-    }
-    struct zxdg_decoration_manager_v1* decoration_manager() const noexcept {
-        return decoration_manager_;
-    }
-    struct wp_cursor_shape_manager_v1* cursor_shape_manager() const noexcept {
-        return cursor_shape_manager_;
-    }
+    wl_display* get() const noexcept;
+    wl_compositor* compositor() const noexcept;
+    wl_shm* shm() const noexcept;
+    xdg_wm_base* wm_base() const noexcept;
+    zwlr_layer_shell_v1* layer_shell() const noexcept;
+    wp_fractional_scale_manager_v1* fractional_scale_manager() const noexcept;
+    wp_viewporter* viewporter() const noexcept;
+    wp_presentation* presentation() const noexcept;
+    struct wl_data_device_manager* data_device_manager() const noexcept;
+    struct zwp_text_input_manager_v3* text_input_manager() const noexcept;
+    struct zxdg_decoration_manager_v1* decoration_manager() const noexcept;
+    struct wp_cursor_shape_manager_v1* cursor_shape_manager() const noexcept;
 
-    const DisplayCapabilities& capabilities() const noexcept { return caps_; }
-    const std::vector<SeatGlobal>& seats() const noexcept { return seats_; }
-    const std::vector<OutputGlobal>& outputs() const noexcept {
-        return outputs_;
-    }
+    const DisplayCapabilities& capabilities() const noexcept;
+    const std::vector<SeatGlobal>& seats() const noexcept;
+    const std::vector<OutputGlobal>& outputs() const noexcept;
 
-    // The connection was lost (a display error was observed); the
-    // application tears its windows down instead of presenting into a dead
-    // socket.
-    bool lost() const noexcept { return lost_; }
+    // The connection was lost (a roundtrip or dispatch error was
+    // observed); the application tears its windows down instead of
+    // presenting into a dead socket.
+    bool lost() const noexcept;
 
     // The initial registry enumeration finished (at least one roundtrip
     // ran; the first prepare/dispatch cycle completes the seat/output
     // details lazily and this stays false until the initial events
     // arrived).
-    bool enumerated() const noexcept { return enumerated_; }
+    bool enumerated() const noexcept;
 
     // Socket identity for diagnostics.
-    const std::string& socket_name() const noexcept { return socket_; }
+    const std::string& socket_name() const noexcept;
 
 private:
     friend struct DisplayRegistryCallbacks; // defined in display.cpp
-
-    wl_display* display_ = nullptr;
-    wl_registry* registry_ = nullptr;
-    wl_compositor* compositor_ = nullptr;
-    wl_shm* shm_ = nullptr;
-    xdg_wm_base* wm_base_ = nullptr;
-    zwlr_layer_shell_v1* layer_shell_ = nullptr;
-    wp_fractional_scale_manager_v1* fractional_scale_manager_ = nullptr;
-    wp_viewporter* viewporter_ = nullptr;
-    wp_presentation* presentation_ = nullptr;
-    struct wl_data_device_manager* data_device_manager_ = nullptr;
-    struct zwp_text_input_manager_v3* text_input_manager_ = nullptr;
-    struct zxdg_decoration_manager_v1* decoration_manager_ = nullptr;
-    struct wp_cursor_shape_manager_v1* cursor_shape_manager_ = nullptr;
-
-    std::vector<SeatGlobal> seats_;
-    std::vector<OutputGlobal> outputs_;
-    DisplayCapabilities caps_{};
-    std::string socket_;
-    bool lost_ = false;
-    bool enumerated_ = false;
+    struct Impl; // the heap state the registry listener names
+    std::unique_ptr<Impl> impl_;
 };
 
 } // namespace fluido::linux_host

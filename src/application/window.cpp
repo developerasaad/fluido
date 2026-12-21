@@ -54,6 +54,9 @@ Result<WindowId> Application::Impl::create_window(
         return std::unexpected(native.error());
     }
     window->surface = std::move(*native);
+    // The surface listeners arm at the final storage (the unique_ptr-held
+    // NativeWindow), never at a construction temporary.
+    window->surface.attach();
 
     // The role assigns the xdg lifecycle; the initial commit without a
     // buffer draws the compositor's first configure.
@@ -64,6 +67,8 @@ Result<WindowId> Application::Impl::create_window(
         return std::unexpected(role.error());
     }
     window->role = std::move(*role);
+    // The configure/close listeners arm at the final storage too.
+    window->role.attach();
     if (options.min_size.is_valid() && !options.min_size.is_empty()) {
         window->role.set_min_size(
             static_cast<std::int32_t>(options.min_size.width),

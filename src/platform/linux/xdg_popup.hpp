@@ -62,6 +62,10 @@ public:
         wl_surface* parent_wl_surface, xdg_surface* parent_role,
         const Anchor& anchor, wl_seat* seat, std::uint32_t grab_serial);
 
+    // Arms the configure/dismissal listeners at the final storage
+    // (exactly once), before the first event-loop dispatch.
+    void attach();
+
     // Whether the compositor dismissed the popup (popup_done): the owner
     // destroys the popup and restores focus; the forced close cannot be
     // vetoed (ARCHITECTURE.txt section 5.3).
@@ -87,6 +91,7 @@ private:
     Anchor anchor_{};
     Placement placement_{};
     bool dismissed_ = false;
+    bool listener_attached_ = false;
     std::uint32_t reposition_token_ = 0;
 };
 

@@ -68,6 +68,10 @@ public:
         WaylandDisplay& display, NativeSurface& surface, wl_output* output,
         const Placement& placement);
 
+    // Arms the configure/closed listeners at the final storage (exactly
+    // once), before the first event-loop dispatch.
+    void attach();
+
     // Applies the pending configure and acknowledges it (the compositor
     // serial ack precedes the next commit); call exactly once per
     // delivered configure.
@@ -87,6 +91,7 @@ private:
     std::int32_t pending_width_ = 0;
     std::int32_t pending_height_ = 0;
     bool closed_ = false;
+    bool listener_attached_ = false;
 };
 
 } // namespace fluido::linux_host

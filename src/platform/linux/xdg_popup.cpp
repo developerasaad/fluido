@@ -68,6 +68,7 @@ XdgPopup::XdgPopup(XdgPopup&& other) noexcept
       anchor_(other.anchor_),
       placement_(other.placement_),
       dismissed_(other.dismissed_),
+      listener_attached_(other.listener_attached_),
       reposition_token_(other.reposition_token_) {
     on_dismissed = std::move(other.on_dismissed);
     other.surface_ = nullptr;
@@ -75,6 +76,7 @@ XdgPopup::XdgPopup(XdgPopup&& other) noexcept
     other.popup_ = nullptr;
     other.positioner_ = nullptr;
     other.dismissed_ = false;
+    other.listener_attached_ = false;
 }
 
 XdgPopup& XdgPopup::operator=(XdgPopup&& other) noexcept {
@@ -198,7 +200,10 @@ Result<XdgPopup> XdgPopup::create(WaylandDisplay& display,
             ErrorCode::NativeFailure,
             "XdgPopup::create: xdg_surface creation failed"));
     }
-    xdg_surface_add_listener(created.role_, &kPopupSurfaceListener, &created);
+    // The configure/dismissal listeners are armed by attach() at the
+    // final storage: libwayland keeps the user-data pointer for the
+    // proxy lifetime and accepts exactly one registration, so create()
+    // must not name this stack-local object.
     created.popup_ =
         xdg_surface_get_popup(created.role_, parent_role, created.positioner_);
     if (created.popup_ == nullptr) {
@@ -206,7 +211,6 @@ Result<XdgPopup> XdgPopup::create(WaylandDisplay& display,
             ErrorCode::NativeFailure,
             "XdgPopup::create: xdg_surface_get_popup failed"));
     }
-    xdg_popup_add_listener(created.popup_, &kPopupListener, &created);
     surface.mark_role_assigned();
 
     // A grabbing popup takes the pointer with the arming press's serial;
@@ -221,6 +225,17 @@ Result<XdgPopup> XdgPopup::create(WaylandDisplay& display,
     surface.commit_initial();
     (void)parent_wl_surface;
     return created;
+}
+
+void XdgPopup::attach() {
+    if (listener_attached_ || role_ == nullptr) {
+        return;
+    }
+    xdg_surface_add_listener(role_, &kPopupSurfaceListener, this);
+    if (popup_ != nullptr) {
+        xdg_popup_add_listener(popup_, &kPopupListener, this);
+    }
+    listener_attached_ = true;
 }
 
 void XdgPopup::reposition(const Anchor& anchor) {
