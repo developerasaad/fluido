@@ -544,8 +544,9 @@ Result<SceneCapture> editing_scene(const std::string& stem,
     // the selection highlight (or, in the composing state, the preedit
     // underline that replaces it) must actually appear; the plain-draw
     // route once dropped every translated fill.
-    const ColorRoles& palette =
-        AppearanceSnapshot::resolve(appearance_prefs(dark), 1).colors();
+    const AppearanceSnapshot appearance =
+        AppearanceSnapshot::resolve(appearance_prefs(dark), 1);
+    const ColorRoles& palette = appearance.colors();
     out.ink_checks = {
         {40, 60, 380, 40, palette.field, 8, 100, "field fill"},
     };
