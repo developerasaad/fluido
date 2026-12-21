@@ -14,8 +14,10 @@ fn fs_layer(fs_in: VsOut) -> @location(0) vec4f {
     return layer * p.color.a;
 }
 
-@fragment
-fn fs_output(fs_in: VsOut) -> @location(0) vec4f {
+// The single output conversion body shared by the RGBA and BGRA entry
+// points (an entry point cannot be the target of a call in WGSL, so the
+// two store orders wrap one plain function).
+fn output_converted(fs_in: VsOut) -> vec4f {
     let p = params[u32(fs_in.instance)];
     let c = textureSampleLevel(source_texture, source_sampler, fs_in.uv, 0.0);
     let mode = p.shape.x;
@@ -49,12 +51,18 @@ fn fs_output(fs_in: VsOut) -> @location(0) vec4f {
     return c;
 }
 
-// Native Wayland swapchain targets: the same single output conversion as
-// fs_output with the red/blue channels swapped into the wl ARGB8888
-// memory order (BGRA). No second transfer conversion happens anywhere.
+// The RGBA-store entry point of the output conversion.
+@fragment
+fn fs_output(fs_in: VsOut) -> @location(0) vec4f {
+    return output_converted(fs_in);
+}
+
+// Native Wayland swapchain targets: the same single output conversion
+// with the red/blue channels swapped into the wl ARGB8888 memory order
+// (BGRA). No second transfer conversion happens anywhere.
 @fragment
 fn fs_output_bgra(fs_in: VsOut) -> @location(0) vec4f {
-    return fs_output(fs_in).bgra;
+    return output_converted(fs_in).bgra;
 }
 
 // External-backdrop seeding of the composited mode
