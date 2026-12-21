@@ -65,6 +65,9 @@ public:
     // Whether the compositor dismissed the popup (popup_done): the owner
     // destroys the popup and restores focus; the forced close cannot be
     // vetoed (ARCHITECTURE.txt section 5.3).
+    // The xdg_surface handle a child popup anchors to.
+    xdg_surface* role_handle() const noexcept { return role_; }
+
     bool dismissed() const noexcept { return dismissed_; }
     const Placement& placement() const noexcept { return placement_; }
 

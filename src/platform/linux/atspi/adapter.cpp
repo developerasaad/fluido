@@ -198,6 +198,8 @@ const char* state_name(SemanticState state) {
 
 } // namespace
 
+AtspiAdapter::AtspiAdapter() = default;
+
 AtspiAdapter::~AtspiAdapter() {
     stop();
 }

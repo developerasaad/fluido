@@ -70,6 +70,10 @@ public:
     // Server decoration negotiation: prefer client-side drawing.
     void prefer_client_decoration(WaylandDisplay& display);
 
+    // The xdg_surface handle a child popup anchors to (a popup's parent
+    // must be a configured toplevel or popup).
+    xdg_surface* role_handle() const noexcept { return role_; }
+
     const Confirmed& confirmed() const noexcept { return confirmed_; }
     bool close_requested() const noexcept { return close_requested_; }
     void clear_close_request() { close_requested_ = false; }

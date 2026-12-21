@@ -58,3 +58,7 @@
 #include <fluido/runtime/headless.hpp>
 #include <fluido/runtime/runtime.hpp>
 #include <fluido/runtime/surface.hpp>
+#include <fluido/application/application.hpp>
+#include <fluido/application/panel_surface.hpp>
+#include <fluido/application/popup.hpp>
+#include <fluido/application/window.hpp>

@@ -140,6 +140,14 @@ public:
         }
     }
 
+    // Cancels the pending selection read (a session's cancellation): the
+    // completion fires Cancelled exactly once.
+    void cancel_read() {
+        if (read_pump_ != nullptr) {
+            read_pump_->cancel();
+        }
+    }
+
 private:
     friend struct ClipboardCallbacks;
     friend class DragDrop;

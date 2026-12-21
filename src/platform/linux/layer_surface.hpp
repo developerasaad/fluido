@@ -68,7 +68,11 @@ public:
         WaylandDisplay& display, NativeSurface& surface, wl_output* output,
         const Placement& placement);
 
+    // Applies the pending configure and acknowledges it (the compositor
+    // serial ack precedes the next commit); call exactly once per
+    // delivered configure.
     void acknowledge_configure();
+    bool configure_pending() const noexcept { return configure_pending_; }
     const Confirmed& confirmed() const noexcept { return confirmed_; }
     bool closed() const noexcept { return closed_; }
 

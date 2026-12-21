@@ -274,7 +274,9 @@ set(FLUIDO_PUBLIC_HEADERS
     ui/view.hpp ui/container.hpp ui/layout.hpp ui/event_context.hpp
     ui/stack.hpp ui/overlay.hpp ui/label.hpp ui/panel.hpp ui/divider.hpp
     runtime/runtime.hpp runtime/surface.hpp runtime/frame.hpp
-    runtime/headless.hpp)
+    runtime/headless.hpp
+    application/application.hpp application/window.hpp
+    application/popup.hpp application/panel_surface.hpp)
 set(FLUIDO_ISOLATION_SOURCES "")
 foreach(header IN LISTS FLUIDO_PUBLIC_HEADERS)
     string(REGEX REPLACE "[/\\.]" "_" stem "${header}")

@@ -265,6 +265,55 @@ target_link_libraries(fluido_linux PRIVATE PkgConfig::FLUIDO_WAYLAND_STACK)
 target_include_directories(fluido_linux PRIVATE
     ${FLUIDO_WAYLAND_PROTOCOL_INCLUDE_DIR})
 
+
+# The AT-SPI adapter's embedded introspection joins the platform domain
+# (the same deterministic embedded-asset step as the shaders).
+embed_fluido_atspi_xml(OUT FLUIDO_ATSPI_INTERFACES_XML)
+target_sources(fluido_linux PRIVATE ${FLUIDO_ATSPI_INTERFACES_XML})
+target_include_directories(fluido_linux PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/fluido/atspi)
+
+# ---------------------------------------------------------------------------
+# The application domain (Phase 6, ARCHITECTURE.txt sections 5.2-5.3): the
+# native composition over the linux host, installed as the ordinary public
+# application API.
+# ---------------------------------------------------------------------------
+fluido_add_domain_module(
+    application
+    SOURCES
+        src/application/application.cpp
+        src/application/window.cpp
+        src/application/popup.cpp
+        src/application/panel_surface.cpp
+    DEPENDS_ON
+        foundation
+        input
+        animation
+        text
+        accessibility
+        graphics
+        appearance
+        ui
+        runtime
+        linux)
+target_include_directories(fluido_application PRIVATE
+    ${PROJECT_SOURCE_DIR}/src/platform)
+
+# ---------------------------------------------------------------------------
+# The opt-in embedding domain (ARCHITECTURE.txt sections 5.1 and 7.3): the
+# pinned WGPU interface target for trusted compositor hosts. The ordinary
+# consumer never links it; the installed fluido::dawn_embedding target
+# (Phase 8 packaging) carries the matching Dawn headers and link closure.
+# ---------------------------------------------------------------------------
+fluido_add_domain_module(
+    embedding
+    SOURCES
+        src/embedding/dawn.cpp
+    DEPENDS_ON
+        foundation
+        graphics
+        runtime)
+target_link_libraries(fluido_embedding PRIVATE dawn::webgpu_dawn)
 get_property(FLUIDO_MODULES GLOBAL PROPERTY FLUIDO_DOMAIN_MODULES)
 
 # ---------------------------------------------------------------------------

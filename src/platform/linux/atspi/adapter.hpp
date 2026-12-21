@@ -54,7 +54,9 @@ public:
         std::string locale = "C";
     };
 
-    AtspiAdapter() = default;
+    // Out-of-line constructor and destructor: the Impl is a private
+    // incomplete type here (defined in adapter.cpp).
+    AtspiAdapter();
     AtspiAdapter(const AtspiAdapter&) = delete;
     AtspiAdapter& operator=(const AtspiAdapter&) = delete;
     ~AtspiAdapter();

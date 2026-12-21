@@ -104,7 +104,7 @@ DOMAINS = {
         "public": ["include/fluido/application"],
         "private": ["src/application"],
         "deps": ["runtime", "foundation", "input", "animation", "text",
-                 "accessibility", "graphics", "appearance", "ui"],
+                 "accessibility", "graphics", "appearance", "ui", "linux"],
     },
     "embedding": {
         "public": ["include/fluido/embedding"],
@@ -175,6 +175,14 @@ EMBEDDING_PUBLIC_SEAM_FILES = {
     "include/fluido/embedding/dawn.hpp",
 }
 
+# The composition seam of the application domain: it is the one
+# designated composition owner of the native Linux host (the registry,
+# roles and adapters of src/platform/linux exist for it; every unit of
+# src/application may include them, exactly as the build graph declares
+# the application -> linux edge).
+COMPOSITION_SEAM_SOURCES = {"src/application"}
+COMPOSITION_SEAM_TARGET_PREFIX = "src/platform/linux/"
+
 # Designated cross-domain private seams beyond the runtime ui seams.
 # - The platform presentation adapter consumes the internal target
 #   factory contract (ARCHITECTURE.txt section 10: "Native platform
@@ -186,6 +194,13 @@ EMBEDDING_PUBLIC_SEAM_FILES = {
 #   shared_texture/device lease interface, not wholesale renderer
 #   internals").
 CROSS_DOMAIN_PRIVATE_SEAMS = {
+    # The application composition consumes the runtime's typed host
+    # contract (the same narrow seam the platform's IME adapter uses).
+    "src/application/impl.hpp": {"src/runtime/host_services.hpp"},
+    "src/application/application.cpp": {"src/runtime/host_services.hpp"},
+    "src/application/window.cpp": {"src/runtime/host_services.hpp"},
+    "src/application/popup.cpp": {"src/runtime/host_services.hpp"},
+    "src/application/panel_surface.cpp": {"src/runtime/host_services.hpp"},
     "src/platform/linux/presentation.hpp": {
         "src/graphics/dawn/surface_target.hpp"},
     "src/platform/linux/presentation.cpp": {
@@ -205,6 +220,7 @@ CROSS_DOMAIN_PRIVATE_SEAMS = {
         "src/runtime/host_services.hpp"},
     "src/embedding/dawn.cpp": {
         "src/graphics/dawn/backend_seam.hpp",
+        "src/graphics/dawn/handles.hpp",
         "src/graphics/dawn/shared_texture.hpp"},
 }
 
@@ -413,8 +429,13 @@ class Checker:
                     runtime_seam_allowed = (
                         domain == "runtime" and
                         target_rel in RUNTIME_SEAM_FILES)
-                    cross_seam_allowed = target_rel in \
-                        CROSS_DOMAIN_PRIVATE_SEAMS.get(rel, set())
+                    cross_seam_allowed = (
+                        target_rel in
+                        CROSS_DOMAIN_PRIVATE_SEAMS.get(rel, set()) or
+                        (any(rel == tree or rel.startswith(tree + "/")
+                             for tree in COMPOSITION_SEAM_SOURCES) and
+                         target_rel.startswith(
+                             COMPOSITION_SEAM_TARGET_PREFIX)))
                     protocol_header = bool(
                         GENERATED_PROTOCOL_HEADER_RE.match(target) and
                         any(rel == tree or rel.startswith(tree + "/")
