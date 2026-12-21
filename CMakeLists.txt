@@ -232,7 +232,8 @@ fluido_generate_wayland_protocols(
         input-method wlr-virtual-pointer virtual-keyboard
     OUT_SOURCES FLUIDO_WAYLAND_PROTOCOL_SOURCES
     OUT_TEST_SOURCES FLUIDO_WAYLAND_TEST_PROTOCOL_SOURCES
-    OUT_INCLUDE_DIR FLUIDO_WAYLAND_PROTOCOL_INCLUDE_DIR)
+    OUT_INCLUDE_DIR FLUIDO_WAYLAND_PROTOCOL_INCLUDE_DIR
+    OUT_GENERATION_TARGET FLUIDO_WAYLAND_PROTOCOL_GENERATION)
 
 fluido_add_domain_module(
     linux
@@ -264,6 +265,10 @@ fluido_add_domain_module(
 target_link_libraries(fluido_linux PRIVATE PkgConfig::FLUIDO_WAYLAND_STACK)
 target_include_directories(fluido_linux PRIVATE
     ${FLUIDO_WAYLAND_PROTOCOL_INCLUDE_DIR})
+# The generated headers are compile inputs of every unit of the domain
+# (display.hpp and its siblings include "<name>-protocol.h"); the
+# generation target orders the scanner output before any of them.
+add_dependencies(fluido_linux ${FLUIDO_WAYLAND_PROTOCOL_GENERATION})
 
 
 # The AT-SPI adapter's embedded introspection joins the platform domain

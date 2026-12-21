@@ -22,6 +22,14 @@
 #     OUT_TEST_SOURCES <var>          # receives the test-only .c files
 #     OUT_INCLUDE_DIR <var>)          # receives the generated include dir
 #
+# The generated headers are inputs of every consuming unit (the platform
+# domain and the protocol-fixture tests include "<name>-protocol.h"), so
+# the function also defines one generation target that depends on every
+# generated header and source; a consumer must add_dependencies() on it
+# (returned through OUT_GENERATION_TARGET) so the headers exist before
+# any of its units compile - ninja otherwise races the object builds
+# against the scanner custom commands.
+#
 # The generated bindings are <name>-protocol.h/.c, exactly the names the
 # sources include; the .c files are private-code (client side only).
 
@@ -103,18 +111,30 @@ function(fluido_generate_wayland_protocols)
     find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
     find_package(PkgConfig REQUIRED)
     cmake_parse_arguments(FLUIDO_WP ""
-        "OUT_SOURCES;OUT_TEST_SOURCES;OUT_INCLUDE_DIR"
+        "OUT_SOURCES;OUT_TEST_SOURCES;OUT_INCLUDE_DIR;OUT_GENERATION_TARGET"
         "LIBRARY_PROTOCOLS;TEST_PROTOCOLS" ${ARGN})
     set(dir "${CMAKE_CURRENT_BINARY_DIR}/generated/fluido/protocols")
     file(MAKE_DIRECTORY "${dir}")
     set(library_sources "")
     set(test_sources "")
+    set(all_outputs "")
     foreach(name IN LISTS FLUIDO_WP_LIBRARY_PROTOCOLS)
         _fluido_generate_protocol("${name}" library_sources)
+        list(APPEND all_outputs "${dir}/${name}-protocol.h"
+             "${dir}/${name}-protocol.c")
     endforeach()
     foreach(name IN LISTS FLUIDO_WP_TEST_PROTOCOLS)
         _fluido_generate_protocol("${name}" test_sources)
+        list(APPEND all_outputs "${dir}/${name}-protocol.h"
+             "${dir}/${name}-protocol.c")
     endforeach()
+    # Every generated header and source in one ordered generation target:
+    # consumers add_dependencies() on it so no object file can compile
+    # before the scanner finished (the private-code files alone ordering
+    # before a consumer is not sufficient - the headers are separate
+    # custom-command outputs of the same directory).
+    add_custom_target(fluido_wayland_protocol_generation
+        DEPENDS ${all_outputs})
     if(FLUIDO_WP_OUT_SOURCES)
         set(${FLUIDO_WP_OUT_SOURCES} "${library_sources}" PARENT_SCOPE)
     endif()
@@ -123,5 +143,9 @@ function(fluido_generate_wayland_protocols)
     endif()
     if(FLUIDO_WP_OUT_INCLUDE_DIR)
         set(${FLUIDO_WP_OUT_INCLUDE_DIR} "${dir}" PARENT_SCOPE)
+    endif()
+    if(FLUIDO_WP_OUT_GENERATION_TARGET)
+        set(${FLUIDO_WP_OUT_GENERATION_TARGET}
+            "fluido_wayland_protocol_generation" PARENT_SCOPE)
     endif()
 endfunction()
