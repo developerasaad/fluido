@@ -38,3 +38,6 @@ captures/
 captures-reference/
 captures-diff/
 bench/
+
+# Python bytecode
+tests/platform/__pycache__/
