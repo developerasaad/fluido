@@ -142,29 +142,16 @@ def main():
                   ).unpack()[0]
     check("application-locale", locale == "C", locale)
 
-    # --- The window of the application, then the panel subtree. ----------
-    window = None
-    deadline = time.monotonic() + 10.0
-    while time.monotonic() < deadline:
-        kids = children_of(bus, app_name, app_path)
-        if kids:
-            window = kids[0]
-            break
-        time.sleep(0.1)
-    check("window-enumerated", window is not None,
-          f"the application root's children: "
-          f"{children_of(bus, app_name, app_path)}")
-    if window is None:
-        return 1
-    window_name, window_path = window
-
-    # The committed semantic tree publishes once the compositor
-    # configured the window (the publication follows the real frame).
+    # --- The served window root, then its content subtree. -----------------
+    # The application root's children are the windows' semantic roots
+    # (the committed snapshot of each published surface; the publication
+    # follows the compositor's real frame, so the walk retries).
     item = None
-    deadline = time.monotonic() + 10.0
+    root_children = []
+    deadline = time.monotonic() + 15.0
     while time.monotonic() < deadline and item is None:
-        for level_name, level_path in children_of(bus, window_name,
-                                                  window_path):
+        root_children = children_of(bus, app_name, app_path)
+        for level_name, level_path in root_children:
             for child_name, child_path in children_of(bus, level_name,
                                                       level_path):
                 if get_string(bus, child_name, child_path) == \
@@ -175,6 +162,9 @@ def main():
                 break
         if item is None:
             time.sleep(0.1)
+    check("served-tree-enumerated", item is not None,
+          f"the served subtree never exposed the Fluido item "
+          f"(root children: {len(root_children)})")
     check("fixture-item-found", item is not None,
           "the served subtree never exposed the Fluido item")
     if item is not None:

@@ -67,6 +67,9 @@ struct NativeWindow {
     bool explicit_appearance = false; // the options carried a non-system one
     AppearancePreferences appearance{};
     std::function<bool()> on_close_request;
+    // The scale epoch the presentation last applied (a preferred-scale
+    // change without a new xdg configure must re-resolve too).
+    std::uint32_t last_scale_epoch = 0;
     // The stable public handle of this window (dies with it).
     std::unique_ptr<Window> handle;
 };
@@ -79,6 +82,8 @@ struct NativePopup {
     linux_host::XdgPopup role;
     std::optional<linux_host::WindowPresentation> presentation;
     PopupParent parent{};
+    // The scale epoch the presentation last applied.
+    std::uint32_t last_scale_epoch = 0;
     std::unique_ptr<Popup> handle;
 };
 
@@ -89,6 +94,8 @@ struct NativePanel {
     linux_host::NativeSurface surface;
     linux_host::LayerSurface role;
     std::optional<linux_host::WindowPresentation> presentation;
+    // The scale epoch the presentation last applied.
+    std::uint32_t last_scale_epoch = 0;
     std::unique_ptr<PanelSurface> handle;
 };
 

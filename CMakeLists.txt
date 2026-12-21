@@ -303,10 +303,13 @@ fluido_add_domain_module(
         runtime
         linux)
 target_include_directories(fluido_application PRIVATE
-    ${PROJECT_SOURCE_DIR}/src/platform)
+    ${PROJECT_SOURCE_DIR}/src/platform
+    ${FLUIDO_WAYLAND_PROTOCOL_INCLUDE_DIR})
 # The application units include the platform headers (impl.hpp reaches
-# display.hpp and its siblings), so the generated protocol headers must
-# exist before this domain's objects compile as well.
+# display.hpp and its siblings): the generated protocol headers resolve
+# in the same private include dir the linux domain uses, and the
+# generation target orders the scanner output before any of them
+# compiles.
 add_dependencies(fluido_application ${FLUIDO_WAYLAND_PROTOCOL_GENERATION})
 
 # ---------------------------------------------------------------------------

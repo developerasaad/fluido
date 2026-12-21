@@ -468,7 +468,29 @@ void Application::Impl::pump_native_surfaces() {
                 std::uint32_t epoch = 0;
                 (void)window.presentation->apply_configure(logical,
                                                            epoch);
+                window.last_scale_epoch =
+                    window.surface.scale_state().epoch;
             }
+            window.surface.arm_frame_callback();
+        } else if (window.presentation.has_value() &&
+                   window.surface.scale_state().epoch !=
+                       window.last_scale_epoch) {
+            // The compositor changed the preferred scale without a new
+            // xdg configure (the xdg protocol's logical size and the
+            // buffer scale are separate state; the scale change on
+            // output moves is exactly this path): the metrics and the
+            // presentation target re-resolve at the confirmed logical
+            // size, exactly as a configure-driven resolution would.
+            window.last_scale_epoch =
+                window.surface.scale_state().epoch;
+            const auto& confirmed = window.role.confirmed();
+            Size logical(static_cast<float>(confirmed.width),
+                         static_cast<float>(confirmed.height));
+            if (confirmed.width == 0 || confirmed.height == 0) {
+                logical = Size{800.0F, 600.0F};
+            }
+            std::uint32_t epoch = 0;
+            (void)window.presentation->apply_configure(logical, epoch);
             window.surface.arm_frame_callback();
         }
         if (window.presentation.has_value() &&
@@ -528,6 +550,24 @@ void Application::Impl::pump_native_surfaces() {
             panel.role.acknowledge_configure();
             const auto& confirmed = panel.role.confirmed();
             if (confirmed.valid && panel.presentation.has_value()) {
+                std::uint32_t epoch = 0;
+                (void)panel.presentation->apply_configure(
+                    Size{static_cast<float>(confirmed.width),
+                         static_cast<float>(confirmed.height)},
+                    epoch);
+                panel.last_scale_epoch =
+                    panel.surface.scale_state().epoch;
+            }
+            panel.surface.arm_frame_callback();
+        } else if (panel.presentation.has_value() &&
+                   panel.surface.scale_state().epoch !=
+                       panel.last_scale_epoch) {
+            // The same preferred-scale re-resolution as the windows: the
+            // layer configure and the buffer scale are separate state.
+            panel.last_scale_epoch =
+                panel.surface.scale_state().epoch;
+            const auto& confirmed = panel.role.confirmed();
+            if (confirmed.valid) {
                 std::uint32_t epoch = 0;
                 (void)panel.presentation->apply_configure(
                     Size{static_cast<float>(confirmed.width),

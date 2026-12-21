@@ -689,9 +689,11 @@ public:
         if (!wait_for([this] { return state_.configured; })) {
             return false;
         }
-        // A tiny opaque buffer completes the map.
-        constexpr std::int32_t kWidth = 24;
-        constexpr std::int32_t kHeight = 24;
+        // An opaque buffer completes the map. The surface is large
+        // enough that the suite's coarse pointer sweep cannot step
+        // over it (the drag origin needs a real enter on it).
+        constexpr std::int32_t kWidth = 120;
+        constexpr std::int32_t kHeight = 90;
         constexpr std::size_t kBytes =
             static_cast<std::size_t>(kWidth) * kHeight * 4;
         int fd = ::memfd_create("fluido-peer", 0);
@@ -818,6 +820,18 @@ public:
     bool apply_output_scale(float scale) {
         state_.apply_succeeded = false;
         state_.apply_failed = false;
+        // The manager re-issues its serial after every applied
+        // configuration (the protocol requires a fresh head round and a
+        // done before the next create_configuration); a stale serial is
+        // a protocol error, so wait for the refreshed one.
+        const std::uint32_t serial_before = state_.manager_serial;
+        if (serial_before != 0) {
+            if (!wait_for([this, serial_before] {
+                    return state_.manager_serial != serial_before;
+                }, 4000)) {
+                return false;
+            }
+        }
         auto* configuration =
             zwlr_output_manager_v1_create_configuration(
                 state_.output_manager, state_.manager_serial);
@@ -1111,7 +1125,7 @@ int main() {
     std::function<void(Runtime&)> tick;
     tick = [&runtime, &app, &peer, root, field, state, seen, &popup_id,
             &panel_id, &tick, &count_kind](Runtime&) {
-        constexpr std::uint32_t kMaxIterations = 4000;
+        constexpr std::uint32_t kMaxIterations = 40000;
         ++state->iterations;
         if (state->iterations > kMaxIterations) {
             seen->errors.push_back("the staged conductor timed out");
@@ -1121,6 +1135,7 @@ int main() {
         // The peer's own queue drains each tick (its events are
         // independent of the application's loop).
         peer.pump(0);
+        const int stage_at_entry = state->stage;
         switch (state->stage) {
         case 0: {
             // Both windows configured by the compositor.
@@ -1293,13 +1308,14 @@ int main() {
                 }
                 state->peer_mapped = true;
             }
-            constexpr std::uint32_t kSweepSteps = 20;
+            constexpr std::uint32_t kSweepSteps = 48;
             const PeerState& peer_state = peer.state();
             if (state->sweep_step < kSweepSteps) {
-                const std::uint32_t column = state->sweep_step % 10;
-                const double fx = (column + 0.5) / 10.0;
+                const std::uint32_t band = state->sweep_step / 16;
+                const std::uint32_t column = state->sweep_step % 16;
+                const double fx = (column + 0.5) / 16.0;
                 const double fy =
-                    state->sweep_step < 10 ? 0.35 : 0.62;
+                    band == 0 ? 0.30 : (band == 1 ? 0.52 : 0.74);
                 const double abs_x = fx * peer_state.output_width;
                 const double abs_y = fy * peer_state.output_height;
                 const std::size_t enters_before =
@@ -1745,12 +1761,24 @@ int main() {
             const std::uint64_t generation =
                 surface->rendered_scene_generation();
             if (!state->idle_confirmed_stable) {
-                if (generation == state->idle_generation) {
+                // A settle grace: the last change's pending frames must
+                // finish before the strict idle window opens.
+                if (generation != state->idle_generation) {
+                    state->idle_generation = generation;
+                    state->idle_started =
+                        std::chrono::steady_clock::now();
+                } else if (state->idle_started.time_since_epoch()
+                              .count() != 0 &&
+                           std::chrono::steady_clock::now() -
+                                   state->idle_started >=
+                               std::chrono::milliseconds(300)) {
                     state->idle_confirmed_stable = true;
                     state->idle_started =
                         std::chrono::steady_clock::now();
-                } else {
-                    state->idle_generation = generation;
+                } else if (state->idle_started.time_since_epoch()
+                              .count() == 0) {
+                    state->idle_started =
+                        std::chrono::steady_clock::now();
                 }
                 break;
             }
@@ -1890,6 +1918,13 @@ int main() {
         default:
             app->quit(0);
             return;
+        }
+        // The posted-work wake channel would otherwise spin the loop at
+        // full CPU speed; a paced tick keeps the iteration budget
+        // meaningful for the wall-clock stages (the loop still polls
+        // and dispatches the compositor's events every iteration).
+        if (state->stage == stage_at_entry) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         (void)runtime.post(tick);
     };
