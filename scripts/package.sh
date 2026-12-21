@@ -193,7 +193,9 @@ INSTALL_PREFIX=$(fresh_dir "install")
 mkdir -p "$INSTALL_PREFIX"
 cmake --install "$BUILD" --prefix "$INSTALL_PREFIX" \
     > "$INSTALL_PREFIX/install.log" 2>&1
-for entry in "$INSTALL_PREFIX"/usr/lib/libfluido.so*; do
+# The install prefix carries the library directly under lib/ (the
+# relative GNUInstallDirs layout; the ZIP's own root is the prefix).
+for entry in "$INSTALL_PREFIX"/lib/libfluido.so*; do
     cp -a "$entry" "$STAGE_ROOT/lib/"
 done
 
