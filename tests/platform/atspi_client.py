@@ -56,9 +56,17 @@ def call(bus, destination, path, interface, method, parameters=None,
                          Gio.DBusCallFlags.NONE, -1, None)
 
 
-def get_string(bus, name, path, method="GetName"):
-    return call(bus, name, path, f"{ATSPI}.Accessible", method, None,
-                "(s)").unpack()[0]
+def get_string(bus, name, path, property="Name"):
+    # The official AT-SPI contract exposes the accessible name and
+    # description as PROPERTIES (org.freedesktop.DBus.Properties.Get on
+    # org.a11y.atspi.Accessible; both the 2.56 and 2.58 interface XML
+    # declare no GetName method). This is exactly the route the real
+    # at-spi C API and screen readers use.
+    value = call(bus, name, path, "org.freedesktop.DBus.Properties",
+                 "Get", GLib.Variant("(ss)", (f"{ATSPI}.Accessible",
+                                                property)),
+                 "(v)").unpack()[0]
+    return value.unpack() if isinstance(value, GLib.Variant) else value
 
 
 def children_of(bus, name, path):

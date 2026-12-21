@@ -146,12 +146,13 @@ suite_foundation() {
 # integrated gallery captures land in build/test-artifacts/gallery/native/.
 suite_wayland_native() {
     local BIN="$ROOT/build/$PRESET/tests"
+    local APPS="$ROOT/build/$PRESET/apps"
     local LOG="$ROOT/build/test-artifacts/wayland-native"
     local GALLERY_NATIVE="$ROOT/build/test-artifacts/gallery/native"
     [[ -x "$BIN/native_wayland_tests" ]] || {
         echo "test.sh: $BIN/native_wayland_tests not found (build first)" >&2; return 1; }
-    [[ -x "$BIN/fluido-demo" ]] || {
-        echo "test.sh: $BIN/fluido-demo not found (build first)" >&2; return 1; }
+    [[ -x "$APPS/fluido-demo" ]] || {
+        echo "test.sh: $APPS/fluido-demo not found (build first)" >&2; return 1; }
     have labwc || { echo "test.sh: labwc is required" >&2; return 1; }
     have wl-copy wl-paste || { echo "test.sh: wl-clipboard is required" >&2; return 1; }
     have grim || { echo "test.sh: grim is required" >&2; return 1; }
@@ -168,7 +169,7 @@ suite_wayland_native() {
     echo "== demonstration application smoke run =="
     local DEMO_RC=0
     XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$COMPOSITOR_SOCKET" \
-        timeout 60 "$BIN/fluido-demo" --quit-after-ms 5000 \
+        timeout 60 "$APPS/fluido-demo" --quit-after-ms 5000 \
         > "$LOG/fluido-demo.log" 2>&1 &
     local DEMO_PID=$!
     # A bounded settle for the configure/present cycle of both windows.
