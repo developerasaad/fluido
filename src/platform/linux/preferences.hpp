@@ -19,6 +19,8 @@
 #include <fluido/appearance/preferences.hpp>
 #include <fluido/foundation/error.hpp>
 
+#include "glib_dispatch.hpp"
+
 typedef struct _GDBusConnection GDBusConnection;
 typedef char gchar; // glib's exact typedef (glibconfig.h)
 typedef unsigned int guint;
@@ -41,9 +43,16 @@ public:
     LinuxPreferences& operator=(LinuxPreferences&&) noexcept;
     ~LinuxPreferences();
 
-    // Reads the portal color-scheme once and subscribes to changes on the
-    // session bus; unavailable services leave the deterministic default.
+    // Reads the portal color-scheme once and subscribes to changes on
+    // the session bus - on the platform's GLib dispatch worker, whose
+    // main context the subscription's connection dispatches on (a
+    // Wayland-hosted application never iterates a GLib context
+    // itself; without the worker the portal's SettingChanged signals
+    // would never arrive). Unavailable services leave the deterministic
+    // default; the change callback runs on the worker thread and must
+    // post into the runtime's owner thread.
     [[nodiscard]] Result<void> start(
+        GlibDispatch& bus_dispatch,
         std::function<void(ColorAppearance)> on_change);
 
     const State& state() const noexcept { return state_; }

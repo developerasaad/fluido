@@ -23,6 +23,8 @@
 // thread), never a synthetic input event.
 
 #include <cstdint>
+
+#include "../glib_dispatch.hpp"
 #include <functional>
 #include <memory>
 #include <string>
@@ -64,11 +66,18 @@ public:
     // Connects to the accessibility bus (the AT_SPI_BUS_ADDRESS of the
     // session, the org.a11y.Bus GetAddress result, or the session bus
     // itself), registers the application root and embeds it into the
-    // registry socket. An absent bus or registry leaves the adapter
-    // inactive with an explicit error: honest absence, never a fake
-    // registration (IMPLEMENTATION.txt section 12.3).
-    [[nodiscard]] Result<void> start(Options options,
-                                     ActionDispatch dispatch);
+    // registry socket - on the platform's GLib dispatch worker: the
+    // connection is created with the worker's main context as its
+    // thread default, so the served interfaces dispatch there (a
+    // Wayland-hosted application never iterates a GLib context
+    // itself). An absent bus or registry leaves the adapter inactive
+    // with an explicit error: honest absence, never a fake
+    // registration (IMPLEMENTATION.txt section 12.3). The vtable
+    // callbacks run on the worker thread; the checked action dispatch
+    // crosses to the runtime's owner thread.
+    [[nodiscard]] Result<void> start(GlibDispatch& bus_dispatch,
+                                      Options options,
+                                      ActionDispatch dispatch);
 
     // Unregisters every object and releases the connection; absent
     // services survive restart, and publish() after stop() is a no-op.

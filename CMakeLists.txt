@@ -242,6 +242,7 @@ fluido_add_domain_module(
     SOURCES
         src/platform/linux/display.cpp
         src/platform/linux/event_loop.cpp
+        src/platform/linux/glib_dispatch.cpp
         src/platform/linux/wayland_surface.cpp
         src/platform/linux/xdg_window.cpp
         src/platform/linux/xdg_popup.cpp

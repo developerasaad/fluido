@@ -71,16 +71,22 @@ ColorAppearance appearance_of_variant(GVariant* value) {
 } // namespace
 
 Result<void> LinuxPreferences::start(
+    GlibDispatch& bus_dispatch,
     std::function<void(ColorAppearance)> on_change) {
     on_change_ = std::move(on_change);
 
     // The portal's Settings interface lives on the session bus
     // (org.freedesktop.portal.Desktop); without it the deterministic
-    // default stays and the state records the honest absence.
+    // default stays and the state records the honest absence. The
+    // connection is created on the GLib dispatch worker so the
+    // subscription's signals dispatch there.
     GError* error = nullptr;
-    GDBusConnection* connection = g_bus_get_sync(G_BUS_TYPE_SESSION,
-                                                 nullptr, &error);
-    if (connection == nullptr) {
+    GDBusConnection* connection = nullptr;
+    const bool ran = bus_dispatch.run_sync([&] {
+        error = nullptr;
+        connection = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
+    });
+    if (!ran || connection == nullptr) {
         if (error != nullptr) {
             g_error_free(error);
         }

@@ -191,6 +191,9 @@ Application::~Application() {
     impl_->panels.clear();
     impl_->atspi.stop();
     impl_->preferences.stop();
+    // The bus adapters are down; their dispatch worker stops last of
+    // the bus side.
+    impl_->bus_dispatch.stop();
     impl_->seats.clear();
     impl_->runtime.reset();
 }
@@ -286,20 +289,36 @@ Result<std::unique_ptr<Application>> Application::create(
         impl->seats.push_back(std::move(host));
     }
 
-    // 4. The appearance preference discovery: the portal's color-scheme
+    // 4. The GLib dispatch worker of the platform's bus adapters: the
+    //    portal subscription and the served AT-SPI interfaces dispatch
+    //    on its main context (the Wayland loop owns this thread).
+    Result<void> dispatch_started = impl->bus_dispatch.start();
+    if (!dispatch_started.has_value()) {
+        return std::unexpected(dispatch_started.error());
+    }
+
+    // 5. The appearance preference discovery: the portal's color-scheme
     //    follows every window without an explicit option; absent
     //    services keep the deterministic default (no fake preference).
     (void)impl->preferences.start(
-        [impl = impl.get()](ColorAppearance appearance) {
-            impl->apply_system_appearance(appearance);
+        impl->bus_dispatch,
+        [impl = impl.get(),
+         runtime = impl->runtime.get()](ColorAppearance appearance) {
+            // The portal's SettingChanged arrives on the GLib dispatch
+            // worker; the appearance applies on the owner thread
+            // through the runtime's posted-work boundary.
+            (void)runtime->post([impl, appearance](Runtime&) {
+                impl->apply_system_appearance(appearance);
+            });
         });
 
-    // 5. The AT-SPI provider: the checked action dispatch routes
+    // 6. The AT-SPI provider: the checked action dispatch routes
     //    through the runtime's posted-work boundary (the bus worker
     //    thread never mutates the tree); an absent accessibility bus
     //    or registry is an honest, reported state, not a failure of
     //    the application.
     (void)impl->atspi.start(
+        impl->bus_dispatch,
         linux_host::atspi::AtspiAdapter::Options{
             "Fluido", "Fluido", "0.1", "C"},
         [runtime = impl->runtime.get()](

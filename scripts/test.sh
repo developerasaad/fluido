@@ -333,7 +333,7 @@ suite_atspi() {
             "$ATSPI_BIN/fluido_atspi_provider" > "$ATSPI_ART/provider.log" 2>&1 &
         PROVIDER_PID=$!
         for _ in $(seq 1 200); do
-            grep -q "serving" "$ATSPI_ART/provider.log" 2>/dev/null && break
+            grep -q "application started" "$ATSPI_ART/provider.log" 2>/dev/null && break
             kill -0 "$PROVIDER_PID" 2>/dev/null || break
             sleep 0.1
         done

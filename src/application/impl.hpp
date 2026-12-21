@@ -171,6 +171,12 @@ struct Application::Impl {
 
     linux_host::WaylandDisplay display;
     linux_host::WaylandEventLoop loop;
+    // The GLib dispatch worker of the platform adapters (the AT-SPI
+    // provider's served interfaces and the portal subscription
+    // dispatch on its main context). Declared after the adapters so it
+    // stops before them at teardown; the adapters' stop() closes their
+    // connections without needing the worker.
+    linux_host::GlibDispatch bus_dispatch;
     linux_host::LinuxPreferences preferences;
     std::vector<std::unique_ptr<SeatHost>> seats;
 

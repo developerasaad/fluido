@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <mutex>
 #include <unordered_map>
 #include <utility>
@@ -204,177 +205,210 @@ AtspiAdapter::~AtspiAdapter() {
     stop();
 }
 
-Result<void> AtspiAdapter::start(Options options,
+Result<void> AtspiAdapter::start(GlibDispatch& bus_dispatch,
+                                 Options options,
                                  ActionDispatch dispatch) {
     if (impl_ != nullptr && impl_->started) {
         return std::unexpected(Error(
             ErrorCode::InvalidState, "AtspiAdapter::start: already active"));
     }
-    // 1. The bus address: the environment variable first (the portal
-    //    mechanism), then the session bus's org.a11y.Bus GetAddress
-    //    (the standard desktop session), then the session bus itself
-    //    (the modern merged-bus session).
-    GDBusConnection* session = nullptr;
-    GError* error = nullptr;
-    session = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
-    if (session == nullptr) {
-        const std::string message =
-            error != nullptr && error->message != nullptr
-                ? error->message
-                : "no session bus";
-        if (error != nullptr) {
-            g_error_free(error);
+    // The whole bus setup runs on the platform's GLib dispatch worker:
+    // the connection is created there, binding its incoming-call
+    // dispatch to the worker's main context. The vtable callbacks below
+    // answer on that thread; only the checked action dispatch crosses
+    // to the runtime's owner thread.
+    std::optional<Error> failure;
+    const bool ran = bus_dispatch.run_sync([&] {
+        // 1. The bus address: the environment variable first (the
+        //    portal mechanism), then the session bus's org.a11y.Bus
+        //    GetAddress (the standard desktop session), then the
+        //    session bus itself (the modern merged-bus session).
+        GDBusConnection* session = nullptr;
+        GError* error = nullptr;
+        session = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
+        if (session == nullptr) {
+            const std::string message =
+                error != nullptr && error->message != nullptr
+                    ? error->message
+                    : "no session bus";
+            if (error != nullptr) {
+                g_error_free(error);
+            }
+            failure = Error(
+                ErrorCode::NativeFailure,
+                "AtspiAdapter::start: the session bus is unavailable: " +
+                    message);
+            return;
         }
-        return std::unexpected(Error(
-            ErrorCode::NativeFailure,
-            "AtspiAdapter::start: the session bus is unavailable: " +
-                message));
-    }
-    std::string address;
-    {
-        GError* call_error = nullptr;
-        GVariant* result = g_dbus_connection_call_sync(
-            session, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus",
-            "GetAddress", nullptr, G_VARIANT_TYPE("(s)"),
-            G_DBUS_CALL_FLAGS_NONE, 5000, nullptr, &call_error);
-        if (result != nullptr) {
-            const gchar* value = nullptr;
-            g_variant_get(result, "(&s)", &value);
-            address = value == nullptr ? std::string() : std::string(value);
-            g_variant_unref(result);
-        } else {
-            if (call_error != nullptr) {
-                g_error_free(call_error);
+        std::string address;
+        {
+            GError* call_error = nullptr;
+            GVariant* result = g_dbus_connection_call_sync(
+                session, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus",
+                "GetAddress", nullptr, G_VARIANT_TYPE("(s)"),
+                G_DBUS_CALL_FLAGS_NONE, 5000, nullptr, &call_error);
+            if (result != nullptr) {
+                const gchar* value = nullptr;
+                g_variant_get(result, "(&s)", &value);
+                address =
+                    value == nullptr ? std::string() : std::string(value);
+                g_variant_unref(result);
+            } else {
+                if (call_error != nullptr) {
+                    g_error_free(call_error);
+                }
             }
         }
-    }
-    g_object_unref(session);
+        g_object_unref(session);
 
-    GDBusConnection* bus = nullptr;
-    error = nullptr;
-    if (!address.empty()) {
-        bus = g_dbus_connection_new_for_address_sync(
-            address.c_str(),
-            static_cast<GDBusConnectionFlags>(
-                G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT |
-                G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION),
-            nullptr, nullptr, &error);
-    }
-    if (bus == nullptr) {
-        if (error != nullptr) {
-            g_error_free(error);
-            error = nullptr;
+        GDBusConnection* bus = nullptr;
+        error = nullptr;
+        if (!address.empty()) {
+            bus = g_dbus_connection_new_for_address_sync(
+                address.c_str(),
+                static_cast<GDBusConnectionFlags>(
+                    G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT |
+                    G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION),
+                nullptr, nullptr, &error);
         }
-        // The merged-bus session: the accessibility bus is the session
-        // bus itself (the modern single-daemon desktop).
-        bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
-    }
-    if (bus == nullptr) {
-        const std::string message =
-            error != nullptr && error->message != nullptr
-                ? error->message
-                : "no accessibility bus";
-        if (error != nullptr) {
-            g_error_free(error);
+        if (bus == nullptr) {
+            if (error != nullptr) {
+                g_error_free(error);
+                error = nullptr;
+            }
+            // The merged-bus session: the accessibility bus is the
+            // session bus itself (the modern single-daemon desktop).
+            bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
         }
-        return std::unexpected(Error(
-            ErrorCode::Unsupported,
-            "AtspiAdapter::start: no accessibility bus is available: " +
-                message));
-    }
+        if (bus == nullptr) {
+            const std::string message =
+                error != nullptr && error->message != nullptr
+                    ? error->message
+                    : "no accessibility bus";
+            if (error != nullptr) {
+                g_error_free(error);
+            }
+            failure = Error(
+                ErrorCode::Unsupported,
+                "AtspiAdapter::start: no accessibility bus is available: " +
+                    message);
+            return;
+        }
 
-    impl_ = std::make_unique<Impl>();
-    impl_->bus = bus;
-    impl_->core.root_path = kRootPath;
-    impl_->core.unique_name =
-        g_dbus_connection_get_unique_name(bus) == nullptr
-            ? std::string()
-            : std::string(g_dbus_connection_get_unique_name(bus));
-    impl_->core.bus_address = address.empty()
-                                  ? std::string("session")
-                                  : address;
-    impl_->core.options = std::move(options);
-    impl_->core.dispatch = std::move(dispatch);
+        impl_ = std::make_unique<Impl>();
+        impl_->bus = bus;
+        impl_->core.root_path = kRootPath;
+        impl_->core.unique_name =
+            g_dbus_connection_get_unique_name(bus) == nullptr
+                ? std::string()
+                : std::string(g_dbus_connection_get_unique_name(bus));
+        impl_->core.bus_address = address.empty()
+                                      ? std::string("session")
+                                      : address;
+        impl_->core.options = std::move(options);
+        impl_->core.dispatch = std::move(dispatch);
 
-    // 2. The application root: the Application and Accessible interfaces
-    //    at the well-known root path.
-    const GDBusInterfaceInfo* application_info =
-        find_interface("org.a11y.atspi.Application");
-    const GDBusInterfaceInfo* accessible_info =
-        find_interface("org.a11y.atspi.Accessible");
-    if (application_info == nullptr || accessible_info == nullptr) {
-        g_object_unref(bus);
-        impl_.reset();
+        // 2. The application root: the Application and Accessible
+        //    interfaces at the well-known root path.
+        const GDBusInterfaceInfo* application_info =
+            find_interface("org.a11y.atspi.Application");
+        const GDBusInterfaceInfo* accessible_info =
+            find_interface("org.a11y.atspi.Accessible");
+        if (application_info == nullptr || accessible_info == nullptr) {
+            g_object_unref(bus);
+            impl_.reset();
+            failure = Error(
+                ErrorCode::NativeFailure,
+                "AtspiAdapter::start: the embedded interface "
+                "introspection is invalid");
+            return;
+        }
+        error = nullptr;
+        const std::uint32_t application_id =
+            g_dbus_connection_register_object(
+                bus, kRootPath,
+                const_cast<GDBusInterfaceInfo*>(application_info),
+                accessible_vtable(), &impl_->core, nullptr, &error);
+        if (application_id == 0) {
+            const std::string message =
+                error != nullptr && error->message != nullptr
+                    ? error->message
+                    : "registration failed";
+            if (error != nullptr) {
+                g_error_free(error);
+            }
+            g_object_unref(bus);
+            impl_.reset();
+            failure = Error(
+                ErrorCode::NativeFailure,
+                "AtspiAdapter::start: the root Application interface "
+                "could not register: " +
+                    message);
+            return;
+        }
+        impl_->registrations[std::string(kRootPath)].emplace_back(
+            "org.a11y.atspi.Application", application_id);
+        error = nullptr;
+        const std::uint32_t root_id = g_dbus_connection_register_object(
+            bus, kRootPath,
+            const_cast<GDBusInterfaceInfo*>(accessible_info),
+            accessible_vtable(), &impl_->core, nullptr, &error);
+        if (root_id == 0) {
+            const std::string message =
+                error != nullptr && error->message != nullptr
+                    ? error->message
+                    : "registration failed";
+            if (error != nullptr) {
+                g_error_free(error);
+            }
+            g_object_unref(bus);
+            impl_.reset();
+            failure = Error(
+                ErrorCode::NativeFailure,
+                "AtspiAdapter::start: the root Accessible interface "
+                "could not register: " +
+                    message);
+            return;
+        }
+        impl_->registrations[std::string(kRootPath)].emplace_back(
+            "org.a11y.atspi.Accessible", root_id);
+
+        // 3. The registration handshake: Socket.Embed on the registry
+        //    socket. An absent registry is an honest, reported absence
+        //    (no fake registration), and the adapter still serves
+        //    direct clients.
+        GError* embed_error = nullptr;
+        GVariant* embed = g_dbus_connection_call_sync(
+            bus, kRegistryName, kRootPath, "org.a11y.atspi.Socket",
+            "Embed",
+            g_variant_new("((so))", impl_->core.unique_name.c_str(),
+                          kRootPath),
+            G_VARIANT_TYPE("((so))"), G_DBUS_CALL_FLAGS_NONE, 5000,
+            nullptr, &embed_error);
+        const bool embedded = embed != nullptr;
+        if (embed != nullptr) {
+            g_variant_unref(embed);
+        } else if (embed_error != nullptr) {
+            g_error_free(embed_error);
+        }
+        impl_->started = true;
+        if (!embedded) {
+            // The root and its tree still serve; the registry simply is
+            // not running (the headless or minimal session case). The
+            // caller reports the state through active(); the
+            // registration retries are the session manager's policy,
+            // not this adapter's.
+            impl_->core.app_id = -1;
+        }
+    });
+    if (!ran) {
         return std::unexpected(Error(
             ErrorCode::NativeFailure,
-            "AtspiAdapter::start: the embedded interface introspection "
-            "is invalid"));
+            "AtspiAdapter::start: the platform's GLib dispatch worker "
+            "is not running"));
     }
-    error = nullptr;
-    const std::uint32_t application_id = g_dbus_connection_register_object(
-        bus, kRootPath, const_cast<GDBusInterfaceInfo*>(application_info),
-        accessible_vtable(), &impl_->core, nullptr, &error);
-    if (application_id == 0) {
-        const std::string message =
-            error != nullptr && error->message != nullptr
-                ? error->message
-                : "registration failed";
-        if (error != nullptr) {
-            g_error_free(error);
-        }
-        g_object_unref(bus);
-        impl_.reset();
-        return std::unexpected(Error(
-            ErrorCode::NativeFailure,
-            "AtspiAdapter::start: the root Application interface could "
-            "not register: " + message));
-    }
-    impl_->registrations[std::string(kRootPath)].emplace_back(
-        "org.a11y.atspi.Application", application_id);
-    error = nullptr;
-    const std::uint32_t root_id = g_dbus_connection_register_object(
-        bus, kRootPath, const_cast<GDBusInterfaceInfo*>(accessible_info),
-        accessible_vtable(), &impl_->core, nullptr, &error);
-    if (root_id == 0) {
-        const std::string message =
-            error != nullptr && error->message != nullptr
-                ? error->message
-                : "registration failed";
-        if (error != nullptr) {
-            g_error_free(error);
-        }
-        g_object_unref(bus);
-        impl_.reset();
-        return std::unexpected(Error(
-            ErrorCode::NativeFailure,
-            "AtspiAdapter::start: the root Accessible interface could "
-            "not register: " + message));
-    }
-    impl_->registrations[std::string(kRootPath)].emplace_back(
-        "org.a11y.atspi.Accessible", root_id);
-
-    // 3. The registration handshake: Socket.Embed on the registry socket.
-    //    An absent registry is an honest, reported absence (no fake
-    //    registration), and the adapter still serves direct clients.
-    GError* embed_error = nullptr;
-    GVariant* embed = g_dbus_connection_call_sync(
-        bus, kRegistryName, kRootPath, "org.a11y.atspi.Socket", "Embed",
-        g_variant_new("((so))", impl_->core.unique_name.c_str(), kRootPath),
-        G_VARIANT_TYPE("((so))"), G_DBUS_CALL_FLAGS_NONE, 5000, nullptr,
-        &embed_error);
-    const bool embedded = embed != nullptr;
-    if (embed != nullptr) {
-        g_variant_unref(embed);
-    } else if (embed_error != nullptr) {
-        g_error_free(embed_error);
-    }
-    impl_->started = true;
-    if (!embedded) {
-        // The root and its tree still serve; the registry simply is not
-        // running (the headless or minimal session case). The caller
-        // reports the state through active(); the registration retries
-        // are the session manager's policy, not this adapter's.
-        impl_->core.app_id = -1;
+    if (failure.has_value()) {
+        return std::unexpected(*failure);
     }
     return {};
 }

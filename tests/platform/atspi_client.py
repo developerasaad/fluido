@@ -78,18 +78,36 @@ def find_bus_address():
 def find_fluido_app(bus, deadline_seconds=20.0):
     """The registry's desktop: the Fluido fixture application."""
     deadline = time.monotonic() + deadline_seconds
+    members_seen = []
+    errors = []
     while time.monotonic() < deadline:
         desktop = call(bus, f"{ATSPI}.Registry",
                        "/org/a11y/atspi/accessible/root",
                        f"{ATSPI}.Accessible", "GetChildren", None,
                        "(a(so))").unpack()[0]
+        if members_seen != desktop:
+            members_seen = desktop
+            print(f"atspi_client: desktop now holds {len(desktop)} "
+                  f"member(s): {desktop}")
         for name, path in desktop:
             try:
                 if get_string(bus, name, path) == APP_NAME:
                     return (name, path)
-            except GLib.Error:
-                continue  # a transient desktop member that went away
+            except GLib.Error as error:
+                # A member whose name query failed: the real evidence,
+                # not a silent skip (a provider that never dispatches
+                # incoming calls looks exactly like this).
+                errors.append(f"{name}{path}: {error.message}")
+                print(f"atspi_client: member query failed: "
+                      f"{name}{path}: {error.message}")
         time.sleep(0.25)
+    if errors:
+        print("atspi_client: the desktop held member(s) whose queries "
+              "failed (a served interface that never answers incoming "
+              "calls looks exactly like this)")
+    else:
+        print("atspi_client: the desktop stayed empty (the embed "
+              "never registered the application)")
     return None
 
 

@@ -191,7 +191,12 @@ int main() {
     };
     (void)runtime.post(watcher);
 
-    std::printf("atspi_provider: serving\n");
+    // The honest label: the application host started; the platform's
+    // accessibility provider is up only insofar as the independent
+    // client's enumeration below verifies the served tree over the
+    // actual bus (an absent bus or registry is a reported state, not a
+    // claim of this fixture).
+    std::printf("atspi_provider: application started\n");
     const auto outcome = app->run();
 
     std::printf("atspi_provider: activated=%d focused=%d\n",
