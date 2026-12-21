@@ -1797,9 +1797,9 @@ int main() {
                     std::chrono::milliseconds(400)) {
                     break; // let the hide settle and present
                 }
-                (void)run_command("grim -c > " + dir +
-                                  "/translucency-hidden.png 2>" + dir +
-                                  "/grim-a.log");
+                (void)run_command(
+                    "sh -c 'grim -c > " + dir +
+                    "/translucency-hidden.png' 2>" + dir + "/grim-a.log");
                 state->transparency_phase = 2;
                 state->phase_started = std::chrono::steady_clock::now();
                 break;
@@ -1824,14 +1824,21 @@ int main() {
                     std::chrono::milliseconds(600)) {
                     break; // the configure cycle re-presents the window
                 }
-                (void)run_command("grim -c > " + dir +
-                                  "/translucency-shown.png 2>" + dir +
-                                  "/grim-b.log");
+                (void)run_command(
+                    "sh -c 'grim -c > " + dir +
+                    "/translucency-shown.png' 2>" + dir + "/grim-b.log");
                 state->transparency_phase = 4;
                 break;
             }
             if (state->transparency_phase == 4) {
                 seen->transparency_captured = true;
+                // The full-output capture with every surface still
+                // presenting (the teardown below kills the compositor
+                // socket, so the harness cannot capture afterwards).
+                (void)run_command(
+                    "sh -c 'grim -c > " + dir +
+                    "/wayland-native-output.png' 2>" + dir +
+                    "/grim-output.log");
                 // The external clipboard exchange follows.
                 ++state->stage;
             }

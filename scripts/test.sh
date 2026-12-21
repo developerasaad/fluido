@@ -270,15 +270,9 @@ XML
     set -e
     echo "native_wayland_tests: exit $NATIVE_RC"
 
-    # A capture of the composited output: the presented windows on the
-    # compositor's own screen (the artifact of the suite).
-    set +e
-    XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$SOCK" \
-        grim -c > "$ART/wayland-native-output.png" 2>"$ART/grim.log"
-    GRIM_RC=$?
-    set -e
-    echo "grim capture: exit $GRIM_RC (artifact: wayland-native-output.png)"
-
+    # The fixture captured the composited output itself during its run
+    # (its teardown kills the compositor socket, so a post-run grim
+    # could never capture); the harness verifies that artifact here.
     if [[ -s "$ART/wayland-native-output.png" ]]; then
         # The capture must hold actual content, not a uniform blank.
         python3 - "$ART/wayland-native-output.png" << 'PY' | tee "$ART/capture_check.log"
