@@ -259,11 +259,17 @@ endif()
 # --- Phase 6 native fixtures (the suite harnesses drive them) -------------
 # The embedding fixture: the compositor-host role with the pinned Dawn C
 # API; runs as an ordinary ctest (it needs the working Vulkan adapter
-# like the other GPU fixtures).
-add_executable(embedding_tests embedding/embedding_tests.cpp)
-target_link_libraries(embedding_tests PRIVATE fluido dawn::webgpu_dawn)
+# like the other GPU fixtures). The capture pipeline additionally runs
+# it with FLUIDO_EMBEDDING_CAPTURE to export the verified composited
+# render as the trusted-backdrop gallery entry (png_writer shared with
+# the capture harness).
+add_executable(embedding_tests embedding/embedding_tests.cpp
+                            capture/png_writer.cpp)
+target_link_libraries(embedding_tests PRIVATE fluido dawn::webgpu_dawn
+                                               ZLIB::ZLIB)
 target_include_directories(embedding_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/foundation)
+    ${CMAKE_CURRENT_SOURCE_DIR}/foundation
+    ${CMAKE_CURRENT_SOURCE_DIR}/capture)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     target_compile_options(embedding_tests PRIVATE -Wall -Wextra)
@@ -304,6 +310,25 @@ target_include_directories(fluido_atspi_provider PRIVATE
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
    CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     target_compile_options(fluido_atspi_provider PRIVATE -Wall -Wextra)
+endif()
+
+# The independent DMA-BUF interoperability fixture (IMPLEMENTATION.txt
+# section 6.4 capability proof C, retained as the hardware-validation
+# fixture of the testing package). The producer side uses the system
+# Vulkan loader and GBM directly; the consumer side is the pinned Dawn
+# C API. It runs through the hardware suite (scripts/test.sh --suite
+# hardware), never as an ordinary ctest: exit 3 records the interop
+# capability absent on this adapter (the software CI device), which is a
+# pending hardware gate, not a test failure.
+find_package(Vulkan REQUIRED)
+pkg_check_modules(FLUIDO_TEST_GBM REQUIRED IMPORTED_TARGET gbm)
+add_executable(dmabuf_interop hardware/dmabuf_interop.cpp)
+target_link_libraries(dmabuf_interop
+    PRIVATE fluido dawn::webgpu_dawn Vulkan::Vulkan
+            PkgConfig::FLUIDO_TEST_GBM)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
+   CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    target_compile_options(dmabuf_interop PRIVATE -Wall -Wextra)
 endif()
 
 # --- Header isolation: every public header compiles as the first include ----

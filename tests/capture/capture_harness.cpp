@@ -176,6 +176,31 @@ int validate_capture(const SceneCapture& capture) {
                     capture.stem.c_str());
         ++failures;
     }
+    // Premultiplied-transparent captures must hold genuinely
+    // translucent pixels, not a uniform fully-opaque output.
+    if (capture.image.alpha != TargetAlpha::Opaque &&
+        capture.min_transparent_fraction > 0.0) {
+        const std::size_t pixels =
+            std::size_t(capture.image.size.width) *
+            capture.image.size.height;
+        std::size_t translucent = 0;
+        for (std::size_t i = 3; i < capture.image.data.size(); i += 4) {
+            if (std::to_integer<int>(capture.image.data[i]) < 250) {
+                ++translucent;
+            }
+        }
+        const double fraction =
+            pixels == 0
+                ? 0.0
+                : double(translucent) / double(pixels);
+        if (fraction < capture.min_transparent_fraction) {
+            std::printf(
+                "  INVALID %s: translucent fraction %.4f below %.4f\n",
+                capture.stem.c_str(), fraction,
+                capture.min_transparent_fraction);
+            ++failures;
+        }
+    }
     return failures;
 }
 

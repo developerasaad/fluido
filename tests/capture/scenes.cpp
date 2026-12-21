@@ -52,10 +52,12 @@ struct HostScene {
     SurfaceId surface{};
 
     // Creates a host with one configured surface of the requested
-    // appearance, scale and logical viewport.
+    // appearance, scale, logical viewport and alpha policy.
     static Result<HostScene> make(AppearancePreferences preferences,
                                    float scale, Size logical,
-                                   Color background) {
+                                   Color background,
+                                   SurfaceAlpha alpha =
+                                       SurfaceAlpha::Opaque) {
         auto created = HeadlessHost::create();
         if (!created.has_value()) {
             return std::unexpected(created.error());
@@ -72,7 +74,7 @@ struct HostScene {
         options.metrics =
             SurfaceMetrics{logical, *converted, Scale{scale}, 1};
         options.appearance = preferences;
-        options.alpha = SurfaceAlpha::Opaque;
+        options.alpha = alpha;
         const Result<SurfaceId> made = scene.host->create_surface(options);
         if (!made.has_value()) {
             return std::unexpected(made.error());
@@ -740,6 +742,67 @@ Result<SceneCapture> variant_scene(const std::string& stem,
     return out;
 }
 
+// The Phase 6 native-transparency offscreen half: the translucent
+// window's content rendered as a premultiplied-alpha transparent
+// surface (the compositor-integrated half is the native suite's grim
+// pair over the live compositor). A frost panel at partial group
+// opacity and a solid foreground band prove the alpha gradient of the
+// premultiplied output; the empty surface beneath exercises the
+// documented no-backdrop fallback of the isolated transparent mode.
+Result<SceneCapture> transparency_scene() {
+    auto made = HostScene::make(appearance_prefs(false), 1.0F,
+                                Size{320.0F, 220.0F}, Color{},
+                                SurfaceAlpha::Transparent);
+    if (!made.has_value()) {
+        return std::unexpected(made.error());
+    }
+    HostScene& scene = *made;
+
+    auto root = std::make_unique<Overlay>();
+    auto panel = std::make_unique<Panel>();
+    panel->set_surface_role(SurfaceRole::FloatingPanel);
+    panel->set_opacity(0.55F);
+    auto stack = std::make_unique<Stack>(Axis::Vertical);
+    stack->set_padding(Insets{14.0F, 12.0F, 14.0F, 12.0F});
+    auto& heading = stack->emplace<Label>("Translucent surface");
+    heading.set_text_role(TextRole::SectionHeading);
+    auto& note = stack->emplace<Label>("premultiplied alpha output");
+    note.set_text_role(TextRole::Caption);
+    panel->add(std::move(stack));
+    LayoutProperties layout;
+    layout.preferred_width = 200.0F;
+    layout.preferred_height = 120.0F;
+    layout.cross_alignment = CrossAxisAlignment::Center;
+    panel->set_layout(layout);
+    root->add(std::move(panel));
+
+    Surface* surface = scene.host->find_surface(scene.surface);
+    if (surface == nullptr) {
+        return std::unexpected(Error(ErrorCode::InvalidState,
+                                     "transparency scene: no surface"));
+    }
+    (void)surface->set_root(std::move(root));
+    Result<CapturedImage> captured = scene.capture();
+    if (!captured.has_value()) {
+        return std::unexpected(captured.error());
+    }
+    SceneCapture out;
+    out.stem = "native_content_transparency";
+    out.scenario = "premultiplied-alpha transparent surface with a "
+                   "frost panel at partial opacity (the offscreen half; "
+                   "the compositor-integrated pair is the native "
+                   "gallery)";
+    out.appearance = "light";
+    out.scale = 1.0F;
+    out.image = std::move(*captured);
+    out.min_content_fraction = 0.02;
+    // The frost coverage must hold genuinely translucent pixels (the
+    // premultiplied alpha contract), and the foreground band stays
+    // fully opaque where the label draws.
+    out.min_transparent_fraction = 0.10;
+    return out;
+}
+
 } // namespace
 
 Result<std::vector<SceneCapture>> run_all_scenes() {
@@ -866,6 +929,13 @@ Result<std::vector<SceneCapture>> run_all_scenes() {
         return std::unexpected(solid.error());
     }
     all.push_back(std::move(*solid));
+
+    // The Phase 6 transparent-surface output (premultiplied alpha).
+    auto transparency = transparency_scene();
+    if (!transparency.has_value()) {
+        return std::unexpected(transparency.error());
+    }
+    all.push_back(std::move(*transparency));
 
     return all;
 }

@@ -2,28 +2,60 @@
 # Licensed under the Fluido Software License 1.0.
 # See LICENSE.txt for details.
 
-# Development CI of Fluido (branch next). The scripts in scripts/ own all
-# setup/build/test/package logic; this file only provisions runners
-# (Debian 13 trixie containers), manages the Dawn dependency cache keyed
-# on the pin in cmake/dependencies.cmake, and uploads proof artifacts.
+# The single validation workflow of Fluido (branch next).
+#
+# Manual dispatch only (the owner's Phase 6 pipeline mandate): pushing a
+# checkpoint never starts CI and never cancels an ongoing run. The
+# scripts in scripts/ own all setup/build/test/capture/package logic;
+# this file provisions the Debian trixie runners, manages the Dawn
+# dependency caches (keyed on the pin, the build options, the distro,
+# the compiler and the configuration - never the whole root
+# CMakeLists.txt) and uploads the proof artifacts.
+#
+# Modes (the dispatch input):
+#   development  one release build consumed by every regular suite (the
+#                ctest foundation->runtime suite, the static checks, the
+#                native Wayland and AT-SPI suites), the snapshot
+#                gallery, the installed-SDK verification and the
+#                ready-to-run testing ZIP.
+#   full         everything development runs plus one separately
+#                instrumented ASan/UBSan build and its foundation suite
+#                (a separate dependency cache; the sanitizer objects
+#                never mix with the release cache).
+#   hardware     the independent hardware diagnostics and the DMA-BUF
+#                interoperability fixture. GitHub's runners have no
+#                physical GPU: the diagnostics report the actual
+#                (software) adapter honestly and the interop gate
+#                records itself as pending hardware validation while
+#                the runnable fixture ships inside the testing ZIP for
+#                the owner's hardware.
 
-name: Fluido CI
+name: Fluido validation
 
 on:
-    push:
-        branches: [next]
     workflow_dispatch:
+        inputs:
+            mode:
+                description: "Validation mode"
+                required: true
+                default: development
+                type: choice
+                options:
+                    - development
+                    - full
+                    - hardware
 
 concurrency:
-    group: fluido-ci-${{ github.ref }}
-    cancel-in-progress: true
+    group: fluido-validation-${{ github.event.inputs.mode }}-${{ github.ref }}
+    cancel-in-progress: false
 
 permissions:
     contents: read
 
 jobs:
-    foundation:
-        name: Library and tests (Debian trixie)
+    development:
+        name: Release build, all suites, gallery, SDK and package
+        if: github.event.inputs.mode != 'hardware'
         runs-on: ubuntu-latest
         container: debian:trixie
         timeout-minutes: 120
@@ -38,63 +70,95 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Restore Dawn dependency cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: .dep-cache
-                  # The Dawn pin lives in cmake/dependencies.cmake (the
-                  # single resolution source for the probes and the library
-                  # graphics domain). The library job caches under its own
-                  # key because it reconfigures the fetched Dawn build
-                  # differently than the probe project; one shared key would
-                  # alternate between the two consumers.
-                  key: dawn-trixie-x86_64-library-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('CMakeLists.txt') }}
             - name: Install toolchain and system dependencies
               shell: bash
               run: ./scripts/dependencies.sh --install
-            - name: Build the library (release, with Dawn)
+            - name: Record the environment and the cache key material
+              shell: bash
+              run: |
+                  set -eu
+                  . /etc/os-release
+                  echo "FLUIDO_CACHE_DISTRO=$ID-$VERSION_ID" >> "$GITHUB_ENV"
+                  echo "FLUIDO_CACHE_GCC=$(g++ -dumpfullversion)" >> "$GITHUB_ENV"
+                  echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+                  export XDG_RUNTIME_DIR="$(mktemp -d)"
+                  {
+                      echo "tested commit: $GITHUB_SHA"
+                      echo "runner: $RUNNER_NAME (container debian:trixie)"
+                      echo
+                      vulkaninfo --summary 2>&1
+                  } > vulkaninfo.txt || true
+            - name: Restore the Dawn dependency cache (release)
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .dep-cache/ci-release
+                  # The key names exactly what makes the cached Dawn
+                  # build compatible: the pin and option set (this file
+                  # is the single resolution source), the distro ABI,
+                  # the compiler and the configuration. Ordinary
+                  # source, test or unrelated CMake changes do not
+                  # invalidate it.
+                  key: dawn-${{ env.FLUIDO_CACHE_DISTRO }}-x86_64-release-gcc${{ env.FLUIDO_CACHE_GCC }}-${{ hashFiles('cmake/dependencies.cmake') }}
+            - name: Build Fluido, tests and applications once (release)
+              id: build
               shell: bash
               run: ./scripts/build.sh --preset ci-release
-            - name: Run the library suite (release, foundation to runtime)
+            - name: Run all functional and native integration suites
+              id: tests
               shell: bash
-              run: ./scripts/test.sh --suite foundation --preset ci-release
-            - name: Run the headless snapshot pipeline (Phase 5 gallery)
+              run: ./scripts/test.sh --suite all --preset ci-release
+            - name: Generate and validate the snapshot gallery
+              id: captures
               shell: bash
               run: ./scripts/capture.sh --preset ci-release
+            - name: Verify the installed SDK
+              id: sdk
+              shell: bash
+              run: ./scripts/package.sh --verify-sdk --preset ci-release
+            - name: Assemble and verify the ready-to-run testing ZIP
+              id: package
+              shell: bash
+              run: |
+                  ./scripts/package.sh --runtime-zip --preset ci-release \
+                      --output "${GITHUB_WORKSPACE}/fluido-linux-x86_64.zip"
+            - name: Save the Dawn dependency cache (release)
+              # The key establishes compatibility, not the test outcome:
+              # a correctly built dependency stays valid when a later
+              # suite fails. A failed or incomplete build never saves.
+              if: steps.build.outcome == 'success'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .dep-cache/ci-release
+                  key: dawn-${{ env.FLUIDO_CACHE_DISTRO }}-x86_64-release-gcc${{ env.FLUIDO_CACHE_GCC }}-${{ hashFiles('cmake/dependencies.cmake') }}
+            - name: Upload the testing ZIP
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: fluido-linux-x86_64-${{ env.SHORT_SHA }}
+                  path: fluido-linux-x86_64.zip
+                  if-no-files-found: warn
             - name: Upload the snapshot gallery
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: phase5-snapshot-gallery
-                  path: build/test-artifacts/captures/
+                  name: snapshot-gallery-${{ env.SHORT_SHA }}
+                  path: build/test-artifacts/gallery/
                   if-no-files-found: warn
-            - name: Save Dawn dependency cache
-              # The cache key covers the dependency pin and the build
-              # configuration; a later test failure does not taint the
-              # correctly built dependency, so it saves either way
-              # (otherwise every failed validation round would pay the
-              # full dependency rebuild again).
-              if: always()
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: .dep-cache
-                  key: dawn-trixie-x86_64-library-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('CMakeLists.txt') }}
-            - name: Build the library (sanitizers)
-              shell: bash
-              run: ./scripts/build.sh --preset ci-sanitize
-            - name: Run the library suite (ASan/UBSan)
-              shell: bash
-              run: ./scripts/test.sh --suite foundation --preset ci-sanitize --skip-consumer
-            - name: Upload test artifacts
+            - name: Upload the validation results
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: library-tests
-                  path: build/test-artifacts/
+                  name: validation-results-${{ env.SHORT_SHA }}
+                  path: |
+                      build/test-results/
+                      build/test-artifacts/wayland-native/
+                      build/test-artifacts/atspi/
+                      vulkaninfo.txt
                   if-no-files-found: warn
 
-    native-feasibility:
-        name: Native dependency proof (Debian trixie)
+    sanitizer:
+        name: ASan/UBSan build and foundation suite
+        if: github.event.inputs.mode == 'full'
         runs-on: ubuntu-latest
         container: debian:trixie
         timeout-minutes: 120
@@ -109,50 +173,51 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Restore Dawn dependency cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: .dep-cache
-                  # The Dawn pin lives in cmake/dependencies.cmake (the
-                  # single resolution source; probes/ consumes it from
-                  # there); changes to library code alone do not rebuild
-                  # Dawn.
-                  key: dawn-trixie-x86_64-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
             - name: Install toolchain and system dependencies
               shell: bash
               run: ./scripts/dependencies.sh --install
-            - name: Record the Vulkan environment
+            - name: Record the environment and the cache key material
               shell: bash
               run: |
-                  export XDG_RUNTIME_DIR="$(mktemp -d)"
-                  vulkaninfo --summary 2>&1 | tee build-vulkaninfo.log
-            - name: Build the pinned Dawn dependency
+                  set -eu
+                  . /etc/os-release
+                  echo "FLUIDO_CACHE_DISTRO=$ID-$VERSION_ID" >> "$GITHUB_ENV"
+                  echo "FLUIDO_CACHE_GCC=$(g++ -dumpfullversion)" >> "$GITHUB_ENV"
+                  echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+            - name: Restore the Dawn dependency cache (sanitizer)
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  # The sanitizer configuration instruments the fetched
+                  # Dawn objects too, so its cache key carries the
+                  # configuration and never shares the release build's
+                  # state.
+                  path: .dep-cache/ci-sanitize
+                  key: dawn-${{ env.FLUIDO_CACHE_DISTRO }}-x86_64-sanitize-gcc${{ env.FLUIDO_CACHE_GCC }}-${{ hashFiles('cmake/dependencies.cmake') }}
+            - name: Build Fluido with ASan/UBSan
+              id: build
               shell: bash
-              run: ./scripts/build.sh --project probes --preset ci-release webgpu_dawn
-            - name: Save Dawn dependency cache
-              if: success()
+              run: ./scripts/build.sh --preset ci-sanitize
+            - name: Run the foundation suite (ASan/UBSan)
+              id: tests
+              shell: bash
+              run: ./scripts/test.sh --suite foundation --preset ci-sanitize
+            - name: Save the Dawn dependency cache (sanitizer)
+              if: steps.build.outcome == 'success'
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: .dep-cache
-                  key: dawn-trixie-x86_64-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('probes/CMakeLists.txt') }}
-            - name: Build probes
-              shell: bash
-              run: ./scripts/build.sh --project probes --preset ci-release
-            - name: Run the native proof suite
-              shell: bash
-              run: ./scripts/test.sh --suite native --preset ci-release
-            - name: Upload proof artifacts
+                  path: .dep-cache/ci-sanitize
+                  key: dawn-${{ env.FLUIDO_CACHE_DISTRO }}-x86_64-sanitize-gcc${{ env.FLUIDO_CACHE_GCC }}-${{ hashFiles('cmake/dependencies.cmake') }}
+            - name: Upload the sanitizer results
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: phase0-native-proof
-                  path: |
-                      build/test-artifacts/native/
-                      build-vulkaninfo.log
+                  name: sanitizer-results-${{ env.SHORT_SHA }}
+                  path: build/test-results/
                   if-no-files-found: warn
 
-    native-compositor:
-        name: Native compositor suites (labwc, labwc-native and AT-SPI)
+    hardware:
+        name: Hardware diagnostics and interoperability fixtures
+        if: github.event.inputs.mode == 'hardware'
         runs-on: ubuntu-latest
         container: debian:trixie
         timeout-minutes: 90
@@ -167,77 +232,48 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-            - name: Restore Dawn dependency cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: .dep-cache
-                  # The same library cache key as the foundation job: the
-                  # native fixtures link the identical Dawn build, so
-                  # one shared cache serves both jobs.
-                  key: dawn-trixie-x86_64-library-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('CMakeLists.txt') }}
             - name: Install toolchain and system dependencies
               shell: bash
               run: ./scripts/dependencies.sh --install
-            - name: Record the Vulkan environment
+            - name: Record the environment and the cache key material
               shell: bash
               run: |
-                  export XDG_RUNTIME_DIR="$(mktemp -d)"
-                  vulkaninfo --summary 2>&1 | tee build-vulkaninfo.log
-            - name: Build the library and the native fixtures
+                  set -eu
+                  . /etc/os-release
+                  echo "FLUIDO_CACHE_DISTRO=$ID-$VERSION_ID" >> "$GITHUB_ENV"
+                  echo "FLUIDO_CACHE_GCC=$(g++ -dumpfullversion)" >> "$GITHUB_ENV"
+                  echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+            - name: Restore the Dawn dependency cache (release)
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .dep-cache/ci-release
+                  key: dawn-${{ env.FLUIDO_CACHE_DISTRO }}-x86_64-release-gcc${{ env.FLUIDO_CACHE_GCC }}-${{ hashFiles('cmake/dependencies.cmake') }}
+            - name: Build Fluido, tests and applications once (release)
+              id: build
               shell: bash
               run: ./scripts/build.sh --preset ci-release
-            - name: Run the native Wayland application suite
+            - name: Run the hardware diagnostics and interop fixture
+              id: hardware
               shell: bash
-              run: ./scripts/test.sh --suite wayland-native --preset ci-release
-            - name: Run the AT-SPI independent-client suite
-              shell: bash
-              run: ./scripts/test.sh --suite atspi --preset ci-release
-            - name: Save Dawn dependency cache
-              # The same always-save contract as the foundation job: the
-              # key, not the test outcome, establishes cache validity.
-              if: always()
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: .dep-cache
-                  key: dawn-trixie-x86_64-library-${{ hashFiles('cmake/dependencies.cmake') }}-${{ hashFiles('CMakeLists.txt') }}
-            - name: Upload the native suite artifacts
-              if: always()
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              with:
-                  name: phase6-native-suites
-                  path: |
-                      build/test-artifacts/wayland-native/
-                      build/test-artifacts/atspi/
-                      build-vulkaninfo.log
-                  if-no-files-found: warn
-
-    wayland-presentation:
-        name: Wayland presentation proof (labwc headless)
-        runs-on: ubuntu-latest
-        container: debian:trixie
-        timeout-minutes: 30
-        steps:
-            - name: Provision container tools
+              run: ./scripts/test.sh --suite hardware --preset ci-release
+            - name: Assemble the testing ZIP (the runnable hardware kit)
+              id: package
               shell: bash
               run: |
-                  apt-get update
-                  apt-get install -y --no-install-recommends git ca-certificates
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+                  ./scripts/package.sh --runtime-zip --preset ci-release \
+                      --output "${GITHUB_WORKSPACE}/fluido-linux-x86_64.zip"
+            - name: Save the Dawn dependency cache (release)
+              if: steps.build.outcome == 'success'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  persist-credentials: false
-            - name: Install compositor and system dependencies
-              shell: bash
-              run: ./scripts/dependencies.sh --install
-            - name: Build Dawn-independent probes
-              shell: bash
-              run: ./scripts/build.sh --project probes --preset ci-lean
-            - name: Run the Wayland presentation suite
-              shell: bash
-              run: ./scripts/test.sh --suite wayland --preset ci-lean
-            - name: Upload presentation artifacts
+                  path: .dep-cache/ci-release
+                  key: dawn-${{ env.FLUIDO_CACHE_DISTRO }}-x86_64-release-gcc${{ env.FLUIDO_CACHE_GCC }}-${{ hashFiles('cmake/dependencies.cmake') }}
+            - name: Upload the hardware validation kit
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: phase0-wayland-proof
-                  path: build/test-artifacts/wayland/
+                  name: hardware-kit-${{ env.SHORT_SHA }}
+                  path: |
+                      fluido-linux-x86_64.zip
+                      build/test-artifacts/hardware/
                   if-no-files-found: warn

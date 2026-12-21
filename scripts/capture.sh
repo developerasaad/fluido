@@ -3,18 +3,25 @@
 # Licensed under the Fluido Software License 1.0.
 # See LICENSE.txt for details.
 
-# Runs the Phase 5 headless snapshot pipeline: the deterministic capture
-# harness (tests/capture) renders the demonstration scenes through the
-# real native engine (Dawn / Vulkan, software adapter acceptable), writes
-# the PNG gallery and the manifest, and validates every capture.
+# The snapshot gallery pipeline (the Phase 5 headless gallery extended by
+# the Phase 6 scenarios). One gallery directory holds every capture and
+# one manifest describes them with their categories:
+#   offscreen/   the deterministic headless scenes through the real
+#                native renderer (fluido_capture, including the
+#                premultiplied-alpha transparency scene);
+#   native/      the compositor-integrated grim captures of the
+#                wayland-native suite (the demonstration smoke run, the
+#                popup-open placement, the 1.5/2 output scales, the
+#                translucency pair, the full output) - the suite must
+#                have run first;
+#   embedding/   the trusted same-device composited render exported by
+#                the embedding fixture (the verified-bytes render over
+#                a granted backdrop).
+# This script consumes the existing build; it never initiates another
+# framework build.
 #
 # Usage: scripts/capture.sh [--preset NAME]
-#   --preset NAME   the configured build preset that contains the
-#                   fluido_capture executable (default ci-release)
-#
-# The script requires the project to be built (scripts/build.sh) and a
-# working Vulkan adapter. GitHub Actions consumes this script; it does not
-# duplicate the capture logic.
+#   --preset NAME   the configured build preset (default ci-release)
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -35,18 +42,22 @@ esac
 
 BUILD="$ROOT/build/$PRESET"
 HARNESS="$BUILD/tests/fluido_capture"
+EMBEDDING="$BUILD/tests/embedding_tests"
 [[ -x "$HARNESS" ]] || {
     echo "capture.sh: $HARNESS not found; run scripts/build.sh --preset $PRESET" >&2
     exit 1
 }
 
-ART="$ROOT/build/test-artifacts/captures"
-mkdir -p "$ART"
+GALLERY="$ROOT/build/test-artifacts/gallery"
+OFFSCREEN="$GALLERY/offscreen"
+EMBEDDING_DIR="$GALLERY/embedding"
+NATIVE_DIR="$GALLERY/native"
+mkdir -p "$OFFSCREEN" "$EMBEDDING_DIR"
 
 # The checkout under a GitHub Actions container is owned by a different
 # account than the container user, so plain git refuses it as dubious
-# ownership; the per-invocation safe.directory answers it without mutating
-# any global configuration.
+# ownership; the per-invocation safe.directory answers it without
+# mutating any global configuration.
 COMMIT=$(git -c safe.directory="$ROOT" -C "$ROOT" rev-parse HEAD \
     2>/dev/null || echo "unknown")
 BACKEND=$(vulkaninfo --summary 2>/dev/null \
@@ -58,10 +69,12 @@ GPU=$(vulkaninfo --summary 2>/dev/null \
     | sed 's/^ //')
 DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-echo "== headless snapshot pipeline (preset: $PRESET) =="
+echo "== snapshot gallery pipeline (preset: $PRESET) =="
+
+# --- The offscreen scenes -----------------------------------------------------
 echo "== harness: $HARNESS =="
 set +e
-"$HARNESS" --output "$ART" 2>&1 | tee "$ART/capture-run.log"
+"$HARNESS" --output "$OFFSCREEN" 2>&1 | tee "$OFFSCREEN/capture-run.log"
 RC=${PIPESTATUS[0]}
 set -e
 
@@ -70,7 +83,20 @@ if ((RC != 0)); then
     exit "$RC"
 fi
 
-# The manifest: commit, backend, per-capture lines from the harness.
+# --- The trusted-backdrop composited render -------------------------------------
+# The embedding fixture's verified render exported as the gallery entry;
+# the ordinary ctest run writes nothing, the export is explicit here.
+echo "== embedding fixture export =="
+FLUIDO_EMBEDDING_CAPTURE="$EMBEDDING_DIR/embedding-trusted-backdrop.png" \
+    "$EMBEDDING" > "$EMBEDDING_DIR/embedding-run.log" 2>&1 || {
+        cat "$EMBEDDING_DIR/embedding-run.log" >&2
+        exit 1
+    }
+
+# --- The manifest -----------------------------------------------------------------
+# Every category in one manifest: the offscreen entries (from the
+# harness), the native compositor-integrated captures (written by the
+# wayland-native suite when it ran) and the embedding entry.
 {
     echo "fluido snapshot gallery"
     echo "commit: $COMMIT"
@@ -79,15 +105,32 @@ fi
     echo "generated: $DATE"
     echo "pipeline: scripts/capture.sh (preset $PRESET)"
     echo
-    grep '^CAPTURE|' "$ART/capture-run.log" | tr -d '\r'
-} > "$ART/manifest.txt"
+    echo "offscreen captures (deterministic headless scenes):"
+    grep '^CAPTURE|' "$OFFSCREEN/capture-run.log" | tr -d '\r' \
+        | sed 's/^CAPTURE|/OFFSCREEN|/'
+    echo
+    echo "native captures (compositor-integrated grim output of the"
+    echo "wayland-native suite):"
+    for png in "$NATIVE_DIR"/*.png; do
+        [[ -f "$png" ]] || continue
+        echo "NATIVE|$(basename "$png")|$(basename "$png" .png | tr - _)"
+    done
+    echo
+    echo "embedding capture (trusted same-device composited render):"
+    echo "EMBEDDING|embedding-trusted-backdrop.png|verified composited render over a granted backdrop"
+} > "$GALLERY/manifest.txt"
 
-COUNT=$(grep -c '^CAPTURE|' "$ART/manifest.txt" || true)
-PNGS=$(find "$ART" -maxdepth 1 -name '*.png' | wc -l)
-if ((COUNT == 0)) || ((PNGS != COUNT)); then
-    echo "capture.sh: manifest entries ($COUNT) and PNG files ($PNGS) disagree" >&2
+OFFSCREEN_COUNT=$(grep -c '^OFFSCREEN|' "$GALLERY/manifest.txt" || true)
+NATIVE_COUNT=$(grep -c '^NATIVE|' "$GALLERY/manifest.txt" || true)
+PNGS=$(find "$OFFSCREEN" -maxdepth 1 -name '*.png' | wc -l)
+if ((PNGS != OFFSCREEN_COUNT)); then
+    echo "capture.sh: manifest entries ($OFFSCREEN_COUNT) and PNG files ($PNGS) disagree" >&2
+    exit 1
+fi
+if [[ ! -f "$EMBEDDING_DIR/embedding-trusted-backdrop.png" ]]; then
+    echo "capture.sh: the embedding composited capture is missing" >&2
     exit 1
 fi
 
-echo "== $COUNT snapshot(s) written to $ART =="
-echo "== snapshot pipeline complete =="
+echo "== $OFFSCREEN_COUNT offscreen, $NATIVE_COUNT native, 1 embedding capture(s) =="
+echo "== snapshot gallery complete: $GALLERY =="

@@ -118,11 +118,11 @@ DOMAINS["root"]["deps"] = [d for d in DOMAINS if d != "root"]
 
 # Consumer trees: may use any public header and their own local includes;
 # they are outside the library module graph.
-CONSUMER_TREES = ["tests"]
+CONSUMER_TREES = ["tests", "apps"]
 
 # Trees outside this checker's scope (separate build projects, research
 # notes, fixtures that are not library source).
-SKIPPED_TREES = ["probes", "research", "build", ".git", "third_party",
+SKIPPED_TREES = ["research", "build", ".git", "third_party",
                  "examples", "benchmarks", "playground"]
 
 # Native/vendor includes forbidden everywhere in the library and its
@@ -300,6 +300,21 @@ TEST_PRIVATE_SEAMS = {
 CONSUMER_VENDOR_SEAM_PREFIXES = {
     "tests/embedding/": ("webgpu/", "dawn/", "wgpu/"),
     "tests/platform/": ("wayland-client",),
+    # The hardware-validation fixtures mirror their library seams: the
+    # interop fixture plays the independent Vulkan producer/consumer
+    # beside the same pinned Dawn C API the embedding route exposes
+    # (exactly the role it played as the Phase 0 probe, retained as the
+    # testing package's hardware gate).
+    "tests/hardware/": ("webgpu/", "dawn/", "wgpu/"),
+    # The diagnostics application of the testing package mirrors the
+    # library's seams deliberately: the opt-in embedding C API for the
+    # adapter/feature enumeration of its GPU report, and the platform
+    # substrate (libwayland-client for the compositor protocol registry,
+    # GDBus for the accessibility-bus availability). The demonstration
+    # application stays on the public API surface only - no vendor header
+    # is permitted under apps/fluido_demo.
+    "apps/fluido_diagnostics": ("webgpu/", "dawn/", "wgpu/",
+                                  "wayland-client", "gio/"),
 }
 
 FORBIDDEN_VENDOR_PREFIXES = (

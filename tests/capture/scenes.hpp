@@ -57,6 +57,9 @@ struct SceneCapture {
     // Minimum fraction of pixels that differ from the pure background
     // color (blank-frame detection; > 8/255 per channel counts).
     double min_content_fraction = 0.02;
+    // Minimum fraction of pixels with alpha below 250 (premultiplied-
+    // alpha validation of a transparent-surface capture; 0 skips).
+    double min_transparent_fraction = 0.0;
 };
 
 // Runs every scene in order and returns the captures. Rendering failures

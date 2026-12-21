@@ -280,11 +280,41 @@ Required scripts and their intent:
     scripts/check_dependencies.py
                                Small static include/domain validation, called by test.sh.
 
+Owner-directed pipeline amendment (2026-12-21, Phase 6): the validation
+pipeline builds ONE release configuration per development run and every
+suite, capture, installed-SDK verification and packaging step consumes
+that same build; no test or packaging script silently initiates another
+framework build (a small independent installed-SDK consumer and one
+separately instrumented sanitizer build remain the stated exceptions).
+scripts/test.sh exposes the coherent aggregate interface
+`scripts/test.sh --suite all --preset ci-release`: the ordinary ctest
+suite, the static checks and the native integration suites run through
+one invocation, independent suites continue after an unrelated failure
+so a single run reports every defect, and the aggregate fails when any
+mandatory suite failed. The historical Phase 0 feasibility probes
+(dawn_vulkan_probe, same_device_embed, text_stack_probe,
+wayland_present) are retired from regular validation: their
+responsibilities are covered by the real framework tests (the GPU
+render/material/embedding fixtures and the native Wayland suite). The
+independent DMA-BUF interop fixture remains the hardware-validation
+gate (scripts/test.sh --suite hardware; exit 3 of the fixture records
+the capability absent on the running adapter as a pending hardware
+gate, never a pass). The pipeline also produces the ready-to-run native
+testing package fluido-linux-x86_64.zip from the same build (the
+demonstration and diagnostics applications, the runtime library with
+versioned links, the runnable test suite, the reference gallery and
+the license payload), verified by extracting and executing its run.sh
+in a clean directory without a rebuild; the package targets Debian 13
+compatible Linux x86-64 systems and claims no universal portability.
+The applications of the testing package (apps/: the native
+demonstration application and the hardware diagnostics tool) are
+public-API consumers built by the one release configuration.
+
 Define a consistent script CLI before its first use. Prefer explicit --preset, --build-dir, --output-dir, and --suite/--fixture selectors where relevant; document actual supported invocations in script --help and the README once functional. For example, "scripts/build.sh --preset ci-release" should mean one specific checked preset if implemented. Names given here are planned interfaces, not assertions that scripts already accept those options. Keep configuration authoritative in CMakePresets.json and the pin source, and pass values explicitly. Scripts exit nonzero on required failures and return meaningful diagnostics. No || true or blanket error swallowing for real validation, no silently skipped test binary, no missing binary treated as success. Validate arguments, paths, file permissions and cleanup; use a deterministic artifact staging path; do not delete arbitrary unknown directories. Keep artifact outputs outside tracked source and check actual contents. If a test may legitimately be unsupported, have a named capability outcome recorded in the report and make required vs optional applicability explicit. Do not convert required gates into "allow failure" CI.
 
-CI profiles: optimized release with validation where supported for runtime/render tests, and Debug or RelWithDebInfo with sanitizers/diagnostics for relevant CPU lifecycle and text tests where dependencies support them. Do not multiply dependency builds across unnecessary configurations. Use the same dependency pin/ABI for supported configurations, separate cache entries when incompatible. Caches keyed on architecture, distro ABI, compiler/toolchain version, CMake version, source/dependency pin/digest, build configuration and feature/flags; verify linkage and never use stale CMake cache across an incompatible key. Limit build parallelism and job timeouts to runner capacity, avoid OOM due to excessive Ninja jobs, log real commands and actions but not secrets. If dependency build is expensive, establish and reuse a dedicated dependency artifact/cache. Validate cache correctness; do not disable required jobs merely to achieve a green badge.
+CI profiles: optimized release with validation where supported for runtime/render tests, and Debug or RelWithDebInfo with sanitizers/diagnostics for relevant CPU lifecycle and text tests where dependencies support them. Do not multiply dependency builds across unnecessary configurations. Use the same dependency pin/ABI for supported configurations, separate cache entries when incompatible. Caches keyed on the dependency pin and its actual build option set (the single resolution source file), the distro ABI, the compiler version, the architecture and the build configuration; ordinary Fluido source, test or unrelated CMake changes do not invalidate a compatible dependency cache, and the release and sanitizer configurations keep separate caches that can never reuse or overwrite each other's compiled objects. Verify linkage and never use stale CMake cache across an incompatible key. Limit build parallelism and job timeouts to runner capacity, avoid OOM due to excessive Ninja jobs, log real commands and actions but not secrets. If dependency build is expensive, establish and reuse a dedicated dependency artifact/cache; a cache saves only after its build actually succeeded, and a later test failure does not invalidate a correctly built dependency. Validate cache correctness (an actual restored-cache build must not recompile the dependency); do not disable required jobs merely to achieve a green badge.
 
-Use .github/workflows/build.yml as the development CI orchestration; trigger for next pushes and manual dispatch. Build jobs must not cancel meaningful dependent gates unexpectedly. Cancel obsolete runs only when doing so genuinely saves computation and does not eliminate the evidence for the current checkpoint. At required phase boundaries use a deliberate manual dispatch/selected run on the exact code SHA as necessary; include all applicable jobs. Do not use unreliable path-based gating to skip changed dependency/build configuration. The old reference.yml parity workflow and Windows-specific scripts/legacy CI are not targets of the new project; retire them from next when replacing the build, without changing historical main. release.yml is for controlled packaging/release on explicit approval; do not publish packages, tags, deployments or release artifacts publicly as a side effect of ordinary phase work. Development CI may produce private or repository-scoped build artifacts for review.
+Owner-directed workflow amendment (2026-12-21, Phase 6): .github/workflows/build.yml is the single validation workflow, triggered by workflow_dispatch exclusively - no push, pull request, scheduled, tag or release triggers. Pushing a checkpoint never starts CI and never cancels an ongoing manually dispatched run. Three manual modes cover the validated scopes: development (the one release build, every applicable functional and native integration suite, the snapshot gallery, the installed-SDK verification and the testing ZIP), full (development plus the separately instrumented ASan/UBSan build and its foundation suite) and hardware (the independent hardware diagnostics and the DMA-BUF interoperability fixture; on hosts without a physical GPU the runnable fixtures are produced and the interop gate records itself as pending hardware validation). Every validation result and artifact identifies the exact tested commit. Build jobs must not cancel meaningful dependent gates unexpectedly. At required phase boundaries use a deliberate manual dispatch on the exact code SHA as necessary; include all applicable jobs. Do not use unreliable path-based gating to skip changed dependency/build configuration. The old reference.yml parity workflow and Windows-specific scripts/legacy CI are not targets of the new project; retire them from next when replacing the build, without changing historical main. release.yml is for controlled packaging/release on explicit approval; do not publish packages, tags, deployments or release artifacts publicly as a side effect of ordinary phase work. Development CI may produce private or repository-scoped build artifacts for review.
 
 4.3 Validation layers and artifacts
 

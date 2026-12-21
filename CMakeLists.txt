@@ -363,6 +363,13 @@ if(FLUIDO_BUILD_TESTS)
 endif()
 
 # ---------------------------------------------------------------------------
+# The applications of the testing package (Phase 6): the native
+# demonstration application and the hardware diagnostics tool, built from
+# the same single release configuration every validation consumes.
+# ---------------------------------------------------------------------------
+add_subdirectory(apps)
+
+# ---------------------------------------------------------------------------
 # Install and export: one shared library, versioned SONAME, public headers
 # and the CMake package. Full package closure is a Phase 8 gate; this
 # install layout is validated per phase by the installed-consumer check.

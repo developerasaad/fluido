@@ -46,10 +46,16 @@ struct HeadlessHost::Impl {
 
     SurfaceState& ensure_state(SurfaceId id, SurfaceAlpha alpha,
                                const Color& background) {
-        SurfaceState& state = surfaces[id];
-        state.alpha = alpha;
-        state.background = background;
-        return state;
+        // Get-or-create: create_surface initializes the alpha policy and
+        // background once; later steps (step_frame, capture) must read
+        // them back, not overwrite the surface's declared policy - a
+        // transparent surface keeps its premultiplied target.
+        auto [it, inserted] = surfaces.try_emplace(id);
+        if (inserted) {
+            it->second.alpha = alpha;
+            it->second.background = background;
+        }
+        return it->second;
     }
 
     Runtime* runtime() noexcept { return runtime_created.value().get(); }

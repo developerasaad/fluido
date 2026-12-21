@@ -1081,6 +1081,7 @@ int main() {
         bool frames_presented = false;
         bool popup_created = false;
         Rect popup_placement{};
+        bool popup_captured = false;
         bool popup_dismissed = false;
         bool panel_checked = false;
         bool panel_supported = false;
@@ -1221,6 +1222,13 @@ int main() {
             if (popup->placement().is_valid() &&
                 !popup->placement().is_empty()) {
                 seen->popup_placement = popup->placement();
+                // The gallery capture with the popup open: the
+                // compositor-integrated popup positioning evidence.
+                seen->popup_captured =
+                    run_command(
+                        "sh -c 'grim -c > " + artifacts_dir() +
+                        "/native-popup-open.png' 2>" + artifacts_dir() +
+                        "/grim-popup.log'") == 0;
                 ++state->stage;
             } else if (state->iterations > 2000) {
                 seen->errors.push_back(
@@ -1700,6 +1708,12 @@ int main() {
                     std::abs(surface->metrics().scale.value - 1.5F) <
                         0.01F) {
                     seen->scale_window_resolved_150 = true;
+                    // The fractional-scale gallery capture: the
+                    // compositor-presented window at scale 1.5.
+                    (void)run_command(
+                        "sh -c 'grim -c > " + artifacts_dir() +
+                        "/native-scale-150.png' 2>" + artifacts_dir() +
+                        "/grim-scale150.log");
                     ++state->scale_phase;
                     state->phase_started =
                         std::chrono::steady_clock::now();
@@ -1731,6 +1745,12 @@ int main() {
                     std::abs(surface->metrics().scale.value - 2.0F) <
                         0.01F) {
                     seen->scale_window_resolved_200 = true;
+                    // The integer-scale gallery capture: the window at
+                    // scale 2 (the resize/scale re-resolution).
+                    (void)run_command(
+                        "sh -c 'grim -c > " + artifacts_dir() +
+                        "/native-scale-200.png' 2>" + artifacts_dir() +
+                        "/grim-scale200.log");
                     ++state->stage; // the idle stage follows
                     state->phase_started =
                         std::chrono::steady_clock::now();
@@ -1976,11 +1996,13 @@ int main() {
     CHECK(seen->scale_applied_200);
     CHECK(seen->scale_window_resolved_200);
     std::printf("native_wayland_tests: idle_held=%d "
-                "transparency_captured=%d\n",
+                "transparency_captured=%d popup_captured=%d\n",
                 int(seen->idle_held),
-                int(seen->transparency_captured));
+                int(seen->transparency_captured),
+                int(seen->popup_captured));
     CHECK(seen->idle_held);
     CHECK(seen->transparency_captured);
+    CHECK(seen->popup_captured);
     CHECK(seen->external_selection == "fluido-external-selection");
     for (const std::string& error : seen->errors) {
         std::printf("native_wayland_tests: stage error: %s\n",

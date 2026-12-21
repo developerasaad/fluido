@@ -21,9 +21,12 @@
 #include "test_harness.hpp"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <vector>
+
+#include "png_writer.hpp"
 
 #include <fluido/embedding/dawn.hpp>
 #include <fluido/foundation/color.hpp>
@@ -416,7 +419,9 @@ int main() {
 
     // --- The same-device composited render. -------------------------------
     {
-        const PixelSize extent{64, 64};
+        // The composited route's extent doubles as the gallery capture:
+        // large enough to inspect, small enough to stay a fast fixture.
+        const PixelSize extent{256, 160};
 
         // The host's granted backdrop texture on the adopted device.
         WGPUTextureDescriptor texture_descriptor{};
@@ -478,40 +483,79 @@ int main() {
         if (read.ok) {
             // Outside the red rectangle: the seeded backdrop replaces
             // the target exactly once (no double blend, no fabricated
-            // clear color).
-            const PixelRgba right_green = host_pixel_at(read, 56, 32);
+            // clear color). The probe points derive from the extent:
+            // the far-right mid-height sample lies on the right (green)
+            // half, the top-left corner on the left (blue) half.
+            const PixelRgba right_green =
+                host_pixel_at(read, extent.width - 8, extent.height / 2);
             CHECK(near_pixel(right_green,
                              PixelRgba{20, 200, 60, 255}, 1));
             const PixelRgba left_blue = host_pixel_at(read, 2, 2);
             CHECK(near_pixel(left_blue, PixelRgba{20, 60, 200, 255}, 1));
             // Inside the red rectangle over the left half: the
-            // premultiplied over of (220,30,30,128/255) on (20,60,200):
-            // alpha 0.502 over blue -> linear premul composition. The
-            // expected bytes are derived, not copied from the output.
-            const double cover_a = 128.0 / 255.0;
-            const double src_lin_r = 220.0 / 255.0;
-            const double src_lin_g = 30.0 / 255.0;
-            const double src_lin_b = 30.0 / 255.0;
-            const double dst_lin_r = 20.0 / 255.0;
-            const double dst_lin_g = 60.0 / 255.0;
-            const double dst_lin_b = 200.0 / 255.0;
-            const double out_r = src_lin_r * cover_a +
-                                dst_lin_r * (1.0 - cover_a);
-            const double out_g = src_lin_g * cover_a +
-                                dst_lin_g * (1.0 - cover_a);
-            const double out_b = src_lin_b * cover_a +
-                                dst_lin_b * (1.0 - cover_a);
+            // premultiplied over of straight sRGB (220,30,30) at alpha
+            // 128/255 onto the decoded backdrop (20,60,200), composited
+            // in linear light and encoded exactly once (the pipeline's
+            // declared contract; the bytes are derived, not copied from
+            // the output). The rectangle spans x and y in
+            // [extent/8, extent/8 + extent/4], so its center is
+            // unambiguously inside over the left (x < extent/2) half.
+            const auto decode = [](double encoded) {
+                return encoded <= 0.04045
+                           ? encoded / 12.92
+                           : std::pow((encoded + 0.055) / 1.055, 2.4);
+            };
             const auto encode = [](double linear) {
                 const double v = linear <= 0.0031308
                                      ? linear * 12.92
-                                     : 1.055 * std::pow(linear, 1.0 / 2.4) -
+                                     : 1.055 *
+                                           std::pow(linear, 1.0 / 2.4) -
                                            0.055;
                 return std::uint8_t(std::lround(v * 255.0));
             };
+            const double cover_a = 128.0 / 255.0;
+            const double src_lin_r = decode(220.0 / 255.0) * cover_a;
+            const double src_lin_g = decode(30.0 / 255.0) * cover_a;
+            const double src_lin_b = decode(30.0 / 255.0) * cover_a;
+            const double dst_lin_r = decode(20.0 / 255.0);
+            const double dst_lin_g = decode(60.0 / 255.0);
+            const double dst_lin_b = decode(200.0 / 255.0);
             const PixelRgba expected{
-                encode(out_r), encode(out_g), encode(out_b), 255};
-            const PixelRgba inside = host_pixel_at(read, 16, 32);
+                encode(src_lin_r + dst_lin_r * (1.0 - cover_a)),
+                encode(src_lin_g + dst_lin_g * (1.0 - cover_a)),
+                encode(src_lin_b + dst_lin_b * (1.0 - cover_a)), 255};
+            const PixelRgba inside = host_pixel_at(
+                read, extent.width / 4, extent.height / 4);
             CHECK(near_pixel(inside, expected, 2));
+            // The gallery export of the testing package: the composited
+            // output (the exact render the assertions above verified)
+            // as a PNG when the pipeline requests it; the ordinary ctest
+            // run writes nothing.
+            const char* gallery_path =
+                std::getenv("FLUIDO_EMBEDDING_CAPTURE");
+            if (gallery_path != nullptr && *gallery_path != '\0') {
+                // The readback holds plain bytes; the writer consumes
+                // them as std::byte.
+                const auto* raw = reinterpret_cast<const std::byte*>(
+                    read.bytes.data());
+                const std::vector<std::byte> pixels(
+                    raw, raw + read.bytes.size());
+                const Result<void> written =
+                    capture::write_png_rgba(gallery_path, read.width,
+                                            read.height, pixels);
+                if (written.has_value()) {
+                    std::printf(
+                        "embedding_tests: composited capture written "
+                        "to %s\n",
+                        gallery_path);
+                } else {
+                    std::printf(
+                        "embedding_tests: writing %s failed: %s\n",
+                        gallery_path,
+                        written.error().message().c_str());
+                    CHECK(false);
+                }
+            }
         } else {
             std::printf("embedding_tests: host readback failed: %s\n",
                         read.failure.c_str());

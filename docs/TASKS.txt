@@ -33,98 +33,103 @@ Phase 2 - ACCEPTED (2026-12-19): graphics engine and GPU composition implemented
 Phase 3 - ACCEPTED (2026-12-20): material optics, appearance and animation implemented and CI-validated (run 50601501098, SHA 26bafcad); acceptance record in Git history (cc7098c) and research/rendering.txt.
 Phase 4 - ACCEPTED (2026-12-20): text, retained view system, runtime and headless execution implemented, defect-corrected and CI-validated end to end (run 50660238123, tested SHA 51e9cec, all three jobs green); acceptance record in Git history (28c349e) and research/rendering.txt.
 Phase 5 - ACCEPTED (2026-12-21): editing, semantics, host services and the snapshot pipeline implemented, defect-corrected and CI-validated end to end (run 50729628118, tested SHA 5fde8ea, all three jobs green: release 27/27 suites, ASan/UBSan 27/27, native and Wayland proofs); the 18-capture gallery validated by the harness's ink checks and by independent artifact-level pixel verification (47/47). Defect record PHASE5-TRANSLATED-DRAW-LOCAL-MAPPING in research/rendering.txt.
-Phase 6 - IN_PROGRESS (2026-12-21): pushed checkpoints 7c52035 (WIP seams + platform modules, recovered from the first interrupted session), ca4fa63 (build integration with the Wayland protocol generator, the completed platform service seams: drag-and-drop, AT-SPI adapter, keyboard repeat, preferences), fba0cba (the application and opt-in embedding domains), d3b55d2 (the WGSL output-conversion fix), a815707 (the first half of the generated-header ordering fix; CI run 50773829788 caught the application domain consuming the same headers) and the test-infrastructure milestone (the ordering fix completed on every consuming target, the native peer-driven Wayland suite, the AT-SPI application fixture + independent python client, the embedding GPU fixture, the consumer-tree checker enforcement with its self-test, the native-compositor CI job). Not represented as accepted.
+Phase 6 - IN_PROGRESS (2026-12-21): pushed checkpoints 7c52035, ca4fa63, fba0cba, d3b55d2, a815707/e8518a9 (the generated-header ordering fix), 8bafcc5 (the native peer-driven Wayland suite, the AT-SPI application fixture + independent python client, the embedding GPU fixture, the consumer-tree checker enforcement, the native-compositor CI job), 217bc35..78ccb9e (the first validation rounds: the xdg-shell binding in the fixture, the DnD/AT-SPI adapters of the platform domain, the Dawn-cache save contract, the embedding-lease bytes, the negative-frame rect and the native fixture paths). CI runs 50801391561 (0c65550) and 50805643105 (78ccb9e) narrowed the embedding fixture to one remaining assertion (the inside-composite check sampled outside the drawn rectangle with an expectation computed in encoded space); this session fixed both defects at the test's owner. The owner then authorized the pipeline restructuring: manual-dispatch-only validation, one release build per run, aggregate test interface, per-configuration dependency caches, the retired Phase 0 probes (the DMA-BUF interop fixture retained as the hardware gate), the apps/ demonstration + diagnostics applications and the ready-to-run fluido-linux-x86_64.zip. Not represented as accepted.
 Phase 7 - NOT STARTED: Required controls and native design validation.
 Phase 8 - NOT STARTED: End-to-end production validation, performance and package.
 
 CURRENT CHECKPOINT
 
-Phase 6 test-infrastructure milestone (2026-12-21; implementation complete and pushed, AWAITING its first full CI run - no green run is claimed for it yet):
+Session 3 of Phase 6 (2026-12-21; recovered from the second interruption - the sandbox survived with everything pushed, next == origin/next at 78ccb9e):
 
-1. The generated-protocol ordering fix: the scanner's client headers are
-   separate custom-command outputs, and a cold cache let consuming
-   objects compile first (CI runs 50766847609 and 50773829788 caught
-   display.cpp and then the application domain failing on
-   xdg-shell-protocol.h). The generator now also defines one generation
-   target and every consuming target (fluido_linux, fluido_application,
-   the native protocol-fixture test) depends on it.
-2. The native Wayland suite (tests/platform/native_wayland_tests.cpp):
-   the real Application on the labwc harness with a second native
-   connection as the peer client - two windows (the second translucent),
-   the xdg popup with compositor-confirmed placement and dismissal, the
-   layer-shell panel, a virtual-pointer sweep discovering both surfaces'
-   placement, a real press reaching the view tree, the virtual-keyboard
-   peer driving the standard xkb keymap (focus walk, typed key into the
-   focused editable buffer, the compositor repeat policy, the release),
-   the compositor's input-method peer committing through text-input-v3
-   into the editing buffer, a real drag-and-drop from the peer's own
-   surface landing in the focused field, output scales 1.5 and 2 applied
-   through wlr-output-management with the surface metrics re-resolving,
-   the idle frame-schedule discipline (the rendered-scene generation
-   stops advancing), two grim captures for the translucency blend (the
-   harness verifies the changed region and its alpha-composited midrange
-   pixels), the external wl-copy/wl-paste exchange, and the dead-socket
-   teardown. The wlr-output-management XML joined the committed
-   MIT-licensed protocol inputs; the TEST protocol bindings (input-method,
-   virtual-keyboard, wlr-virtual-pointer, wlr-output-management) generate
-   into the fixture target.
-3. The drop-delivery wiring completing the drag/drop lifecycle at its
-   owners: the platform adapter tracks the enter/motion position, the
-   private HostServiceSink gained deliver_drop (the typed DragDrop struct
-   the Phase 5 contract already defined), the editing session applies the
-   bounded text payload at the caret like a completed paste, and the
-   application glue delivers with the same identity-checked sink pattern
-   as the IME updates.
-4. The AT-SPI suite: the provider fixture is a real native Application
-   serving its committed semantics (no private adapter reach; the
-   interrupted session's private-header fixture could never link the
-   hidden symbols - caught by the new consumer checks), run under labwc
-   and an isolated D-Bus session with the real at-spi2 registry; the
-   independent python GDBus client (a separate process) enumerates the
-   served tree, verifies the GetState au signature, roles, locale,
-   interfaces, item index/extents, invokes DoAction and GrabFocus and
-   observes the live ChildrenChanged event of the action's tree mutation.
-5. The embedding GPU fixture (tests/embedding/embedding_tests.cpp) joins
-   the ordinary ctest foundation suite: the compositor-host role with its
-   own pinned Dawn device, adoption, the same-device composited render
-   with readback-verified seeding/replacement, the negative paths and
-   the honest external DMA-BUF refusal (the hardware gate stays open).
-6. The consumer-tree enforcement fix of scripts/check_dependencies.py:
-   tests/ files now reach the scan (the documented consumer policy was
-   dead code before); CONSUMER_VENDOR_SEAM_PREFIXES designates the two
-   consumer fixtures mirroring their library seams; the --self-test
-   builds positive/negative consumer fixtures proving the enforcement.
-7. CI: a native-compositor job (Debian trixie) builds the library and
-   fixtures and runs the wayland-native and atspi suites, recording the
-   Vulkan environment and uploading the native artifacts (the grim
-   captures, the translucency pair, the suite logs).
+1. The embedding fixture defect (the last failing CI assertion, found by
+   the runs of 0c65550 and 78ccb9e): the inside-composite check sampled
+   (16,32) outside the red rectangle (which spans x,y in
+   [extent/8, extent/8 + extent/4]) and its expected bytes composited in
+   encoded space while the pipeline composites in linear light
+   (ARCHITECTURE.txt 7.4). Both fixed at the test: the sample point
+   derives from the extent now and the expectation decodes both colors,
+   premultiplies, composites and encodes exactly once (derived
+   (162,48,148) for the 128/255 red over the blue half, tolerance 2).
+   The fixture extent grew to 256x160 so the same render doubles as the
+   trusted-backdrop gallery export, and FLUIDO_EMBEDDING_CAPTURE exports
+   the verified composited bytes as a PNG for the gallery (the ordinary
+   ctest run writes nothing).
+2. The build pipeline restructuring (the owner's mandate recorded as the
+   2026-12-21 amendments of IMPLEMENTATION.txt section 4.2):
+   .github/workflows/build.yml is a single workflow_dispatch-only
+   workflow with three modes (development/full/hardware); no push, PR,
+   schedule or tag trigger exists anymore, so checkpoints never start
+   CI. development builds ONE release configuration and runs
+   dependencies -> build -> test.sh --suite all -> capture.sh ->
+   package.sh --verify-sdk -> package.sh --runtime-zip in that order,
+   with every suite, capture and package step consuming the same
+   build. full adds the separately instrumented ASan/UBSan build and
+   its foundation suite. hardware runs the diagnostics and the
+   independent DMA-BUF interop fixture and assembles the runnable
+   hardware kit.
+3. The dependency caches: keyed on hashFiles('cmake/dependencies.cmake')
+   (the pin and Dawn option set), the distro id, the g++ version and
+   the configuration (release vs sanitize) - never the root
+   CMakeLists.txt; build.sh keeps one FLUIDO_DEP_CACHE subdirectory per
+   preset so the two configurations can never reuse or overwrite each
+   other's objects; caches save only after the build step succeeded,
+   and a later test failure no longer races two jobs into one key (the
+   whole development run is one job now).
+4. The retired Phase 0 probes and their duplicate Dawn build are deleted
+   (dawn_vulkan_probe, same_device_embed, text_stack_probe,
+   wayland_present and the probes/ project); their responsibilities are
+   covered by the real framework tests of the foundation and
+   wayland-native suites. dmabuf_interop moved to tests/hardware/ and
+   links the library's own fetched Dawn build (scripts/test.sh --suite
+   hardware runs it; exit 3 records the pending hardware gate).
+5. The applications of the testing package (apps/): fluido-demo (two
+   windows incl. one translucent, the glass material showcase over an
+   original gradient/checker backdrop, the editing field with the real
+   TextBuffer/IME host route, the native popup with appearance switching
+   and spring retargeting through Surface::animate, --quit-after-ms for
+   the bounded smoke run) and fluido-diagnostics (the pinned Dawn C API
+   adapter/limits/features report with the physical-vs-software
+   distinction, real headless frame+readback timing measurements, the
+   compositor registry enumeration, the native window's confirmed
+   metrics, the GDBus accessibility-bus availability and the external
+   interop capability - enumerated, never claimed as proven).
+6. The ready-to-run package: scripts/package.sh --runtime-zip assembles
+   fluido-linux-x86_64.zip (bin/fluido-demo + bin/fluido-diagnostics,
+   the versioned libfluido.so links, the runnable test suite, the
+   reference snapshot gallery, LICENSE/, LICENSE.txt, NOTICE, BUILD.txt
+   with the exact commit/toolchain, README.txt, run.sh) and verifies it
+   by extracting into a clean directory and executing run.sh (relative
+   library resolution, prerequisite detection, CPU/text/GPU test
+   groups, the regenerated offscreen gallery, the interop fixture's
+   PROVEN/PENDING report); --verify-sdk replaces --foundation and now
+   checks every installed public header against the source set.
+7. The snapshot gallery: one directory with three manifest-labeled
+   categories - offscreen/ (the Phase 5 scenes plus the new
+   native_content_transparency premultiplied-alpha scene; the headless
+   host's alpha-policy defect fixed: step_frame overwrote a transparent
+   surface's alpha with Opaque), native/ (the wayland-native suite's
+   compositor-integrated grim captures plus the new popup-open,
+   scale-1.5 and scale-2 captures and the demonstration smoke capture)
+   and embedding/ (the trusted same-device composited render).
+8. The checker: tests/ consumer coverage extended to apps/ and
+   tests/hardware/ with designated vendor seams (the diagnostics tool
+   mirrors the embedding C API and the platform substrate; the demo
+   stays on the public surface only).
 
-Local validation of the milestone: 86/86 library translation units and
-all three new fixtures pass full -fsyntax-only -Wall -Wextra -Wpedantic
-against the public headers, the pinned webgpu.h, the locally generated
-protocol bindings and the vendor Wayland/xkb/glib headers; bash -n on
-the scripts; the checker self-test and a clean real-tree check; the
-workflow YAML parses. The CMake changes could not configure locally
-(no local cmake/wayland-scanner at the configure level) - the CI run is
-their first compile, exactly what the milestone's run must establish.
-
-Phase 5 implementation (carried from the implementation checkpoint; see the ba3db8b lineage for the full scope): the editing model (TextBuffer: validated UTF-8 byte offsets on grapheme boundaries, selection/caret with word and grapheme navigation, insert/delete/replace with single-line policy, bounded undo/redo with typing coalescing and redo invalidation, the IME composition state implementing the exact text-input-v3 done-event order, the display projection, the bounded surrounding-text report, sensitive masking and the central codepoint translation), the semantic accessibility domain (typed SemanticId, roles, state flags, value/range/actions, the immutable pre-order SemanticSnapshot with the identity-keyed delta) with the ui semantics_builder deriving in-order trees from the real view tree, the runtime host services contract (clipboard write/read with asynchronous epoch-checked completions, IME state publication with the mapped caret rectangle, semantic publication, honest capability reporting; drag-and-drop typed with the headless Unsupported) with the focused editing session (basic-keyboard fallback, clipboard mediation, IME delivery, stale-result rejection), Surface::dispatch_accessibility with checked live-tree action routing, and the deterministic headless snapshot pipeline (tests/capture: an original-scene gallery through public APIs; a PNG encoder over zlib; scripts/capture.sh writing the gallery and the manifest; the CI job consumes the script and uploads the phase5-snapshot-gallery artifact).
-
-Phase 5 defect correction, session 1 (preserved; recorded as TEXT-UTF16-DECODE-DEFECT in research/linux.txt with regression coverage in the editing tests): the Phase 4 to_utf16 loop never masked the lead byte's count prefix, so multi-byte code points reached ICU wrong; decode_scalar() now masks the lead payload.
-
-Phase 5 defect correction, session 2 (found through independent pixel-level verification of the run-50699585078 gallery; root-caused at the shader contract and fixed at the owners; recorded as PHASE5-TRANSLATED-DRAW-LOCAL-MAPPING in research/rendering.txt): every shape or material draw under a non-identity placement transform was silently invisible (editing field fill, selection highlight, caret stroke and preedit underline; the views divider; every floating frost panel - the two appearance variants were byte-identical because the frost itself never rendered). Root cause: common.wgsl's map_to_local and glass.wgsl's shape_px_distance subtracted the inverse translation BEFORE applying the inverse 2x2, applying the translation twice; the CPU already wrote the documented affine constant. The two shader mappings now apply the matrix and then add the constant. Regression coverage: translated/scaled/rotated solid fills in graphics_render_tests and a translated frost case in material_render_tests (no prior GPU fixture exercised transform scopes); the capture harness gained targeted ink-presence checks (field fill, selection highlight, preedit underline) so a missing translated draw is a hard validation failure. scripts/capture.sh resolves the checkout's dubious-ownership with a per-invocation safe.directory (the manifest's commit was 'unknown' on the runner) and normalizes the manifest's vulkaninfo whitespace.
-
-Verified results of this checkpoint: run 50729628118 (SHA 5fde8ea) is green end to end - the release suite passes 27/27 suites including the new translated/scaled/rotated solid-fill regression cases of graphics_render_tests and the translated-frost case of material_render_tests, the capture pipeline writes 18 captures with 0 invalid under the strengthened validation (the editing field fill, selection highlight and preedit underline ink checks all pass), the manifest resolves the commit (5fde8ea...), the ASan/UBSan suite passes 27/27, and the native-dependency and Wayland-presentation proof jobs are green. Independent artifact-level pixel verification of the downloaded phase5-snapshot-gallery: 47/47 checks pass - the editing field fill (10,272 light / 10,241 dark pixels of the exact palette color), the selection highlight over "quick" (564 light / 537 dark pixels, x 63..99), the caret stroke (a 20-row vertical run at x=100, immediately after the selection end in editing_states, and at x=89 after the preedit in editing_composition), the preedit underline (26 accent pixels under the composed range), the floating frost panels of views_layout and the appearance variants now render (the two variants differ), the animation sequence shows genuine deterministic motion with a byte-identical settled frame, and the scale series and material scenes hold their coverage. The captures run through the actual native renderer (Dawn Native over the llvmpipe Vulkan adapter, recorded in the manifest).
-
-Local validation of this session (no Vulkan adapter in this sandbox): the modified C++ sources pass full syntax checks against the public headers; the artifact-level numerical verification above ran against the CI-produced gallery. Remaining limitations: the Phase 0 hardware-only DMA-BUF gate remains BLOCKED (owner-authorized open); the software-rendered snapshots prove visual correctness only, not GPU performance; the caret is verified at the artifact level (numerical) rather than by a dedicated harness check (its 1.2-px anti-aliased stroke has no stable exact-color signature; the field-fill ink check covers its draw route).
-
-Licensing: unchanged; headers carry the Fluido Software License 1.0 notice; no third-party code incorporated (the rust-glass shader study remains attributed research; the spring adaptation and tent-filter idea carry their MIT/Apache-2.0 provenance in research notes and comments).
-Research gate: Phase 5 protocol research recorded (research/linux.txt: WL-TEXT-INPUT-V3-CONTRACT, AT-SPI2-PROVIDER-CONTRACTS, TEXT-EDITING-UNICODE-SEAM, TEXT-UTF16-DECODE-DEFECT; sources.txt: WL-TIV3-PAGE, AT-SPI2-* pages). The Phase 3/4 research records and the Phase 5 translated-draw defect record (PHASE5-TRANSLATED-DRAW-LOCAL-MAPPING) remain in research/rendering.txt.
-Sync mechanism status: absent in this sandbox (verified again this session); GitHub is the primary durable source of truth; the worktree is pushed after every checkpoint.
+Local validation of this checkpoint: every changed C++ unit (the demo,
+the diagnostics tool, the embedding/native/capture fixtures, the headless
+alpha fix) passes full -fsyntax-only -Wall -Wextra -Wpedantic against the
+public headers, the pinned webgpu.h, the generated protocol bindings and
+the vendor headers (tests/hardware/dmabuf_interop.cpp is unchanged
+content, verified by CI as the probe; the local vendor root carries no
+vulkan/gbm headers); bash -n on every script; the workflow YAML parses;
+the checker self-test and a clean real-tree check pass. The CMake changes
+get their first compile in the next dispatched run - the dispatch is the
+milestone's validation.
 
 NEXT ACTION
 
-Continue Phase 6 (owner-authorized, in progress): integrate the platform/application/embedding domains into the real CMake build with build-time Wayland protocol generation, complete the missing platform pieces (drag-and-drop, AT-SPI adapter, the public Application/Window/Popup/PanelSurface domain, the embedding route), add the native Wayland/accessibility/embedding tests and the CI native-compositor validation, then run the full validation gates and record the acceptance evidence or the exact blockers. The Phase 0 hardware-only DMA-BUF gate remains open unless the owner closes it.
+Continue Phase 6 (owner-authorized, in progress): manually dispatch the development workflow (gh workflow run build.yml -f mode=development) on this checkpoint, resolve the genuine failures of the restructured pipeline at their architectural source, then dispatch the full mode (the sanitizer round) and record the acceptance evidence or the exact blockers. The Phase 0 hardware-only DMA-BUF gate remains open unless the owner closes it (the fixture ships in the testing package for the owner's hardware).
 
 TRACKER MAINTENANCE
 
