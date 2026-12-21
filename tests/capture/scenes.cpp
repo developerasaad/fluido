@@ -534,10 +534,30 @@ Result<SceneCapture> editing_scene(const std::string& stem,
     out.appearance = dark ? "dark" : "light";
     out.scale = 1.0F;
     out.image = std::move(*captured);
-    // The selection band must differ from plain field regions; the
-    // measured ink coverage of the field states is ~2.2% of the viewport.
-    out.bands = {{40, 90, 380, 24, dark ? 0.0 : 0.0, dark ? 255.0 : 255.0}};
+    // The field row: the white (dark: filled) editing field with its text,
+    // the selection highlight and the composition underline. The mean
+    // luma of the field band reflects the field fill (light: white field
+    // over the pale canvas; dark: the filled field over the dark canvas).
+    out.bands = {{40, 60, 380, 40, dark ? 20.0 : 230.0, dark ? 80.0 : 255.0}};
     out.min_content_fraction = 0.015;
+    // Ink checks (the design palette's encoded bytes): the field fill and
+    // the selection highlight (or, in the composing state, the preedit
+    // underline that replaces it) must actually appear; the plain-draw
+    // route once dropped every translated fill.
+    const ColorRoles& palette =
+        AppearanceSnapshot::resolve(appearance_prefs(dark), 1).colors();
+    out.ink_checks = {
+        {40, 60, 380, 40, palette.field, 8, 100, "field fill"},
+    };
+    if (with_composition) {
+        out.ink_checks.push_back(
+            {40, 60, 380, 44, palette.accent, 40, 2,
+             "preedit underline"});
+    } else {
+        out.ink_checks.push_back(
+            {40, 60, 380, 40, palette.selection, 12, 40,
+             "selection highlight"});
+    }
     return out;
 }
 

@@ -28,6 +28,22 @@ struct Band {
     double max_luma = 255.0;
 };
 
+// One targeted ink-presence check: the region of the capture must contain
+// at least min_hits pixels within tolerance of the expected encoded color.
+// The blank-frame and luma rules cannot see a missing draw (a selection
+// highlight, a caret stroke, a preedit underline or a panel material)
+// when the rest of the scene renders; these checks can.
+struct InkCheck {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t width = 0;
+    std::int32_t height = 0;
+    Color color{};
+    int tolerance = 12;
+    std::size_t min_hits = 1;
+    const char* label = "";
+};
+
 // One capture produced by a scene.
 struct SceneCapture {
     std::string stem;      // file name (stem.png)
@@ -37,6 +53,7 @@ struct SceneCapture {
     std::uint32_t animation_step = 0; // 0 = not an animation frame
     CapturedImage image;
     std::vector<Band> bands;
+    std::vector<InkCheck> ink_checks;
     // Minimum fraction of pixels that differ from the pure background
     // color (blank-frame detection; > 8/255 per channel counts).
     double min_content_fraction = 0.02;

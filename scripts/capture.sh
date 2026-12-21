@@ -43,9 +43,17 @@ HARNESS="$BUILD/tests/fluido_capture"
 ART="$ROOT/build/test-artifacts/captures"
 mkdir -p "$ART"
 
-COMMIT=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo "unknown")
-BACKEND=$(vulkaninfo --summary 2>/dev/null | grep -m1 -E 'deviceName|driverName' || echo "Vulkan (adapter unrecorded)")
-GPU=$(vulkaninfo --summary 2>/dev/null | grep -m1 'apiVersion' || true)
+# The checkout under a GitHub Actions container is owned by a different
+# account than the container user, so plain git refuses it as dubious
+# ownership; the per-invocation safe.directory answers it without mutating
+# any global configuration.
+COMMIT=$(git -c safe.directory="$ROOT" -C "$ROOT" rev-parse HEAD \
+    2>/dev/null || echo "unknown")
+BACKEND=$(vulkaninfo --summary 2>/dev/null \
+    | grep -m1 'deviceName' | tr -s ' ' | sed 's/^ //')
+[[ -n "$BACKEND" ]] || BACKEND="adapter unrecorded (vulkaninfo unavailable)"
+GPU=$(vulkaninfo --summary 2>/dev/null \
+    | grep -m1 'apiVersion' | tr -s ' ' | sed 's/^ //')
 DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
 echo "== headless snapshot pipeline (preset: $PRESET) =="

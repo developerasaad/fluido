@@ -696,3 +696,61 @@ PHASE4-SANITIZER-VALIDATION
     offsets stop matching and the artifact resurfaces loudly. The
     suppression mechanism itself was verified against the same libasan
     build locally.
+
+Phase 5: the snapshot gallery exposed a translated-draw rendering defect
+--------------------------------------------------------------------------------
+
+PHASE5-TRANSLATED-DRAW-LOCAL-MAPPING
+    Classification: FLUIDO DEFECT (renderer shader contract), corrected
+    this session.
+    Source(s): the Phase 5 snapshot gallery of run 50699585078 (18
+    captures, all 18 passing the then-current validation); independent
+    pixel-level verification of the downloaded artifact; the record
+    contract comments of shaders/common.wgsl; the CPU producers in
+    src/graphics/dawn/pass_encoder.cpp.
+    Finding: the first gallery looked plausible because every scene
+    contained visible text, but pixel-level verification of the
+    artifact showed that every shape or material draw under a
+    NON-IDENTITY placement transform was silently missing: the editing
+    scenes' white field fill, selection highlight, caret stroke and
+    preedit underline; the divider of the retained-views scene; and
+    every floating frost panel (the views_layout floating panel, both
+    appearance variants' panels and the animation sequence's sliding
+    panel, whose motion was still visible only through its child
+    label). The two appearance-variant captures came out byte-identical
+    because the frost both modes would show was itself invisible. Text
+    and identity-placement solids (the raised content panel) rendered
+    correctly, which is why the band/content-fraction validation and
+    the GPU fixtures of Phases 2-4 (all drawn at identity transforms)
+    never saw it.
+    Root cause: the draw record carries the inverse 2x2 and the inverse
+    translation (the affine constant of the inverse mapping,
+    -M^-1*d) in inv_t.xy; common.wgsl's map_to_local and glass.wgsl's
+    shape_px_distance SUBTRACTED that constant before applying the
+    inverse matrix, applying the translation twice and mapping every
+    fragment to local = M^-1*p + M^-1*M^-1*d instead of
+    M^-1*(p - d). A translated shape therefore evaluated its SDF
+    shifted by twice its translation: at translation (24,64) the
+    editing field's coverage fell entirely outside the viewport.
+    Identity transforms (d = 0) were unaffected, matching every
+    symptom above.
+    Correction: the two shader consumers now apply the inverse matrix
+    to the position and then ADD the inverse translation, exactly the
+    documented record contract; the CPU producers already wrote the
+    correct constant, so no CPU change was needed. Regression
+    coverage: graphics_render_tests gained translated, scaled-and-
+    translated and quarter-rotated solid fills with exact interior/
+    boundary pixel assertions, and material_render_tests gained a
+    translated frost case asserting the tint mix at the translated
+    position (both use painter transform scopes, which no prior GPU
+    fixture exercised). The capture harness gained targeted
+    ink-presence checks (the design palette's field fill, selection
+    highlight and preedit underline colors) so a missing translated
+    draw in the gallery is a hard validation failure, not a plausible
+    frame passing a blank-frame rule.
+    Evidence: the artifact-level measurements of this session (pixel
+    dumps of the editing/variant/animations captures of run
+    50699585078: zero pixels within tolerance of the selection,
+    field, underline and frost colors in the affected regions); the
+    corrected gallery of this checkpoint's CI run; the new GPU
+    regression cases.

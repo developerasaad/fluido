@@ -20,11 +20,13 @@ var<storage, read> mat_params: array<MatParams>;
 var<storage, read> mat_shapes: array<MatShape>;
 
 // Local-space signed distance of one shape record (shared with the plain
-// draw shaders through common.wgsl's shape_local_distance).
+// draw shaders through common.wgsl's shape_local_distance). The inverse
+// mapping applies the inverse 2x2 to the position and then adds the
+// inverse translation (the affine constant), matching map_to_local.
 fn shape_px_distance(s: MatShape, q: vec2f) -> f32 {
-    let rel = q - vec2f(s.inv_t.x, s.inv_t.y);
-    let local = vec2f(s.inv.x * rel.x + s.inv.z * rel.y,
-                      s.inv.y * rel.x + s.inv.w * rel.y);
+    let local = vec2f(s.inv.x * q.x + s.inv.z * q.y,
+                      s.inv.y * q.x + s.inv.w * q.y)
+        + vec2f(s.inv_t.x, s.inv_t.y);
     let d = shape_local_distance(s.bounds, s.shape, local);
     return d / max(s.shape.z, 1e-6);
 }

@@ -666,5 +666,90 @@ int main() {
         CHECK(std::abs(int(center.a) - 128) <= kByteTolerance);
     }
 
+    // --- Draws under painter transform scopes (translated, scaled and
+    // rotated placements). The GPU-local mapping of a draw record composes
+    // the inverse matrix with the inverse translation; a regression once
+    // subtracted the translation twice and displaced every translated
+    // shape out of the viewport (the view-scene route paints each view
+    // under its placement transform, so every translated fill vanished).
+    {
+        const PixelSize extent{64, 64};
+        auto scope_target = renderer->create_target(
+            TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
+                             TargetAlpha::Opaque});
+        CHECK(scope_target.has_value());
+        Painter painter;
+        // A translated opaque rectangle: local (0,0)-(20,12) under the
+        // translation (20, 20) covers (20, 20)-(40, 32).
+        {
+            auto scope = painter.transform(
+                Transform::translation(20.0F, 20.0F));
+            painter.fill_rect(Rect{Point{}, Size{20.0F, 12.0F}},
+                              Color::from_srgb8(0, 0, 255, 255));
+        }
+        // A scaled-and-translated rectangle: local (0,0)-(10,6) under
+        // translation (4, 44) composed with scaling (2, 2) covers
+        // (4, 44)-(24, 56).
+        {
+            auto scope = painter.transform(
+                Transform::translation(4.0F, 44.0F) *
+                Transform::scaling(2.0F, 2.0F));
+            painter.fill_rect(Rect{Point{}, Size{10.0F, 6.0F}},
+                              Color::from_srgb8(0, 128, 0, 255));
+        }
+        // A rotated rectangle: a quarter turn maps local (x, y) to
+        // (-y, x); with the translation (48, 8) the local rectangle
+        // (0,0)-(20,12) covers (36, 8)-(48, 28).
+        {
+            auto scope = painter.transform(
+                Transform::translation(48.0F, 8.0F) *
+                Transform::rotation(1.5707963267948966F));
+            painter.fill_rect(Rect{Point{}, Size{20.0F, 12.0F}},
+                              Color::from_srgb8(255, 128, 0, 255));
+        }
+        RenderFrameInfo info;
+        // A fresh surface identity: the first frame is full damage, so
+        // the readback reflects this scene alone.
+        info.surface = SurfaceId{7, 1};
+        info.logical_size = Size{64.0F, 64.0F};
+        info.pixel_size = extent;
+        info.scale = Scale{1.0F};
+        const Result<RenderFrame> frame = painter.finish(info);
+        CHECK(frame.has_value());
+        const Result<Submission> submitted =
+            renderer->render(*frame, *scope_target, options);
+        CHECK(submitted.has_value());
+        const Result<CapturedImage> read =
+            renderer->read_pixels(*scope_target);
+        CHECK(read.has_value());
+        // Interior and surroundings of the translated rectangle.
+        CHECK(near_pixel(pixel_at(*read, 30, 26), bytes(0, 0, 255, 255),
+                         kByteTolerance));
+        CHECK(near_pixel(pixel_at(*read, 10, 10), bytes(240, 240, 240, 255),
+                         kByteTolerance));
+        CHECK(near_pixel(pixel_at(*read, 19, 26), bytes(240, 240, 240, 255),
+                         kByteTolerance));
+        CHECK(near_pixel(pixel_at(*read, 41, 26), bytes(240, 240, 240, 255),
+                         kByteTolerance));
+        // Interior and surroundings of the scaled-and-translated rectangle.
+        CHECK(near_pixel(pixel_at(*read, 14, 50), bytes(0, 128, 0, 255),
+                         kByteTolerance));
+        CHECK(near_pixel(pixel_at(*read, 3, 43), bytes(240, 240, 240, 255),
+                         kByteTolerance));
+        CHECK(near_pixel(pixel_at(*read, 25, 50), bytes(240, 240, 240, 255),
+                         kByteTolerance));
+        CHECK(near_pixel(pixel_at(*read, 14, 43), bytes(240, 240, 240, 255),
+                         kByteTolerance));
+        // Interior and surroundings of the rotated rectangle.
+        CHECK(near_pixel(pixel_at(*read, 42, 18), bytes(255, 128, 0, 255),
+                         kByteTolerance));
+        CHECK(near_pixel(pixel_at(*read, 34, 18), bytes(240, 240, 240, 255),
+                         kByteTolerance));
+        CHECK(near_pixel(pixel_at(*read, 50, 10), bytes(240, 240, 240, 255),
+                         kByteTolerance));
+        CHECK(near_pixel(pixel_at(*read, 42, 6), bytes(240, 240, 240, 255),
+                         kByteTolerance));
+    }
+
     return ::fluido::test::summary("graphics_render_tests");
 }

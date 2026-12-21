@@ -63,11 +63,14 @@ fn vs_main(@builtin(vertex_index) vi: u32,
 }
 
 // Maps a pass pixel position into the draw's local space with the inverse
-// transform of the record.
+// transform of the record: the inverse 2x2 applied to the position, then the
+// inverse translation (the affine constant of the inverse mapping) added.
+// Subtracting the constant before the matrix would apply the translation
+// twice and displace every translated shape.
 fn map_to_local(p: DrawParams, position_px: vec2f) -> vec2f {
-    let d = position_px - p.inv_t.xy;
-    return vec2f(p.inv.x * d.x + p.inv.z * d.y,
-                 p.inv.y * d.x + p.inv.w * d.y);
+    return vec2f(p.inv.x * position_px.x + p.inv.z * position_px.y,
+                 p.inv.y * position_px.x + p.inv.w * position_px.y)
+        + p.inv_t.xy;
 }
 
 // IEC 61966-2-1 transfer function, the encoder of the CPU Color

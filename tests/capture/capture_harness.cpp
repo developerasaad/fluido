@@ -83,6 +83,39 @@ double content_fraction(const CapturedImage& image) {
     return double(different) / double(pixels);
 }
 
+// The fraction of pixels of a region within tolerance of a color: the
+// hit count of an ink check.
+std::size_t region_ink_hits(const CapturedImage& image,
+                            const capture::InkCheck& check) {
+    const std::int32_t width =
+        static_cast<std::int32_t>(image.size.width);
+    const std::int32_t height =
+        static_cast<std::int32_t>(image.size.height);
+    const std::int32_t x0 = std::max<std::int32_t>(0, check.x);
+    const std::int32_t y0 = std::max<std::int32_t>(0, check.y);
+    const std::int32_t x1 = std::min(width, check.x + check.width);
+    const std::int32_t y1 = std::min(height, check.y + check.height);
+    if (x1 <= x0 || y1 <= y0) {
+        return 0; // the region is outside the capture
+    }
+    const Srgb8 want = check.color.to_srgb8();
+    std::size_t hits = 0;
+    for (std::int32_t y = y0; y < y1; ++y) {
+        for (std::int32_t x = x0; x < x1; ++x) {
+            const std::size_t at = (std::size_t(y) * width + x) * 4;
+            if (std::abs(int(image.data[at]) - int(want.r)) <=
+                    check.tolerance &&
+                std::abs(int(image.data[at + 1]) - int(want.g)) <=
+                    check.tolerance &&
+                std::abs(int(image.data[at + 2]) - int(want.b)) <=
+                    check.tolerance) {
+                ++hits;
+            }
+        }
+    }
+    return hits;
+}
+
 int validate_capture(const SceneCapture& capture) {
     int failures = 0;
     // Blank-frame rule: content must exist.
@@ -106,6 +139,22 @@ int validate_capture(const SceneCapture& capture) {
             std::printf(
                 "  INVALID %s: band luma %.1f outside [%.1f, %.1f]\n",
                 capture.stem.c_str(), mean, band.min_luma, band.max_luma);
+            ++failures;
+        }
+    }
+    // Ink rules: the targeted colors must actually appear (missing
+    // selection/caret/underline/material draws are failures).
+    for (const capture::InkCheck& check : capture.ink_checks) {
+        const std::size_t hits = region_ink_hits(capture.image, check);
+        if (hits < check.min_hits) {
+            std::printf(
+                "  INVALID %s: ink check '%s' found %zu hit(s), needs %zu "
+                "(color %u,%u,%u tol %d in %dx%d at %d,%d)\n",
+                capture.stem.c_str(), check.label, hits, check.min_hits,
+                unsigned(check.color.to_srgb8().r),
+                unsigned(check.color.to_srgb8().g),
+                unsigned(check.color.to_srgb8().b), check.tolerance,
+                check.width, check.height, check.x, check.y);
             ++failures;
         }
     }

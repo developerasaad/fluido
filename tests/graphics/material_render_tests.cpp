@@ -178,6 +178,66 @@ int main() {
                          kByteTolerance));
     }
 
+    // --- A frost under a painter transform scope (translated material). -
+    // The material pass maps each shape record into its local space with
+    // the inverse transform; a regression once subtracted the inverse
+    // translation twice, displacing every translated material (a panel in
+    // a laid-out view tree) out of the viewport.
+    {
+        std::printf("case: frost-translated\n");
+        const PixelSize extent{96, 96};
+        auto target_result = renderer->create_target(
+            TargetDescriptor{extent, TargetFormat::Rgba8SrgbEncoded,
+                             TargetAlpha::Opaque});
+        CHECK_RESULT(target_result, "translated frost target");
+        RenderTarget target = std::move(*target_result);
+
+        Painter painter;
+        // A uniform red backdrop over the whole target.
+        painter.fill_rect(Rect{Point{}, Size{96.0F, 96.0F}},
+                          Color::from_srgb8(255, 0, 0, 255));
+        const FrostMaterial frost = panel_frost(light);
+        {
+            auto scope = painter.transform(
+                Transform::translation(40.0F, 40.0F));
+            painter.draw_material(
+                Shape::rounded_rect(Rect{Point{}, Size{28.0F, 28.0F}},
+                                    10.0F),
+                Material::frost(frost));
+        }
+        RenderFrameInfo info;
+        // A fresh surface identity: the first frame is full damage.
+        info.surface = SurfaceId{3, 1};
+        info.logical_size = Size{96.0F, 96.0F};
+        info.pixel_size = extent;
+        info.scale = Scale{1.0F};
+        const Result<RenderFrame> frame = painter.finish(info);
+        CHECK_RESULT(frame, "translated frost frame");
+        CHECK_RESULT(renderer->render(*frame, target, options),
+                     "translated frost render");
+        const Result<CapturedImage> read = renderer->read_pixels(target);
+        CHECK_RESULT(read, "translated frost readback");
+
+        // Interior of the translated frost: the same tint mix over the
+        // uniform backdrop, at the translated position.
+        const Srgb8 tint = light.colors().raised_content.to_srgb8();
+        const PixelRgba expected = linear_mix(255, 0, 0, tint.r, tint.g,
+                                              tint.b, frost.tint_weight);
+        const PixelRgba got = pixel_at(*read, 54, 54);
+        if (!near_pixel(got, expected, kByteTolerance)) {
+            std::printf("translated frost interior got %u,%u,%u,%u want "
+                        "%u,%u,%u,%u\n",
+                        got.r, got.g, got.b, got.a, expected.r, expected.g,
+                        expected.b, expected.a);
+        }
+        CHECK(near_pixel(got, expected, kByteTolerance));
+        // The untranslated interior region stays the bare backdrop.
+        CHECK(near_pixel(pixel_at(*read, 20, 20), bytes(255, 0, 0, 255),
+                         kByteTolerance));
+        CHECK(near_pixel(pixel_at(*read, 80, 80), bytes(255, 0, 0, 255),
+                         kByteTolerance));
+    }
+
     // --- The optical glass over a uniform backdrop: interior and rims. --
     {
         std::printf("case: glass-rims\n");
