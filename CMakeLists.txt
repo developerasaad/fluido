@@ -228,6 +228,7 @@ fluido_generate_wayland_protocols(
     LIBRARY_PROTOCOLS
         xdg-shell viewporter presentation-time fractional-scale
         cursor-shape text-input xdg-decoration wlr-layer-shell
+        tablet
     TEST_PROTOCOLS
         input-method wlr-virtual-pointer virtual-keyboard
         wlr-output-management
@@ -249,8 +250,11 @@ fluido_add_domain_module(
         src/platform/linux/seat.cpp
         src/platform/linux/keyboard.cpp
         src/platform/linux/clipboard.cpp
+        src/platform/linux/drag_drop.cpp
         src/platform/linux/text_input.cpp
         src/platform/linux/preferences.cpp
+        src/platform/linux/atspi/adapter.cpp
+        src/platform/linux/atspi/object.cpp
         ${FLUIDO_WAYLAND_PROTOCOL_SOURCES}
     DEPENDS_ON
         foundation

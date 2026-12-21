@@ -44,6 +44,12 @@ set(FLUIDO_WAYLAND_PROTOCOL_PATHS
     cursor-shape       "staging/cursor-shape/cursor-shape-v1.xml"
     text-input         "unstable/text-input/text-input-unstable-v3.xml"
     xdg-decoration     "unstable/xdg-decoration/xdg-decoration-unstable-v1.xml"
+    # cursor-shape's set_shape request takes a zwp_tablet_tool_v2
+    # argument: the scanner emits the cross-protocol reference and the
+    # tablet binding must be linked beside it (the remaining extern
+    # interface references of the generated files resolve within their
+    # own units or libwayland-client).
+    tablet             "unstable/tablet/tablet-unstable-v2.xml"
     wlr-layer-shell    "protocols/wlr-layer-shell-unstable-v1.xml"
     input-method       "protocols/input-method-unstable-v2.xml"
     wlr-virtual-pointer "protocols/wlr-virtual-pointer-unstable-v1.xml"
