@@ -162,23 +162,35 @@ suite_wayland_native() {
     trap stop_labwc RETURN
 
     # The demonstration-application smoke run: the shipped binary presents
-    # its two windows on the compositor for a bounded interval, quits by
-    # itself and the harness captures the composited output (the native
-    # gallery's demonstration entry).
+    # its two windows on the compositor for a bounded interval; the harness
+    # captures the composited output WHILE it is alive (its windows are
+    # destroyed when it quits), then waits for its bounded self-exit.
     echo "== demonstration application smoke run =="
     local DEMO_RC=0
     XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$COMPOSITOR_SOCKET" \
-        "$BIN/fluido-demo" --quit-after-ms 2500 \
-        > "$LOG/fluido-demo.log" 2>&1 || DEMO_RC=$?
+        timeout 60 "$BIN/fluido-demo" --quit-after-ms 5000 \
+        > "$LOG/fluido-demo.log" 2>&1 &
+    local DEMO_PID=$!
+    # A bounded settle for the configure/present cycle of both windows.
+    sleep 3
+    XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$COMPOSITOR_SOCKET" \
+        sh -c "grim -c > '$GALLERY_NATIVE/native-demo.png'" \
+        2> "$LOG/grim-demo.log" || {
+            echo "test.sh: the demonstration capture failed" >&2
+            kill "$DEMO_PID" 2>/dev/null || true
+            wait "$DEMO_PID" 2>/dev/null || true
+            return 1
+        }
+    wait "$DEMO_PID" || DEMO_RC=$?
+    if ((DEMO_RC == 124)); then
+        echo "test.sh: the demonstration application hit the smoke-run bound" >&2
+        DEMO_RC=1
+    fi
     if ((DEMO_RC != 0)); then
         echo "test.sh: the demonstration application failed (exit $DEMO_RC)" >&2
         cat "$LOG/fluido-demo.log" >&2 || true
         return 1
     fi
-    XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$COMPOSITOR_SOCKET" \
-        sh -c "grim -c > '$GALLERY_NATIVE/native-demo.png'" \
-        2> "$LOG/grim-demo.log" || {
-            echo "test.sh: the demonstration capture failed" >&2; return 1; }
 
     echo "== running native_wayland_tests =="
     local NATIVE_RC=0
