@@ -218,7 +218,7 @@ fi
 
 # --- wayland-native suite (Phase 6) --------------------------------------------
 if [[ "$SUITE" == "wayland-native" ]]; then
-    BIN="$ROOT/build/$PRESET"
+    BIN="$ROOT/build/$PRESET/tests"
     [[ -x "$BIN/native_wayland_tests" ]] || { echo "test.sh: $BIN/native_wayland_tests not found (build first)" >&2; exit 1; }
     have labwc || { echo "test.sh: labwc is required" >&2; exit 1; }
     have wl-copy wl-paste || { echo "test.sh: wl-clipboard is required" >&2; exit 1; }
@@ -368,7 +368,7 @@ fi
 
 # --- atspi suite (Phase 6) -------------------------------------------------------
 if [[ "$SUITE" == "atspi" ]]; then
-    BIN="$ROOT/build/$PRESET"
+    BIN="$ROOT/build/$PRESET/tests"
     [[ -x "$BIN/fluido_atspi_provider" ]] || { echo "test.sh: $BIN/fluido_atspi_provider not found (build first)" >&2; exit 1; }
     have labwc || { echo "test.sh: labwc is required" >&2; exit 1; }
     have dbus-run-session || { echo "test.sh: dbus (dbus-run-session) is required" >&2; exit 1; }

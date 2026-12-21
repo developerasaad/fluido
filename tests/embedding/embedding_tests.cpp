@@ -235,9 +235,14 @@ bool write_backdrop_pattern(WGPUDevice device, WGPUQueue queue,
             const std::size_t at =
                 (std::size_t(y) * width + x) * 4;
             const bool left = x < width / 2;
-            bytes[at + 0] = 20;
+            // The lease's declared encoding: the granted surface holds
+            // Wayland-ARGB8888-order bytes (B, G, R, A) behind the RGBA
+            // texture the seed pass declares - the same contract the
+            // external DMA-BUF import carries. Left: b=200, g=60, r=20
+            // (blue); right: b=60, g=200, r=20 (green).
+            bytes[at + 0] = left ? 200 : 60;
             bytes[at + 1] = left ? 60 : 200;
-            bytes[at + 2] = left ? 200 : 60;
+            bytes[at + 2] = 20;
             bytes[at + 3] = 255;
         }
     }
@@ -361,8 +366,10 @@ PixelRgba host_pixel_at(const HostReadback& image, std::uint32_t x,
 Result<RenderFrame> make_foreground_frame(PixelSize extent) {
     Painter painter;
     painter.fill_rect(
-        Rect{Point{8.0F, 8.0F},
-             Size{float(extent.width) / 4.0F, float(extent.height) - 16.0F}},
+        Rect{Point{float(extent.width) / 8.0F,
+                   float(extent.height) / 8.0F},
+             Size{float(extent.width) / 4.0F,
+                  float(extent.height) / 4.0F}},
         Color::from_srgb8(220, 30, 30, 128));
     RenderFrameInfo info;
     info.surface = kSurface;
