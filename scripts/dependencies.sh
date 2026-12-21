@@ -49,10 +49,15 @@ echo "== Fluido dependencies (suite: $SUITE) =="
 # Library scope (every suite): toolchain, the checks of the test scripts
 # (Python for the static checker, binutils nm/readelf for the export
 # contract check), the Phase 4 text substrate stack the library links,
-# and the deterministic DejaVu fixture font of the text tests.
+# the Phase 6 native host substrate stack the platform/linux domain links
+# (Wayland client, xkbcommon, GIO/GDBus, the wayland-protocols XMLs and
+# the scanner that generates the bindings at build time), and the
+# deterministic DejaVu fixture font of the text tests.
 PACKAGES=(
     build-essential cmake ninja-build git python3 pkg-config
     libicu-dev libfontconfig1-dev libharfbuzz-dev libfreetype-dev
+    libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev
+    libglib2.0-dev
     fonts-dejavu-core
     # The Phase 5 capture harness (tests/capture) encodes PNG snapshots;
     # zlib is a test-side substrate, never a libfluido dependency.
@@ -63,8 +68,7 @@ if [[ "$SUITE" == "all" ]]; then
     # Linux substrate libraries, a headless compositor and capture client.
     PACKAGES+=(
         libvulkan1 mesa-vulkan-drivers libvulkan-dev vulkan-tools
-        libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev
-        libglib2.0-dev libgbm-dev libdrm-dev
+        libgbm-dev libdrm-dev
         # Dawn's Vulkan backend includes the X11 windowing utilities, so
         # the X11 headers are a configure-time requirement of the pinned
         # build.
@@ -87,16 +91,20 @@ if [[ "$INSTALL" == 1 ]]; then
 fi
 
 # --- Verification -----------------------------------------------------------
-for tool in cmake ninja g++ git python3 pkg-config nm readelf; do
+# wayland-scanner and the xdg-shell XML are library-build requirements
+# since the platform/linux domain of Phase 6 generates its protocol
+# bindings at configure/build time.
+for tool in cmake ninja g++ git python3 pkg-config nm readelf \
+            wayland-scanner; do
     have "$tool" || fail "missing required tool: $tool (run with --install)"
 done
+XDG_SHELL_XML=/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
+[[ -f "$XDG_SHELL_XML" ]] || fail "xdg-shell protocol XML missing: $XDG_SHELL_XML"
 
 if [[ "$SUITE" == "all" ]]; then
-    for tool in wayland-scanner labwc grim; do
+    for tool in labwc grim; do
         have "$tool" || fail "missing required tool: $tool (run with --install)"
     done
-    XDG_SHELL_XML=/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
-    [[ -f "$XDG_SHELL_XML" ]] || fail "xdg-shell protocol XML missing: $XDG_SHELL_XML"
     VK_DRIVER=$(find /usr/share/vulkan/icd.d -name '*lvp*' -o -name '*lavapipe*' 2>/dev/null | head -1)
     [[ -n "$VK_DRIVER" ]] || fail "software Vulkan ICD (lavapipe) not found; install mesa-vulkan-drivers"
 fi

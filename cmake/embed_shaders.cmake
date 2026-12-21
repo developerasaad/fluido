@@ -50,3 +50,51 @@ function(embed_fluido_shaders)
 
     set(${FLUIDO_SHADER_OUT} "${def_file}" PARENT_SCOPE)
 endfunction()
+
+# Embeds the AT-SPI adapter's D-Bus interface introspection
+# (src/platform/linux/atspi/interfaces.xml) as one C string constant; the
+# same deterministic embedded-asset pattern as the shaders. The generated
+# symbol is fluido_linux_atspi_interfaces_xml() in the linux host
+# namespace scope (object.cpp declares it).
+function(embed_fluido_atspi_xml)
+    set(one_value OUT)
+    cmake_parse_arguments(FLUIDO_XML "" "${one_value}" "" ${ARGN})
+
+    set(generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/fluido/atspi")
+    file(MAKE_DIRECTORY "${generated_dir}")
+    set(decl_file "${generated_dir}/atspi_interfaces_xml.hpp")
+    set(def_file "${generated_dir}/atspi_interfaces_xml.cpp")
+
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/linux/atspi/interfaces.xml"
+         content)
+
+    file(WRITE "${decl_file}"
+         "// Generated from src/platform/linux/atspi/interfaces.xml by\n"
+         "// cmake/embed_shaders.cmake. Do not edit.\n"
+         "#pragma once\n\n"
+         "#include <cstddef>\n\n"
+         "namespace fluido::linux_host::atspi {\n\n"
+         "// The embedded official D-Bus introspection served by this provider.\n"
+         "extern const char* fluido_linux_atspi_interfaces_xml;\n"
+         "extern std::size_t fluido_linux_atspi_interfaces_xml_length;\n\n"
+         "}  // namespace fluido::linux_host::atspi\n")
+
+    file(WRITE "${def_file}"
+         "// Generated from src/platform/linux/atspi/interfaces.xml by\n"
+         "// cmake/embed_shaders.cmake. Do not edit.\n"
+         "#include \"atspi_interfaces_xml.hpp\"\n\n"
+         "namespace fluido::linux_host::atspi {\n\n"
+         "const char* fluido_linux_atspi_interfaces_xml =\n"
+         "R\"fluido_xml(")
+    file(APPEND "${def_file}" "${content}")
+    file(APPEND "${def_file}"
+         ")fluido_xml\";\n"
+         "std::size_t fluido_linux_atspi_interfaces_xml_length =\n"
+         "    sizeof(R\"fluido_xml(")
+    file(APPEND "${def_file}" "${content}")
+    file(APPEND "${def_file}"
+         ")fluido_xml\") - 1;\n\n"
+         "}  // namespace fluido::linux_host::atspi\n")
+
+    set(${FLUIDO_XML_OUT} "${def_file}" PARENT_SCOPE)
+endfunction()

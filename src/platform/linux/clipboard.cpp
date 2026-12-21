@@ -4,6 +4,8 @@
 
 #include "clipboard.hpp"
 
+#include "drag_drop.hpp"
+
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -75,6 +77,13 @@ DataPump::~DataPump() {
     }
 }
 
+void DataPump::cancel() {
+    if (!done_) {
+        finish(std::unexpected(Error(
+            ErrorCode::Cancelled, "the transfer was cancelled")));
+    }
+}
+
 void DataPump::finish(Result<std::string> result) {
     done_ = true;
     if (fd_ >= 0) {
@@ -114,7 +123,7 @@ WaylandEventLoop::Watch DataPump::pump_once(bool writable) {
         }
         finish(std::unexpected(Error(
             ErrorCode::IoFailure,
-            std::string("clipboard read failed: ") +
+            std::string("data transfer read failed: ") +
                 std::strerror(errno))));
         return WaylandEventLoop::Watch::Remove;
     }
@@ -139,7 +148,7 @@ WaylandEventLoop::Watch DataPump::pump_once(bool writable) {
         }
         finish(std::unexpected(Error(
             ErrorCode::IoFailure,
-            std::string("clipboard write failed: ") +
+            std::string("data transfer write failed: ") +
                 std::strerror(errno))));
         return WaylandEventLoop::Watch::Remove;
     }
@@ -165,10 +174,6 @@ struct ClipboardCallbacks {
     static void send(void* data, wl_data_source*, const char* mime_type,
                      int fd);
     static void cancelled(void* data, wl_data_source* source);
-    static void dnd_drop_performed(void* data, wl_data_source*);
-    static void dnd_finished(void* data, wl_data_source* source);
-    static void source_action(void* data, wl_data_source*,
-                              std::uint32_t action);
 
     static void offer_mime(void* data, wl_data_offer* offer,
                            const char* mime_type);
@@ -187,13 +192,15 @@ constexpr wl_data_device_listener kDataDeviceListener{
     &ClipboardCallbacks::motion,
     &ClipboardCallbacks::drop,
     &ClipboardCallbacks::selection};
+// The selection source's listener: this source never serves a drag (the
+// drag lifecycle owns its dedicated source), so its dnd slots stay null.
 constexpr wl_data_source_listener kDataSourceListener{
     &ClipboardCallbacks::target,
     &ClipboardCallbacks::send,
     &ClipboardCallbacks::cancelled,
-    &ClipboardCallbacks::dnd_drop_performed,
-    &ClipboardCallbacks::dnd_finished,
-    &ClipboardCallbacks::source_action};
+    nullptr,
+    nullptr,
+    nullptr};
 constexpr wl_data_offer_listener kDataOfferListener{
     &ClipboardCallbacks::offer_mime,
     &ClipboardCallbacks::offer_source_actions,
@@ -202,80 +209,59 @@ constexpr wl_data_offer_listener kDataOfferListener{
 void ClipboardCallbacks::data_offer(void* data, wl_data_device*,
                                     wl_data_offer* offer) {
     auto* self = static_cast<ClipboardChannel*>(data);
-    // A fresh offer supersedes the stale one; its MIME types arrive
-    // through the offer's listener.
-    if (self->offer_ != nullptr && self->offer_ != offer &&
-        self->offer_ != self->read_offer_) {
-        wl_data_offer_destroy(self->offer_);
-    }
-    self->offer_ = offer;
-    self->offer_mime_types_.clear();
+    TrackedOffer tracked;
+    tracked.offer = offer;
+    self->live_offers_.push_back(std::move(tracked));
     wl_data_offer_add_listener(offer, &kDataOfferListener, self);
+    self->retire_superseded_offers();
 }
 
 void ClipboardCallbacks::selection(void* data, wl_data_device*,
-                                    wl_data_offer* offer) {
+                                   wl_data_offer* offer) {
     auto* self = static_cast<ClipboardChannel*>(data);
+    // Clear the replaced selection's identity first so the registry
+    // sweep retires its offer (a receive in flight keeps its own offer
+    // alive until its pump completes); then the new selection takes
+    // over. A null offer is the selection going away entirely.
+    self->selection_offer_ = nullptr;
+    self->retire_superseded_offers();
     self->selection_offer_ = offer;
-    self->offer_mime_types_.clear();
-    if (offer != nullptr) {
-        // The compositor handed us a foreign selection; our source (if
-        // any) receives its cancelled event when it is replaced.
-        wl_data_offer_add_listener(offer, &kDataOfferListener, self);
+}
+
+void ClipboardCallbacks::motion(void* data, wl_data_device*,
+                                std::uint32_t, wl_fixed_t, wl_fixed_t) {
+    auto* self = static_cast<ClipboardChannel*>(data);
+    if (self->drag_ != nullptr) {
+        self->drag_->on_motion();
     }
 }
 
-void ClipboardCallbacks::motion(void*, wl_data_device*, std::uint32_t,
-                                wl_fixed_t, wl_fixed_t) {}
-
 void ClipboardCallbacks::enter(void* data, wl_data_device*,
                                std::uint32_t serial, wl_surface* surface,
-                               wl_fixed_t, wl_fixed_t, wl_data_offer* offer) {
+                               wl_fixed_t, wl_fixed_t,
+                               wl_data_offer* offer) {
     auto* self = static_cast<ClipboardChannel*>(data);
-    if (self->drag_offer_ != nullptr && self->drag_offer_ != offer) {
-        wl_data_offer_destroy(self->drag_offer_);
-    }
-    self->drag_offer_ = offer;
-    self->drag_surface_ = surface;
     wl_data_offer_accept(offer, serial, nullptr);
+    if (self->drag_ != nullptr) {
+        self->drag_->on_enter(surface, offer);
+    }
 }
 
 void ClipboardCallbacks::drop(void* data, wl_data_device*) {
     auto* self = static_cast<ClipboardChannel*>(data);
-    if (self->drag_offer_ == nullptr || self->loop_ == nullptr) {
-        return;
-    }
-    for (const char* mime :
-         {"text/plain;charset=utf-8", "text/plain"}) {
-        ReceivePipe pipe;
-        if (!pipe.create()) {
-            break;
-        }
-        wl_data_offer_receive(self->drag_offer_, mime, pipe.write_end);
-        wl_surface* const surface = self->drag_surface_;
-        auto pump = std::make_unique<DataPump>(
-            *self->loop_, pipe.read_end, /*reading=*/true, "",
-            [self, surface,
-             mime = std::string(mime)](Result<std::string> payload) {
-                if (payload.has_value() && self->on_drop) {
-                    self->on_drop(surface, ClipboardChannel::Payload{
-                                                mime, *payload});
-                }
-            });
-        // The write end belongs to the compositor (receive transferred
-        // it); the pump owns the read end.
-        ::close(pipe.write_end);
-        self->serve_pumps_.push_back(std::move(pump));
-        return;
+    if (self->drag_ != nullptr) {
+        self->drag_->on_drop();
     }
 }
 
 void ClipboardCallbacks::leave(void* data, wl_data_device*) {
     auto* self = static_cast<ClipboardChannel*>(data);
-    self->drag_surface_ = nullptr;
-    if (self->drag_offer_ != nullptr) {
-        wl_data_offer_destroy(self->drag_offer_);
-        self->drag_offer_ = nullptr;
+    // The offer stays alive: the compositor reuses the same object when
+    // the drag re-enters one of our surfaces (destroying at leave would
+    // leave a dangling proxy for the next enter). It retires when a new
+    // data_offer supersedes it.
+    if (self->drag_ != nullptr) {
+        self->drag_->on_leave();
     }
 }
 
@@ -287,20 +273,7 @@ void ClipboardCallbacks::target(void*, wl_data_source*, const char*) {
 void ClipboardCallbacks::send(void* data, wl_data_source*, const char*,
                               int fd) {
     auto* self = static_cast<ClipboardChannel*>(data);
-    if (self->loop_ == nullptr) {
-        if (fd >= 0) {
-            ::close(fd);
-        }
-        return;
-    }
-    if (fd < 0) {
-        return;
-    }
-    // Serve the pending payload (the selection or the drag source)
-    // through the bounded pump; the pump closes the descriptor.
-    self->serve_pumps_.push_back(std::make_unique<DataPump>(
-        *self->loop_, fd, /*reading=*/false, self->source_payload_,
-        [](Result<std::string>) {}));
+    self->serve_payload(fd, self->source_payload_);
 }
 
 void ClipboardCallbacks::cancelled(void* data, wl_data_source* source) {
@@ -309,30 +282,14 @@ void ClipboardCallbacks::cancelled(void* data, wl_data_source* source) {
         wl_data_source_destroy(source);
         self->source_ = nullptr;
         self->selection_owned_ = false;
-        self->drag_active_ = false;
     }
 }
-
-void ClipboardCallbacks::dnd_drop_performed(void*, wl_data_source*) {}
-
-void ClipboardCallbacks::dnd_finished(void* data,
-                                      wl_data_source* source) {
-    auto* self = static_cast<ClipboardChannel*>(data);
-    if (self->source_ == source) {
-        wl_data_source_destroy(source);
-        self->source_ = nullptr;
-        self->drag_active_ = false;
-    }
-}
-
-void ClipboardCallbacks::source_action(void*, wl_data_source*,
-                                        std::uint32_t) {}
 
 void ClipboardCallbacks::offer_mime(void* data, wl_data_offer*,
                                     const char* mime_type) {
     auto* self = static_cast<ClipboardChannel*>(data);
-    if (mime_type != nullptr) {
-        self->offer_mime_types_.push_back(mime_type);
+    if (mime_type != nullptr && !self->live_offers_.empty()) {
+        self->live_offers_.back().mimes.push_back(mime_type);
     }
 }
 
@@ -349,27 +306,24 @@ ClipboardChannel::ClipboardChannel(ClipboardChannel&& other) noexcept
       seat_(other.seat_),
       loop_(other.loop_),
       device_(other.device_),
+      drag_(other.drag_),
       source_(other.source_),
-      offer_(other.offer_),
       source_mime_types_(std::move(other.source_mime_types_)),
       source_payload_(std::move(other.source_payload_)),
       selection_owned_(other.selection_owned_),
-      offer_mime_types_(std::move(other.offer_mime_types_)),
-      read_completion_(std::move(other.read_completion_)),
-      read_offer_(other.read_offer_),
+      live_offers_(std::move(other.live_offers_)),
       selection_offer_(other.selection_offer_),
-      drag_active_(other.drag_active_),
-      drag_offer_(other.drag_offer_),
-      drag_surface_(other.drag_surface_) {
+      read_offer_(other.read_offer_),
+      target_offer_(other.target_offer_),
+      read_completion_(std::move(other.read_completion_)),
+      target_completion_(std::move(other.target_completion_)) {
     other.device_ = nullptr;
     other.source_ = nullptr;
-    other.offer_ = nullptr;
-    other.read_offer_ = nullptr;
     other.selection_offer_ = nullptr;
-    other.drag_offer_ = nullptr;
-    other.drag_surface_ = nullptr;
+    other.read_offer_ = nullptr;
+    other.target_offer_ = nullptr;
     other.selection_owned_ = false;
-    other.drag_active_ = false;
+    other.drag_ = nullptr;
 }
 
 ClipboardChannel& ClipboardChannel::operator=(
@@ -386,17 +340,13 @@ ClipboardChannel::~ClipboardChannel() {
     // destructor, then the protocol objects die in role order.
     serve_pumps_.clear();
     read_pump_.reset();
+    target_pump_.reset();
+    for (const TrackedOffer& tracked : live_offers_) {
+        wl_data_offer_destroy(tracked.offer);
+    }
+    live_offers_.clear();
     if (source_ != nullptr) {
         wl_data_source_destroy(source_);
-    }
-    if (offer_ != nullptr && offer_ != read_offer_) {
-        wl_data_offer_destroy(offer_);
-    }
-    if (read_offer_ != nullptr) {
-        wl_data_offer_destroy(read_offer_);
-    }
-    if (drag_offer_ != nullptr) {
-        wl_data_offer_destroy(drag_offer_);
     }
     if (device_ != nullptr) {
         wl_data_device_destroy(device_);
@@ -442,6 +392,31 @@ void ClipboardChannel::drop_finished_transfers() {
     if (read_pump_ != nullptr && read_pump_->is_done()) {
         read_pump_.reset();
     }
+    if (target_pump_ != nullptr && target_pump_->is_done()) {
+        target_pump_.reset();
+    }
+    retire_superseded_offers();
+}
+
+void ClipboardChannel::retire_superseded_offers() {
+    // An offer stays alive while it is the current selection, the drag's
+    // entered target, or the object of an in-flight receive; every other
+    // tracked offer retires. The set stays bounded: one per role plus
+    // the in-flight ones.
+    live_offers_.erase(
+        std::remove_if(live_offers_.begin(), live_offers_.end(),
+                       [this](const TrackedOffer& tracked) {
+                           if (tracked.offer == selection_offer_ ||
+                               tracked.offer == read_offer_ ||
+                               tracked.offer == target_offer_ ||
+                               (drag_ != nullptr &&
+                                tracked.offer == drag_->target_offer_)) {
+                               return false;
+                           }
+                           wl_data_offer_destroy(tracked.offer);
+                           return true;
+                       }),
+        live_offers_.end());
 }
 
 Result<void> ClipboardChannel::set_selection(
@@ -458,7 +433,7 @@ Result<void> ClipboardChannel::set_selection(
             "set_selection: the payload needs one MIME type and the "
             "bounded size"));
     }
-    if (source_ != nullptr && !drag_active_) {
+    if (source_ != nullptr) {
         wl_data_source_destroy(source_);
         source_ = nullptr;
     }
@@ -486,10 +461,11 @@ Result<void> ClipboardChannel::set_selection(
 Result<void> ClipboardChannel::request_read(
     const std::vector<std::string>& accept_mime_types,
     std::function<void(Result<Payload>)> completion) {
-    if (read_pump_ != nullptr || read_completion_ != nullptr) {
+    if (read_pump_ != nullptr || read_completion_ != nullptr ||
+        target_pump_ != nullptr || target_completion_ != nullptr) {
         return std::unexpected(Error(
             ErrorCode::InvalidState,
-            "request_read: a read is already pending"));
+            "request_read: a bounded transfer is already pending"));
     }
     if (selection_owned_) {
         // We are the owner: the session keeps its own text (the
@@ -503,10 +479,21 @@ Result<void> ClipboardChannel::request_read(
             ErrorCode::Unsupported,
             "request_read: no selection is offered"));
     }
+    const wl_data_offer* const chosen_offer = selection_offer_;
+    auto mimes = std::find_if(
+        live_offers_.begin(), live_offers_.end(),
+        [chosen_offer](const TrackedOffer& tracked) {
+            return tracked.offer == chosen_offer;
+        });
+    if (mimes == live_offers_.end()) {
+        return std::unexpected(Error(
+            ErrorCode::InvalidState,
+            "request_read: the selection offer is no longer tracked"));
+    }
     std::string chosen;
     for (const std::string& accept : accept_mime_types) {
-        if (std::find(offer_mime_types_.begin(), offer_mime_types_.end(),
-                      accept) != offer_mime_types_.end()) {
+        if (std::find(mimes->mimes.begin(), mimes->mimes.end(), accept) !=
+            mimes->mimes.end()) {
             chosen = accept;
             break;
         }
@@ -516,35 +503,120 @@ Result<void> ClipboardChannel::request_read(
             ErrorCode::Unsupported,
             "request_read: none of the accepted MIME types is offered"));
     }
+    receive_offer_payload(selection_offer_, {chosen},
+                          std::move(completion));
+    return {};
+}
+
+void ClipboardChannel::receive_offer_payload(
+    wl_data_offer* offer, const std::vector<std::string>& mime_types,
+    std::function<void(Result<Payload>)> completion) {
+    if (offer == nullptr || completion == nullptr) {
+        if (completion != nullptr) {
+            completion(std::unexpected(Error(
+                ErrorCode::InvalidArgument,
+                "receive_offer_payload: an offer and a completion are "
+                "required")));
+        }
+        return;
+    }
+    if (read_pump_ != nullptr || target_pump_ != nullptr) {
+        completion(std::unexpected(Error(
+            ErrorCode::InvalidState,
+            "receive_offer_payload: a bounded transfer is already "
+            "pending")));
+        return;
+    }
+    const wl_data_offer* const chosen_offer = offer;
+    auto mimes = std::find_if(
+        live_offers_.begin(), live_offers_.end(),
+        [chosen_offer](const TrackedOffer& tracked) {
+            return tracked.offer == chosen_offer;
+        });
+    if (mimes == live_offers_.end()) {
+        completion(std::unexpected(Error(
+            ErrorCode::InvalidState,
+            "receive_offer_payload: the offer is no longer tracked")));
+        return;
+    }
+    std::string chosen;
+    for (const std::string& accept : mime_types) {
+        if (std::find(mimes->mimes.begin(), mimes->mimes.end(), accept) !=
+            mimes->mimes.end()) {
+            chosen = accept;
+            break;
+        }
+    }
+    if (chosen.empty()) {
+        completion(std::unexpected(Error(
+            ErrorCode::Unsupported,
+            "receive_offer_payload: none of the accepted MIME types is "
+            "offered")));
+        return;
+    }
     ReceivePipe pipe;
     if (!pipe.create()) {
-        return std::unexpected(Error(
+        completion(std::unexpected(Error(
             ErrorCode::NativeFailure,
-            "request_read: the receive pipe could not be created"));
+            "receive_offer_payload: the receive pipe could not be "
+            "created")));
+        return;
     }
-    wl_data_offer_receive(selection_offer_, chosen.c_str(), pipe.write_end);
-    read_offer_ = selection_offer_;
-    read_completion_ = std::move(completion);
-    read_pump_ = std::make_unique<DataPump>(
-        *loop_, pipe.read_end, /*reading=*/true, "",
-        [this, mime = chosen](Result<std::string> payload) {
-            if (payload.has_value()) {
-                finish_read(Payload{mime, std::move(*payload)});
-            } else {
-                finish_read(std::unexpected(payload.error()));
-            }
-        });
+    wl_data_offer_receive(offer, chosen.c_str(), pipe.write_end);
+    const bool selection_read = (offer == selection_offer_);
+    if (selection_read) {
+        read_offer_ = offer;
+        read_completion_ = std::move(completion);
+        read_pump_ = std::make_unique<DataPump>(
+            *loop_, pipe.read_end, /*reading=*/true, "",
+            [this, mime = chosen](Result<std::string> payload) {
+                if (payload.has_value()) {
+                    finish_read(Payload{mime, std::move(*payload)});
+                } else {
+                    finish_read(std::unexpected(payload.error()));
+                }
+            });
+    } else {
+        target_offer_ = offer;
+        target_completion_ = std::move(completion);
+        target_pump_ = std::make_unique<DataPump>(
+            *loop_, pipe.read_end, /*reading=*/true, "",
+            [this, mime = chosen](Result<std::string> payload) {
+                if (payload.has_value()) {
+                    finish_target_receive(
+                        Payload{mime, std::move(*payload)});
+                } else {
+                    finish_target_receive(
+                        std::unexpected(payload.error()));
+                }
+            });
+    }
     // Ownership contract of wl_data_offer_receive: the write end belongs
     // to the compositor; close this side's reference now. The pump owns
     // the read end and closes it at its completion.
     ::close(pipe.write_end);
-    return {};
+}
+
+void ClipboardChannel::serve_payload(int fd, const std::string& payload) {
+    if (loop_ == nullptr) {
+        if (fd >= 0) {
+            ::close(fd);
+        }
+        return;
+    }
+    if (fd < 0) {
+        return;
+    }
+    serve_pumps_.push_back(std::make_unique<DataPump>(
+        *loop_, fd, /*reading=*/false, payload,
+        [](Result<std::string>) {}));
 }
 
 void ClipboardChannel::finish_read(Result<Payload> payload) {
     if (read_offer_ != nullptr) {
         wl_data_offer_destroy(read_offer_);
         read_offer_ = nullptr;
+        retire_superseded_offers();
     }
     if (read_completion_) {
         auto completion = std::move(read_completion_);
@@ -553,51 +625,17 @@ void ClipboardChannel::finish_read(Result<Payload> payload) {
     }
 }
 
-Result<void> ClipboardChannel::start_drag(
-    wl_surface* origin, const std::vector<std::string>& mime_types,
-    std::string payload, std::uint32_t serial) {
-    if (display_ == nullptr || device_ == nullptr) {
-        return std::unexpected(Error(
-            ErrorCode::InvalidState,
-            "start_drag: the channel is not attached"));
+void ClipboardChannel::finish_target_receive(Result<Payload> payload) {
+    if (target_offer_ != nullptr) {
+        wl_data_offer_destroy(target_offer_);
+        target_offer_ = nullptr;
+        retire_superseded_offers();
     }
-    if (origin == nullptr) {
-        return std::unexpected(Error(
-            ErrorCode::InvalidArgument,
-            "start_drag: the drag needs a surface of this process"));
+    if (target_completion_) {
+        auto completion = std::move(target_completion_);
+        target_completion_ = nullptr;
+        completion(std::move(payload));
     }
-    if (serial == 0) {
-        // A drag without the serial of an arming interaction is refused;
-        // the compositor would raise a protocol error otherwise.
-        return std::unexpected(Error(
-            ErrorCode::InvalidArgument,
-            "start_drag: a drag requires the serial of the arming press"));
-    }
-    if (mime_types.empty()) {
-        return std::unexpected(Error(
-            ErrorCode::InvalidArgument,
-            "start_drag: the drag needs at least one MIME type"));
-    }
-    if (source_ != nullptr && !drag_active_) {
-        wl_data_source_destroy(source_);
-        source_ = nullptr;
-    }
-    source_ = wl_data_device_manager_create_data_source(
-        display_->data_device_manager());
-    if (source_ == nullptr) {
-        return std::unexpected(Error(
-            ErrorCode::NativeFailure, "start_drag: source creation failed"));
-    }
-    wl_data_source_add_listener(source_, &kDataSourceListener, this);
-    for (const std::string& mime : mime_types) {
-        wl_data_source_offer(source_, mime.c_str());
-    }
-    source_mime_types_ = mime_types;
-    source_payload_ = std::move(payload);
-    drag_active_ = true;
-    // The drag icon may be null: the compositor renders without one.
-    wl_data_device_start_drag(device_, source_, origin, nullptr, serial);
-    return {};
 }
 
 } // namespace fluido::linux_host

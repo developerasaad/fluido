@@ -50,6 +50,12 @@ public:
     [[nodiscard]] Resolved resolve_key(std::uint32_t evdev_code,
                                        bool pressed);
 
+    // The payload of one repeating key (the host's repeat timer): the
+    // current physical key, code point and modifiers of the held key,
+    // without feeding the compose state or mutating anything (a repeat
+    // is not a fresh press).
+    [[nodiscard]] Resolved repeat_payload(std::uint32_t evdev_code) const;
+
     // The repeat policy of the keys the compositor marks repeating.
     struct RepeatPolicy {
         std::int32_t delay_ms = 500;

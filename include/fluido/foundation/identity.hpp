@@ -56,6 +56,8 @@ private:
 struct SurfaceIdTag {};
 struct WindowIdTag {};
 struct ViewIdTag {};
+struct PopupIdTag {};
+struct PanelIdTag {};
 
 } // namespace detail
 
@@ -67,6 +69,11 @@ using WindowId = detail::SlotGenerationId<detail::WindowIdTag>;
 // view registry. A ViewId alone does not name its surface; the scoping
 // subsystem carries that relation.
 using ViewId = detail::SlotGenerationId<detail::ViewIdTag>;
+// Identity of a native popup surface of the application host (a distinct
+// role from WindowId; a popup can parent another popup).
+using PopupId = detail::SlotGenerationId<detail::PopupIdTag>;
+// Identity of a native layer-shell panel surface of the application host.
+using PanelId = detail::SlotGenerationId<detail::PanelIdTag>;
 
 } // namespace fluido
 

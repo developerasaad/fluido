@@ -5,11 +5,15 @@
 #pragma once
 
 // Private platform/linux header: the wl_data_device infrastructure of
-// one seat (ARCHITECTURE.txt section 9.2, IMPLEMENTATION.txt section 12.2).
-// Owns the seat's data device, the clipboard selection source, the offer
-// readers of pasted content and the drag source/target lifecycle. All
-// transfers pump nonblocking file descriptors through the event loop
-// with bounded payloads; nothing blocks the UI thread and no transfer
+// one seat (ARCHITECTURE.txt section 9.2, IMPLEMENTATION.txt section
+// 12.2). The channel owns the data device, the offer registry (every
+// wl_data_offer of this device: one current offer until the next
+// data_offer event supersedes it, plus the offers whose receive is still
+// in flight), the clipboard selection source and the bounded nonblocking
+// fd pumps of all data transfers. The drag-and-drop lifecycle
+// (drag_drop.hpp) drives its dedicated source through this channel's
+// narrow interface; the enter/motion/leave/drop events of the device
+// are forwarded to it. Nothing blocks the UI thread and no transfer
 // outlives its seat, surface or session epoch.
 
 #include <cstdint>
@@ -45,7 +49,7 @@ public:
     bool is_done() const noexcept { return done_; }
 
 private:
-    WaylandEventLoop::Watch pump_once(bool readable);
+    WaylandEventLoop::Watch pump_once(bool writable);
 
     // Completes once with the payload or the error; closes the fd.
     void finish(Result<std::string> result);
@@ -59,10 +63,20 @@ private:
     bool done_ = false;
 };
 
+// One live wl_data_offer of the device: the selection offer and the
+// drag's target offer can be alive at the same time; its announced MIME
+// types accumulate until the offer retires.
+struct TrackedOffer {
+    wl_data_offer* offer = nullptr;
+    std::vector<std::string> mimes;
+};
+
+class DragDrop;
+
 // The data device of one seat.
 class ClipboardChannel {
 public:
-    // The result of a clipboard read (the completed bounded payload).
+    // The result of one bounded payload read.
     struct Payload {
         std::string mime_type;
         std::string data;
@@ -77,6 +91,18 @@ public:
                                       WaylandSeat* seat,
                                       WaylandEventLoop* loop);
 
+    bool is_attached() const noexcept { return device_ != nullptr; }
+    wl_data_device_manager* data_device_manager() const noexcept {
+        return display_ == nullptr ? nullptr
+                                   : display_->data_device_manager();
+    }
+    wl_data_device* data_device() const noexcept { return device_; }
+    WaylandEventLoop* event_loop() const noexcept { return loop_; }
+
+    // The drag lifecycle this channel forwards the device's drag events
+    // to (the host attaches its per-seat DragDrop; non-owning).
+    void attach_drag(DragDrop* drag) { drag_ = drag; }
+
     // Sets the selection of the seat (our process becomes the owner).
     [[nodiscard]] Result<void> set_selection(
         const std::vector<std::string>& mime_types, std::string payload,
@@ -89,52 +115,70 @@ public:
         const std::vector<std::string>& accept_mime_types,
         std::function<void(Result<Payload>)> completion);
 
+    // Receives one specific offer's payload (the drag's entered target
+    // offer): the first MIME type of `mime_types` the offer announced.
+    // The channel owns the offer object and the receive pipe; the
+    // completion fires exactly once with the bounded payload.
+    void receive_offer_payload(
+        wl_data_offer* offer, const std::vector<std::string>& mime_types,
+        std::function<void(Result<Payload>)> completion);
+
+    // Serves `payload` into the compositor's read fd of one send event
+    // (the selection or a drag source): the bounded write pump closes the
+    // descriptor.
+    void serve_payload(int fd, const std::string& payload);
+
     // Drops the finished transfer pumps; the host calls this at every
     // event-loop boundary (the pumps completed inside the iteration).
     void drop_finished_transfers();
 
-    // Starts a drag from a surface of ours (the serial of the arming
-    // press; zero refuses).
-    [[nodiscard]] Result<void> start_drag(
-        wl_surface* origin, const std::vector<std::string>& mime_types,
-        std::string payload, std::uint32_t serial);
-
-    // A drop delivered to one of our surfaces.
-    std::function<void(wl_surface* surface, Payload payload)> on_drop;
+    // Cancels the pending drop receive (the drag lifecycle's owner ends
+    // before the transfer): the completion fires Cancelled exactly once.
+    void cancel_target_receive() {
+        if (target_pump_ != nullptr) {
+            target_pump_->cancel();
+        }
+    }
 
 private:
     friend struct ClipboardCallbacks;
+    friend class DragDrop;
     void finish_read(Result<Payload> payload);
+    void finish_target_receive(Result<Payload> payload);
+    // Destroys every tracked offer that is no longer the selection, the
+    // drag's target or the object of an in-flight receive.
+    void retire_superseded_offers();
 
     WaylandDisplay* display_ = nullptr;
     WaylandSeat* seat_ = nullptr;
     WaylandEventLoop* loop_ = nullptr;
     wl_data_device* device_ = nullptr;
+    DragDrop* drag_ = nullptr;
     wl_data_source* source_ = nullptr;
-    wl_data_offer* offer_ = nullptr;
     std::vector<std::string> source_mime_types_;
     std::string source_payload_;
     bool selection_owned_ = false;
 
-    // The pending read of the current offer.
-    std::vector<std::string> read_accept_;
-    std::function<void(Result<Payload>)> read_completion_;
+    // The offer registry: every live wl_data_offer of this device with
+    // its MIME types. An offer retires when a newer data_offer replaces
+    // its role and its receive (if any) has completed; a receive in
+    // flight keeps its offer alive until the pump finishes. One object
+    // never has two owners.
+    std::vector<TrackedOffer> live_offers_;
+    wl_data_offer* selection_offer_ = nullptr;
     wl_data_offer* read_offer_ = nullptr;
+    wl_data_offer* target_offer_ = nullptr;
+
+    // The pending selection read.
+    std::function<void(Result<Payload>)> read_completion_;
     std::unique_ptr<DataPump> read_pump_;
 
-    // A drag in flight: our source serves until the compositor cancels
-    // or finishes it; the drop target state tracks the entered surface.
-    bool drag_active_ = false;
-    wl_data_offer* drag_offer_ = nullptr;
-    wl_surface* drag_surface_ = nullptr;
+    // The pending drop receive.
+    std::function<void(Result<Payload>)> target_completion_;
+    std::unique_ptr<DataPump> target_pump_;
 
-    // The selection offer the compositor handed us (the current foreign
-    // selection) and its offered MIME types.
-    wl_data_offer* selection_offer_ = nullptr;
-    std::vector<std::string> offer_mime_types_;
-
-    // The serving pumps of source sends and drag drops; finished pumps
-    // leave at the next safe boundary.
+    // The serving pumps of source sends; finished pumps leave at the
+    // next safe boundary.
     std::vector<std::unique_ptr<DataPump>> serve_pumps_;
 };
 

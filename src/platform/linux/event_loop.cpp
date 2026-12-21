@@ -8,6 +8,8 @@
 
 #include "event_loop.hpp"
 
+#include <ctime>
+
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/eventfd.h>
@@ -20,6 +22,13 @@
 #include <utility>
 
 namespace fluido::linux_host {
+
+MonotonicTime monotonic_now() noexcept {
+    timespec now;
+    ::clock_gettime(CLOCK_MONOTONIC, &now);
+    return MonotonicTime::from_nanoseconds(
+        std::int64_t(now.tv_sec) * 1'000'000'000 + now.tv_nsec);
+}
 
 WaylandEventLoop::WaylandEventLoop(WaylandEventLoop&& other) noexcept
     : display_(other.display_),

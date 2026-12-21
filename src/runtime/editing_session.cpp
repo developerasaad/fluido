@@ -382,6 +382,15 @@ bool EditingSession::try_key_event(const InputEvent& event) {
         return true;
     }
 
+    // The committed text of a completed host compose sequence (the
+    // platform keymap's dead keys): the whole payload inserts at the
+    // caret, bypassing the single-code-point path.
+    if (!event.committed_text.empty() && !control) {
+        (void)buffer->insert_at_caret(event.committed_text);
+        after_buffer_change(*buffer);
+        return true;
+    }
+
     // Plain printable text: the basic keyboard input path (no IME host
     // or a host without composition). Inserted as one grapheme per
     // keystroke; single-line policy and validation live in the buffer.

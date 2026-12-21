@@ -4,6 +4,10 @@
 
 #include "seat.hpp"
 
+#include <algorithm>
+
+#include "event_loop.hpp"
+
 #include <xkbcommon/xkbcommon.h>
 
 #include <sys/mman.h>
@@ -154,10 +158,9 @@ struct SeatCallbacks {
         }
     }
 
-    static void pointer_axis_discrete(void* data, wl_pointer*,
+    static void pointer_axis_discrete(void*, wl_pointer*,
                                       std::uint32_t axis,
                                       std::int32_t discrete) {
-        auto* seat = static_cast<WaylandSeat*>(data);
         (void)axis;
         (void)discrete;
         // The value120 accumulation covers the same information; the
@@ -282,21 +285,24 @@ struct SeatCallbacks {
                              : InputEvent::Kind::KeyUp;
         event.seat = seat->toolkit_seat_;
         event.serial = serial;
+        event.timestamp = monotonic_now();
         event.physical_key = resolved.physical;
         event.logical_key = resolved.logical_key;
+        // The composed text of a completed dead-key sequence is the
+        // event's committed payload (a release or an ordinary key
+        // carries none; the logical_key carries the ordinary text).
+        event.committed_text = std::move(resolved.committed_text);
         event.modifiers = resolved.modifiers;
-        // The composed/committed text of a press travels with the event
-        // as the host keymap's text (the editing session consumes it; a
-        // release carries none).
         seat->events_->dispatch_input(seat->keyboard_surface_, event);
 
         if (pressed) {
-            if (seat->keyboard_state_.key_repeats(key)) {
+            if (seat->keyboard_state_.key_repeats(key) &&
+                seat->repeat_interval_ms_ > 0) {
                 seat->repeating_ = true;
                 seat->repeat_key_ = key;
-                seat->repeat_next_ = MonotonicTime{} + Duration::from_seconds(
-                                      KeyboardState::repeat_policy().delay_ms /
-                                      1000.0);
+                seat->repeat_next_ =
+                    monotonic_now() + Duration::from_milliseconds(
+                                          seat->repeat_delay_ms_);
             } else {
                 seat->repeating_ = false;
                 seat->repeat_key_ = 0;
@@ -329,13 +335,20 @@ struct SeatCallbacks {
     static void keyboard_repeat_info(void* data, wl_keyboard*,
                                      std::int32_t rate,
                                      std::int32_t delay) {
-        // The compositor's rate/delay apply when it repeats keys itself;
-        // clients that repeat locally keep their own policy. Recorded,
-        // not asserted.
+        // The compositor's repeat policy applies to the keys this client
+        // repeats locally (the protocol sends the compositor's own
+        // settings; a zero rate disables repeating).
         auto* seat = static_cast<WaylandSeat*>(data);
-        (void)seat;
-        (void)rate;
-        (void)delay;
+        if (delay > 0) {
+            seat->repeat_delay_ms_ = delay;
+        }
+        if (rate > 0) {
+            seat->repeat_interval_ms_ = std::max<std::int32_t>(1, 1000 / rate);
+        } else {
+            seat->repeat_interval_ms_ = 0;
+            seat->repeating_ = false;
+            seat->repeat_key_ = 0;
+        }
     }
 };
 
@@ -480,6 +493,53 @@ void WaylandSeat::handle_capabilities(std::uint32_t capabilities) {
         }
         repeating_ = false;
         repeat_key_ = 0;
+    }
+}
+
+std::optional<MonotonicTime> WaylandSeat::repeat_deadline() const
+    noexcept {
+    if (!repeating_ || keyboard_surface_ == nullptr ||
+        repeat_interval_ms_ <= 0) {
+        return std::nullopt;
+    }
+    return repeat_next_;
+}
+
+void WaylandSeat::pump_repeats(MonotonicTime now) {
+    if (!repeating_ || keyboard_surface_ == nullptr ||
+        repeat_interval_ms_ <= 0) {
+        repeating_ = false;
+        repeat_key_ = 0;
+        return;
+    }
+    if (repeat_next_ > now) {
+        return;
+    }
+    // The repeat payload resolves once at the current state (a repeat is
+    // not a fresh press: the compose table is not re-fed).
+    const KeyboardState::Resolved resolved =
+        keyboard_state_.repeat_payload(repeat_key_);
+    // Bounded catch-up: at most a small backlog of repeats per pump, so
+    // a long-blocked loop coalesces instead of bursting.
+    constexpr int kMaxCatchup = 4;
+    int fired = 0;
+    while (repeat_next_ <= now && fired < kMaxCatchup) {
+        InputEvent event;
+        event.kind = InputEvent::Kind::KeyRepeat;
+        event.seat = toolkit_seat_;
+        event.serial = last_serial_;
+        event.timestamp = repeat_next_;
+        event.physical_key = resolved.physical;
+        event.logical_key = resolved.logical_key;
+        event.modifiers = resolved.modifiers;
+        events_->dispatch_input(keyboard_surface_, event);
+        repeat_next_ =
+            repeat_next_ + Duration::from_milliseconds(repeat_interval_ms_);
+        ++fired;
+    }
+    if (repeat_next_ <= now) {
+        // The remaining backlog coalesces to one interval from now.
+        repeat_next_ = now + Duration::from_milliseconds(repeat_interval_ms_);
     }
 }
 

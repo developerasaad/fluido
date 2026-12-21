@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include <fluido/foundation/geometry.hpp>
 #include <fluido/foundation/time.hpp>
@@ -137,6 +138,11 @@ public:
     PhysicalKey physical_key = PhysicalKey::Unknown;
     // Logical key label (host keymap text): a single code point, or zero.
     std::uint32_t logical_key = 0;
+    // The committed text of a completed host compose sequence (dead
+    // keys, where the platform keymap composes one): multi-code-point
+    // text that is not a single key label. Empty for ordinary keys
+    // whose logical_key carries the text.
+    std::string committed_text;
     InputModifiers modifiers{};
 
     // Scroll payload.

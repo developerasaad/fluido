@@ -172,6 +172,34 @@ InputModifiers KeyboardState::modifiers() const {
                       > 0;
     return result;
 }
+KeyboardState::Resolved KeyboardState::repeat_payload(
+    std::uint32_t evdev_code) const {
+    // A repeat re-resolves the held key at the current modifier state;
+    // it never re-feeds the compose table (the completed sequence's
+    // committed text is the raw code point at repeat time) and mutates
+    // nothing.
+    Resolved resolved;
+    if (state_ == nullptr || keymap_ == nullptr) {
+        return resolved;
+    }
+    const xkb_keycode_t keycode = evdev_code + 8;
+    const xkb_keysym_t keysym = xkb_state_key_get_one_sym(state_, keycode);
+    resolved.physical = map_keysym(keysym);
+    resolved.modifiers = modifiers();
+    if (keysym == XKB_KEY_NoSymbol) {
+        return resolved;
+    }
+    char buffer[8];
+    const int length =
+        xkb_state_key_get_utf8(state_, keycode, buffer, sizeof(buffer));
+    if (length > 0) {
+        resolved.committed_text.assign(buffer,
+                                        static_cast<std::size_t>(length));
+    }
+    return resolved;
+}
+
+
 
 void KeyboardState::update_modifiers() {
     // The modifier state is derived per query from xkb_state (the

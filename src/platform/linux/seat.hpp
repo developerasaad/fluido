@@ -75,6 +75,16 @@ public:
     bool has_keyboard() const noexcept { return keyboard_ != nullptr; }
     bool has_pointer() const noexcept { return pointer_ != nullptr; }
 
+    // The host's repeat pump (the application loop drives it): the next
+    // due repeat deadline for the poll timeout (absent when no key of
+    // the focused surface repeats), and the firing of due repeats as
+    // KeyRepeat events under the compositor's own repeat policy
+    // (bounded catch-up: one per interval with a small cap so a blocked
+    // loop cannot dump an unbounded burst).
+    [[nodiscard]] std::optional<MonotonicTime> repeat_deadline() const
+        noexcept;
+    void pump_repeats(MonotonicTime now);
+
 private:
     friend struct SeatCallbacks;
     void handle_capabilities(std::uint32_t capabilities);
@@ -104,10 +114,12 @@ private:
     float scroll_x_ = 0.0F;
     float scroll_y_ = 0.0F;
     bool scroll_is_notches_ = false;
-    // Key repeat state.
+    // Key repeat state (the compositor's repeat-info policy applies).
     std::uint32_t repeat_key_ = 0;
     MonotonicTime repeat_next_{};
     bool repeating_ = false;
+    std::int32_t repeat_delay_ms_ = 500;
+    std::int32_t repeat_interval_ms_ = 33;
 
     // The keymap fd mapping of the current keyboard.
     void* keymap_mapping_ = nullptr;

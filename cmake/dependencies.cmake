@@ -25,6 +25,14 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(FLUIDO_TEXT_STACK REQUIRED IMPORTED_TARGET
     freetype2 harfbuzz icu-uc fontconfig)
 
+# Native host substrate stack of Phase 6 (IMPLEMENTATION.txt 12.1): the
+# system Wayland client, xkbcommon and GIO/GDBus libraries the
+# platform/linux domain links (the same packages serve the native tests
+# and the compositor fixture environment; the protocol XMLs come from the
+# system wayland-protocols package plus the committed protocols/ inputs).
+pkg_check_modules(FLUIDO_WAYLAND_STACK REQUIRED IMPORTED_TARGET
+    wayland-client xkbcommon glib-2.0 gio-2.0)
+
 # Dawn is a dependency of the library from Phase 2 on: the graphics domain
 # owns it privately. The option set below is the validated one of the Phase
 # 0 probes (GCC cannot build Dawn's C++20 module interface; no private

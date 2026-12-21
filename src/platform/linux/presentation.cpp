@@ -4,6 +4,8 @@
 
 #include "presentation.hpp"
 
+#include "event_loop.hpp"
+
 #include <utility>
 
 namespace fluido::linux_host {
@@ -124,6 +126,7 @@ Result<WindowPresentation::FrameOutcome> WindowPresentation::render_frame(
     }
 
     FrameRequest request;
+    request.timestamp = monotonic_now();
     request.forced = force;
     Result<std::optional<Frame>> prepared = target->prepare_frame(request);
     if (!prepared.has_value()) {

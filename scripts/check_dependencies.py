@@ -161,6 +161,64 @@ TEXT_SEAM_FILES = {
     "src/text/unicode.cpp",
 }
 
+# The Linux host domain is itself the native seam of ARCHITECTURE.txt
+# section 9 ("The Linux host owns native role/protocol details"): every
+# unit under src/platform/linux/ may include the Wayland/xkbcommon/GIO
+# vendor headers, exactly as the build graph declares (the domain links
+# exactly these substrate libraries).
+LINUX_VENDOR_SEAM_PREFIX = "src/platform/linux/"
+
+# The opt-in embedding header is the one public file that exposes the
+# pinned WGPU types by design (ARCHITECTURE.txt section 7.3); it installs
+# only through the separate fluido::dawn_embedding interface target.
+EMBEDDING_PUBLIC_SEAM_FILES = {
+    "include/fluido/embedding/dawn.hpp",
+}
+
+# Designated cross-domain private seams beyond the runtime ui seams.
+# - The platform presentation adapter consumes the internal target
+#   factory contract (ARCHITECTURE.txt section 10: "Native platform
+#   rendering uses the internal target factory contract"): exactly this
+#   header, no other graphics/dawn internals.
+# - The embedding implementation consumes the declared backend bridge
+#   (ARCHITECTURE.txt section 10: "Embedding needs a narrow private
+#   backend bridge; allow only the specifically declared
+#   shared_texture/device lease interface, not wholesale renderer
+#   internals").
+CROSS_DOMAIN_PRIVATE_SEAMS = {
+    "src/platform/linux/presentation.hpp": {
+        "src/graphics/dawn/surface_target.hpp"},
+    "src/platform/linux/presentation.cpp": {
+        "src/graphics/dawn/surface_target.hpp"},
+    # The runtime's typed host contract is the narrow interface the native
+    # host implements (ARCHITECTURE.txt section 9.1: host-owned operations
+    # are requested through "a typed, narrow contract from the event/
+    # surface boundary"); the platform's IME adapter consumes exactly this
+    # header, no other runtime private.
+    "src/platform/linux/text_input.hpp": {
+        "src/runtime/host_services.hpp"},
+    "src/platform/linux/text_input.cpp": {
+        "src/runtime/host_services.hpp"},
+    "src/platform/linux/clipboard.hpp": {
+        "src/runtime/host_services.hpp"},
+    "src/platform/linux/clipboard.cpp": {
+        "src/runtime/host_services.hpp"},
+    "src/embedding/dawn.cpp": {
+        "src/graphics/dawn/backend_seam.hpp",
+        "src/graphics/dawn/shared_texture.hpp"},
+}
+
+# Generated Wayland protocol client headers (wayland-scanner output, a
+# private build product): quoted includes of these names resolve only in
+# the generated include directory, never inside the repository. They are
+# permitted in the Linux host domain and in the protocol-fixture tests.
+GENERATED_PROTOCOL_HEADER_RE = re.compile(r"^[a-z0-9-]+-protocol\.h$")
+PROTOCOL_HEADER_TREES = ("src/platform/linux", "tests")
+
+# Other generated private headers (build-directory products named by the
+# CMake generation step): the AT-SPI adapter's embedded introspection.
+GENERATED_INCLUDE_NAMES = {"atspi_interfaces_xml.hpp"}
+
 # The runtime's designated private ui seams (ARCHITECTURE.txt section 10:
 # "Runtime-private timeline/tree/scene seams use designated headers and
 # allowed downward edges"): the surface drives the tree, router, focus
@@ -329,16 +387,19 @@ class Checker:
                                 f"{', '.join(DOMAINS[domain]['deps']) or 'none'})")
                     else:
                         stripped = target.lower()
-                        in_backend_seam = (rel in BACKEND_SEAM_FILES or
-                                            rel in TEXT_SEAM_FILES)
+                        in_backend_seam = (
+                            rel in BACKEND_SEAM_FILES or
+                            rel in TEXT_SEAM_FILES or
+                            rel in EMBEDDING_PUBLIC_SEAM_FILES or
+                            rel.startswith(LINUX_VENDOR_SEAM_PREFIX))
                         if stripped.startswith(FORBIDDEN_VENDOR_PREFIXES):
                             if not in_backend_seam:
                                 self.violations.append(
                                     f"{where}: forbidden native/vendor include "
                                     f"<{target}> (the private graphics backend "
-                                    f"seam, the text substrate seam and the "
-                                    f"future embedding header are the only "
-                                    f"exceptions)")
+                                    f"seam, the text substrate seam, the Linux "
+                                    f"host domain and the opt-in embedding "
+                                    f"header are the only exceptions)")
                         else:
                             self.system_includes += 1
                     if resolved is not None:
@@ -352,6 +413,13 @@ class Checker:
                     runtime_seam_allowed = (
                         domain == "runtime" and
                         target_rel in RUNTIME_SEAM_FILES)
+                    cross_seam_allowed = target_rel in \
+                        CROSS_DOMAIN_PRIVATE_SEAMS.get(rel, set())
+                    protocol_header = bool(
+                        GENERATED_PROTOCOL_HEADER_RE.match(target) and
+                        any(rel == tree or rel.startswith(tree + "/")
+                            for tree in PROTOCOL_HEADER_TREES)) or \
+                        target in GENERATED_INCLUDE_NAMES
                     if os.path.isfile(os.path.join(self.root, target_rel)):
                         edges.append(target_rel)
                         target_domain = domain_of_path(target_rel)
@@ -377,7 +445,7 @@ class Checker:
                                         f"private domain header \"{target}\" "
                                         f"that is not a designated test seam")
                         elif target_domain != domain and not (
-                                runtime_seam_allowed):
+                                runtime_seam_allowed or cross_seam_allowed):
                             if target_domain is None:
                                 self.violations.append(
                                     f"{where}: private include of unmapped "
@@ -388,8 +456,8 @@ class Checker:
                                     f"private header of domain "
                                     f"'{target_domain}' (sibling-private "
                                     f"misuse unless it is a designated "
-                                    f"runtime seam)")
-                    elif not consumer:
+                                    f"runtime or platform seam)")
+                    elif not consumer and not protocol_header:
                         self.violations.append(
                             f"{where}: quoted include \"{target}\" does not "
                             f"resolve inside the repository")

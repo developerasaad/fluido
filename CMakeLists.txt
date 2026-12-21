@@ -15,6 +15,9 @@ project(
     VERSION 0.1.0
     DESCRIPTION "Native retained-mode UI framework for the Linux desktop"
     LANGUAGES CXX)
+# The generated Wayland protocol bindings are C sources compiled into the
+# platform domain (wayland-scanner private-code output).
+enable_language(C)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -140,6 +143,8 @@ fluido_add_domain_module(
         src/graphics/dawn/pass_encoder.cpp
         src/graphics/dawn/readback.cpp
         src/graphics/dawn/glyph_atlas.cpp
+        src/graphics/dawn/surface_target.cpp
+        src/graphics/dawn/shared_texture.cpp
         ${FLUIDO_EMBEDDED_SHADERS}
     DEPENDS_ON
         foundation
@@ -211,6 +216,54 @@ fluido_add_domain_module(
 target_link_libraries(fluido_graphics PRIVATE dawn::webgpu_dawn)
 target_include_directories(fluido_graphics PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/generated/fluido/shaders)
+
+# ---------------------------------------------------------------------------
+# The native Wayland host domain (Phase 6, ARCHITECTURE.txt section 9).
+# The generated protocol bindings are private build inputs; the substrate
+# stack (libwayland-client, xkbcommon, GIO/GDBus) resolves once through
+# pkg-config exactly as the text stack does.
+# ---------------------------------------------------------------------------
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/wayland_protocols.cmake)
+fluido_generate_wayland_protocols(
+    LIBRARY_PROTOCOLS
+        xdg-shell viewporter presentation-time fractional-scale
+        cursor-shape text-input xdg-decoration wlr-layer-shell
+    TEST_PROTOCOLS
+        input-method wlr-virtual-pointer virtual-keyboard
+    OUT_SOURCES FLUIDO_WAYLAND_PROTOCOL_SOURCES
+    OUT_TEST_SOURCES FLUIDO_WAYLAND_TEST_PROTOCOL_SOURCES
+    OUT_INCLUDE_DIR FLUIDO_WAYLAND_PROTOCOL_INCLUDE_DIR)
+
+fluido_add_domain_module(
+    linux
+    SOURCES
+        src/platform/linux/display.cpp
+        src/platform/linux/event_loop.cpp
+        src/platform/linux/wayland_surface.cpp
+        src/platform/linux/xdg_window.cpp
+        src/platform/linux/xdg_popup.cpp
+        src/platform/linux/layer_surface.cpp
+        src/platform/linux/presentation.cpp
+        src/platform/linux/seat.cpp
+        src/platform/linux/keyboard.cpp
+        src/platform/linux/clipboard.cpp
+        src/platform/linux/text_input.cpp
+        src/platform/linux/preferences.cpp
+        ${FLUIDO_WAYLAND_PROTOCOL_SOURCES}
+    DEPENDS_ON
+        foundation
+        input
+        animation
+        text
+        accessibility
+        graphics
+        appearance
+        ui
+        runtime)
+
+target_link_libraries(fluido_linux PRIVATE PkgConfig::FLUIDO_WAYLAND_STACK)
+target_include_directories(fluido_linux PRIVATE
+    ${FLUIDO_WAYLAND_PROTOCOL_INCLUDE_DIR})
 
 get_property(FLUIDO_MODULES GLOBAL PROPERTY FLUIDO_DOMAIN_MODULES)
 

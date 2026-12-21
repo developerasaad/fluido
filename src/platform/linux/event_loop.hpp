@@ -17,9 +17,18 @@
 #include <functional>
 #include <vector>
 
+#include <fluido/foundation/time.hpp>
+
 #include "display.hpp"
 
 namespace fluido::linux_host {
+
+// The host's monotonic clock (CLOCK_MONOTONIC): the framework's
+// MonotonicTime base of the native application loop (event timestamps,
+// frame request times and the keyboard repeat deadlines all derive from
+// this one clock; its epoch is this process's kernel clock, not the
+// compositor's millisecond event times).
+[[nodiscard]] MonotonicTime monotonic_now() noexcept;
 
 class WaylandEventLoop {
 public:
