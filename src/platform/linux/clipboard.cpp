@@ -222,6 +222,14 @@ void ClipboardCallbacks::data_offer(void* data, wl_data_device*,
     tracked.offer = offer;
     self->live_offers_.push_back(std::move(tracked));
     wl_data_offer_add_listener(offer, &kDataOfferListener, self);
+    // The newest offer is the candidate the next selection or drag
+    // enter names: it stays alive until a newer data_offer supersedes
+    // it or its round ends (the compositor destroys the object itself
+    // after the enter round it belongs to). Retiring it here - before
+    // the enter/selection that claims it arrives - would destroy the
+    // offer the drag enter needs, and the enter would carry a null
+    // offer the drop receive can never use.
+    self->current_offer_ = offer;
     self->retire_superseded_offers();
 }
 
@@ -431,15 +439,16 @@ void ClipboardChannel::drop_finished_transfers() {
 
 void ClipboardChannel::retire_superseded_offers() {
     // An offer stays alive while it is the current selection, the drag's
-    // entered target, or the object of an in-flight receive; every other
-    // tracked offer retires. The set stays bounded: one per role plus
-    // the in-flight ones.
+    // entered target, the object of an in-flight receive, or the newest
+    // announced candidate; every other tracked offer retires. The set
+    // stays bounded: one per role plus the in-flight ones.
     live_offers_.erase(
         std::remove_if(live_offers_.begin(), live_offers_.end(),
                        [this](const TrackedOffer& tracked) {
                            if (tracked.offer == selection_offer_ ||
                                tracked.offer == read_offer_ ||
                                tracked.offer == target_offer_ ||
+                               tracked.offer == current_offer_ ||
                                (drag_ != nullptr &&
                                 tracked.offer == drag_->target_offer_)) {
                                return false;

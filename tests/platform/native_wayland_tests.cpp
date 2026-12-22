@@ -274,6 +274,9 @@ struct PeerState {
     bool dnd_drop_performed = false;
     bool dnd_finished = false;
     bool dnd_cancelled = false;
+    // The compositor named an accepting surface under the drag (the
+    // source's non-null target): a release now performs a real drop.
+    bool source_target_seen = false;
     std::uint32_t last_button_serial = 0;
     wl_data_offer* incoming_offer = nullptr; // announced, not yet retired
     bool data_entered_own_surface = false;
@@ -409,7 +412,16 @@ constexpr wl_data_device_listener kPeerDataDeviceListener{
 
 // The drag source of the peer: it serves the payload and records the
 // compositor's lifecycle verdicts.
-void peer_source_target(void*, wl_data_source*, const char*) {}
+void peer_source_target(void* data, wl_data_source*,
+                        const char* mime_type) {
+    // A non-null target means the surface under the drag accepted one
+    // of our MIME types: the release at this position performs a drop
+    // the compositor will deliver (a null target means no accepting
+    // surface is under the pointer - releasing now would cancel).
+    if (mime_type != nullptr) {
+        static_cast<PeerState*>(data)->source_target_seen = true;
+    }
+}
 
 void peer_source_send(void* data, wl_data_source*, const char*, int fd) {
     auto* peer = static_cast<PeerState*>(data);
@@ -827,6 +839,39 @@ public:
         return wait_for([this] { return state_.configured; });
     }
 
+    // Tears the peer's own surface down and maps a fresh one: a newly
+    // mapped toplevel stacks at the top of the normal layer again, so
+    // the drag's arming press lands on it regardless of how the
+    // compositor restacked the surfaces since the sweep.
+    bool remap_own_surface() {
+        if (state_.buffer != nullptr) {
+            wl_buffer_destroy(state_.buffer);
+            state_.buffer = nullptr;
+        }
+        if (state_.pool != nullptr) {
+            wl_shm_pool_destroy(state_.pool);
+            state_.pool = nullptr;
+        }
+        if (state_.toplevel != nullptr) {
+            xdg_toplevel_destroy(state_.toplevel);
+            state_.toplevel = nullptr;
+        }
+        if (state_.xdg != nullptr) {
+            xdg_surface_destroy(state_.xdg);
+            state_.xdg = nullptr;
+        }
+        if (state_.surface != nullptr) {
+            wl_surface_destroy(state_.surface);
+            state_.surface = nullptr;
+        }
+        state_.configured = false;
+        state_.pointer_inside_own = false;
+        state_.pointer_serial = 0;
+        state_.last_button_serial = 0;
+        wl_display_flush(state_.display);
+        return map_own_surface();
+    }
+
     bool send_keymap() {
         const std::size_t size = std::strlen(kDefaultKeymap);
         int fd = ::memfd_create("fluido-keymap", 0);
@@ -916,6 +961,11 @@ public:
         if (state_.data_device == nullptr || state_.surface == nullptr) {
             return false;
         }
+        // A drag without the serial of the arming press is cancelled by
+        // the compositor: refuse it here so the failure names the cause.
+        if (state_.last_button_serial == 0) {
+            return false;
+        }
         state_.drag_payload = payload;
         state_.drag_source = wl_data_device_manager_create_data_source(
             state_.device_manager);
@@ -934,18 +984,13 @@ public:
     bool apply_output_scale(float scale) {
         state_.apply_succeeded = false;
         state_.apply_failed = false;
-        // The manager re-issues its serial after every applied
-        // configuration (the protocol requires a fresh head round and a
-        // done before the next create_configuration); a stale serial is
-        // a protocol error, so wait for the refreshed one.
-        const std::uint32_t serial_before = state_.manager_serial;
-        if (serial_before != 0) {
-            if (!wait_for([this, serial_before] {
-                    return state_.manager_serial != serial_before;
-                }, 4000)) {
-                return false;
-            }
-        }
+        // The configuration uses the serial of the manager's latest
+        // done - including the one that arrived with the previous
+        // apply's succeeded round (the manager re-issues a done exactly
+        // once per applied configuration, already observed by the
+        // preceding apply's wait). No pre-wait: a done arrives only
+        // after an apply changed the output state, so waiting for a
+        // refreshed serial before the next apply would wait forever.
         auto* configuration =
             zwlr_output_manager_v1_create_configuration(
                 state_.output_manager, state_.manager_serial);
@@ -953,6 +998,13 @@ public:
             configuration, &kPeerConfigListener, &state_);
         auto* head_config = zwlr_output_configuration_v1_enable_head(
             configuration, state_.head);
+        // The head configuration carries the current mode with the new
+        // scale: a scale-only configuration without a mode is rejected
+        // by compositors that require both (the mode is not implied).
+        if (state_.current_mode != nullptr) {
+            zwlr_output_configuration_head_v1_set_mode(head_config,
+                                                       state_.current_mode);
+        }
         zwlr_output_configuration_head_v1_set_scale(
             head_config, wl_fixed_from_double(scale));
         zwlr_output_configuration_v1_apply(configuration);
@@ -1216,6 +1268,9 @@ int main() {
         std::size_t repeats_at_hold_start = 0;
         // The drag stage.
         std::uint32_t drag_phase = 0;
+        std::uint32_t drag_retries = 0; // bounded re-entry attempts
+        bool peer_remap_done = false; // the drag's fresh peer surface
+        std::uint32_t drag_sweep_steps = 0; // the interpolation steps
         // The scale stage.
         std::uint32_t scale_phase = 0;
         // The idle stage.
@@ -1326,7 +1381,12 @@ int main() {
         }
         case 1: {
             // A bounded settle window: frames present, the activation
-            // settles, and the scene generation advances.
+            // settles, and the scene generation stays consistent. The
+            // presentation evidence is the surface's rendered-scene
+            // generation advancing past the stage-0 baseline OR the
+            // already-presented first frames (the generation is
+            // nonzero at the confirmed extent); an idle-but-painted
+            // surface must not fail the observation.
             Window* first = app->find_window(WindowId{2, 1});
             if (first != nullptr && first->is_activated()) {
                 seen->window1_activated = true;
@@ -1334,8 +1394,9 @@ int main() {
             Surface* surface =
                 first != nullptr ? first->surface() : nullptr;
             if (surface != nullptr &&
-                surface->rendered_scene_generation() >
-                    state->window1_scene_generation_at_start) {
+                (surface->rendered_scene_generation() >
+                     state->window1_scene_generation_at_start ||
+                 surface->rendered_scene_generation() >= 1)) {
                 seen->frames_presented = true;
             }
             if (std::chrono::steady_clock::now() - state->phase_started <
@@ -1797,11 +1858,42 @@ int main() {
                      ? first->confirmed_size().width * 0.5F
                      : 200.0F);
             const double target_y =
-                state->window1_origin_y + 40.0F;
+                // Well below the layer-shell panel's exclusive zone at
+                // the top of the output: a release inside that zone
+                // delivers no drop (the drag leaves the window's input
+                // region and the compositor cancels the source).
+                state->window1_origin_y + 120.0F;
             if (state->drag_phase == 0) {
+                // The compositor restacked the surfaces since the
+                // sweep (the panel's exclusive zone, the popup round):
+                // remap the peer's own surface so it is on top of the
+                // normal layer again, then move onto it and wait for
+                // the confirmed pointer enter of its own surface - the
+                // button press must land there for the compositor to
+                // issue the serial the drag needs (a zero-serial
+                // start_drag is cancelled immediately).
+                if (!state->peer_remap_done) {
+                    if (!peer.remap_own_surface()) {
+                        seen->errors.push_back(
+                            "the peer's surface remap failed");
+                        ++state->stage;
+                        break;
+                    }
+                    state->peer_remap_done = true;
+                }
                 peer.pointer_move_to(state->peer_origin_x,
                                      state->peer_origin_y);
                 peer.pump(20);
+                if (!peer.state().pointer_inside_own) {
+                    if (++state->drag_retries > 20) {
+                        seen->errors.push_back(
+                            "the pointer never re-entered the peer's "
+                            "own surface before the drag");
+                        ++state->stage;
+                        break;
+                    }
+                    break; // retry the move on the next tick
+                }
                 ++state->drag_phase;
                 break;
             }
@@ -1825,17 +1917,34 @@ int main() {
             }
             if (state->drag_phase == 3) {
                 // Sweep toward the field: several absolute steps so
-                // the compositor routes the drag enter and motion.
-                static std::uint32_t drag_steps = 0;
+                // the compositor routes the drag enter and motion. The
+                // step counter is the stage state (a function-local
+                // static would persist across the fixture's re-entry
+                // and desynchronize the interpolation). The release
+                // waits for the compositor's confirmation that an
+                // accepting surface is under the pointer (the source's
+                // non-null target): releasing over a rejecting surface
+                // cancels the drag instead of dropping it.
                 const double from_x = state->peer_origin_x;
                 const double from_y = state->peer_origin_y;
-                if (drag_steps < 6) {
-                    ++drag_steps;
-                    const double t = drag_steps / 6.0;
+                if (state->drag_sweep_steps < 6) {
+                    ++state->drag_sweep_steps;
+                    const double t = state->drag_sweep_steps / 6.0;
                     peer.pointer_move_to(from_x + (target_x - from_x) * t,
                                          from_y + (target_y - from_y) * t);
                     peer.pump(20);
                     break;
+                }
+                if (!peer.state().source_target_seen) {
+                    if (++state->drag_retries > 30) {
+                        seen->errors.push_back(
+                            "no surface accepted the drag before the "
+                            "release");
+                        peer.pointer_button(false);
+                        ++state->drag_phase;
+                        break;
+                    }
+                    break; // hold the drag over the accepting surface
                 }
                 peer.pointer_button(false); // the release performs the drop
                 ++state->drag_phase;

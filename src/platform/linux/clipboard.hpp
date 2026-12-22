@@ -176,6 +176,9 @@ private:
     wl_data_offer* selection_offer_ = nullptr;
     wl_data_offer* read_offer_ = nullptr;
     wl_data_offer* target_offer_ = nullptr;
+    // The newest announced offer: the candidate the next selection or
+    // drag enter claims (it retires when a newer data_offer arrives).
+    wl_data_offer* current_offer_ = nullptr;
 
     // The pending selection read.
     std::function<void(Result<Payload>)> read_completion_;
