@@ -224,7 +224,12 @@ constexpr const char* kDefaultKeymap =
     "xkb_symbols { include \"pc+us+inet(evdev)\" };\n"
     "};\n";
 
-constexpr std::uint32_t kVkeyA = 38;     // evdev KEY_A
+constexpr std::uint32_t kVkeyA = 30;      // evdev KEY_A (the virtual
+                                          // keyboard expects the raw
+                                          // evdev code; the xkb +8 offset
+                                          // is applied by the toolkit's
+                                          // keyboard adapter)
+constexpr std::uint32_t kVkeyTab = 15;     // evdev KEY_TAB
 constexpr std::uint32_t kButtonLeft = 0x110; // BTN_LEFT
 
 struct PeerState {
@@ -253,6 +258,7 @@ struct PeerState {
     // The virtual input devices.
     zwlr_virtual_pointer_v1* vpointer = nullptr;
     zwp_virtual_keyboard_v1* vkeyboard = nullptr;
+    wl_pointer* pointer = nullptr; // the seat's real pointer capability
 
     // The input method and its state.
     zwp_input_method_v2* ime = nullptr;
@@ -269,12 +275,16 @@ struct PeerState {
     bool dnd_finished = false;
     bool dnd_cancelled = false;
     std::uint32_t last_button_serial = 0;
+    wl_data_offer* incoming_offer = nullptr; // announced, not yet retired
+    bool data_entered_own_surface = false;
+    bool button_down = false; // the fixture's virtual press state
 
     // The peer's own pointer observations (its surface discovery).
     std::uint32_t pointer_serial = 0;
     bool pointer_inside_own = false;
     double own_x = 0.0;
     double own_y = 0.0;
+    bool seat_has_keyboard = false;
 
     // The output configuration feedback.
     zwlr_output_manager_v1* manager_handle = nullptr; // lifetime guard
@@ -322,28 +332,80 @@ void peer_pointer_button(void* data, wl_pointer*, std::uint32_t serial,
     }
 }
 
+// The frame and axis events of the bound pointer version: intentional
+// no-ops (the peer observes enter/motion/button only; the axis family
+// flushes nothing this fixture tracks).
+void peer_pointer_axis(void*, wl_pointer*, std::uint32_t,
+                       std::uint32_t, wl_fixed_t) {}
+void peer_pointer_frame(void*, wl_pointer*) {}
+void peer_pointer_axis_source(void*, wl_pointer*, std::uint32_t) {}
+void peer_pointer_axis_stop(void*, wl_pointer*, std::uint32_t,
+                            std::uint32_t) {}
+void peer_pointer_axis_discrete(void*, wl_pointer*, std::uint32_t,
+                                std::int32_t) {}
+
 constexpr wl_pointer_listener kPeerPointerListener{
     &peer_pointer_enter, &peer_pointer_leave, &peer_pointer_motion,
-    &peer_pointer_button, nullptr, nullptr, nullptr, nullptr, nullptr,
-    nullptr, nullptr};
+    &peer_pointer_button, &peer_pointer_axis, &peer_pointer_frame,
+    &peer_pointer_axis_source, &peer_pointer_axis_stop,
+    &peer_pointer_axis_discrete, nullptr, nullptr};
 
-// The peer's data device: it only serves its own drag source; foreign
-// offers and selections are declined (the objects are destroyed).
+// The peer's data device: it observes its own drag crossing its own
+// surface (the self-crossing enter of an externally initiated drag
+// reaches a live offer) and declines foreign offers (the objects are
+// destroyed once classified: never inside data_offer itself, where the
+// compositor still owns the following events of the round).
 void peer_data_offer(void* data, wl_data_device*, wl_data_offer* offer) {
-    (void)data;
-    wl_data_offer_destroy(offer);
+    auto* peer = static_cast<PeerState*>(data);
+    peer->incoming_offer = offer; // announced: classify on use/retire
+}
+
+void peer_data_enter(void* data, wl_data_device*, std::uint32_t,
+                     wl_surface* surface, wl_fixed_t, wl_fixed_t,
+                     wl_data_offer* offer) {
+    auto* peer = static_cast<PeerState*>(data);
+    peer->data_entered_own_surface = (surface == peer->surface);
+    if (offer != peer->incoming_offer || offer == nullptr) {
+        return; // an untracked enter: nothing to accept
+    }
+    // The peer is not a drop target: it declines the drag it sees (the
+    // accept of a null MIME type ends this side's interest in the offer).
+    wl_data_offer_accept(offer, peer->pointer_serial, nullptr);
+}
+
+void peer_data_motion(void*, wl_data_device*, std::uint32_t, wl_fixed_t,
+                      wl_fixed_t) {}
+
+void peer_data_drop(void*, wl_data_device*) {
+    // The compositor never drops onto the peer (the accept declined);
+    // nothing is received here.
+}
+
+void peer_data_leave(void* data, wl_data_device*) {
+    auto* peer = static_cast<PeerState*>(data);
+    peer->data_entered_own_surface = false;
+    // The classification ended: the announced offer retires now that no
+    // further events of this drag name it.
+    if (peer->incoming_offer != nullptr) {
+        wl_data_offer_destroy(peer->incoming_offer);
+        peer->incoming_offer = nullptr;
+    }
 }
 
 void peer_selection(void* data, wl_data_device*, wl_data_offer* offer) {
-    (void)data;
-    if (offer != nullptr) {
+    auto* peer = static_cast<PeerState*>(data);
+    if (peer->incoming_offer != nullptr &&
+        peer->incoming_offer == offer) {
+        peer->incoming_offer = nullptr; // it is the selection now
+    } else if (offer != nullptr) {
+        // A foreign selection the peer never reads: destroy the proxy.
         wl_data_offer_destroy(offer);
     }
 }
 
 constexpr wl_data_device_listener kPeerDataDeviceListener{
-    &peer_data_offer, nullptr, nullptr, nullptr, nullptr,
-    &peer_selection};
+    &peer_data_offer, &peer_data_enter, &peer_data_motion,
+    &peer_data_drop, &peer_data_leave, &peer_selection};
 
 // The drag source of the peer: it serves the payload and records the
 // compositor's lifecycle verdicts.
@@ -386,6 +448,28 @@ constexpr wl_data_source_listener kPeerSourceListener{
 void peer_seat_capabilities(void* data, wl_seat* seat,
                            std::uint32_t capabilities) {
     auto* peer = static_cast<PeerState*>(data);
+    // The real pointer of the seat: the peer's own observations (the
+    // enter/leave/button serials of its surface discovery and the drag
+    // arming) derive from the actual protocol events, never from the
+    // virtual device it drives.
+    const bool has_pointer =
+        (capabilities & WL_SEAT_CAPABILITY_POINTER) != 0;
+    if (has_pointer && peer->pointer == nullptr) {
+        peer->pointer = wl_seat_get_pointer(seat);
+        if (peer->pointer != nullptr) {
+            wl_pointer_add_listener(peer->pointer, &kPeerPointerListener,
+                                    data);
+        }
+    } else if (!has_pointer && peer->pointer != nullptr) {
+        wl_pointer_release(peer->pointer);
+        peer->pointer = nullptr;
+        peer->pointer_inside_own = false;
+    }
+    if ((capabilities & WL_SEAT_CAPABILITY_KEYBOARD) == 0) {
+        peer->seat_has_keyboard = false;
+    } else {
+        peer->seat_has_keyboard = true;
+    }
     if ((capabilities & WL_SEAT_CAPABILITY_POINTER) != 0 &&
         peer->data_device == nullptr &&
         peer->device_manager != nullptr) {
@@ -625,9 +709,13 @@ void peer_registry_global(void* data, wl_registry* registry,
                              &zwp_input_method_manager_v2_interface, 1));
     } else if (std::strcmp(
                    interface, zwlr_output_manager_v1_interface.name) == 0) {
+        // The pinned protocol XML is version 2; binding a higher
+        // advertised version lets the compositor send events the
+        // generated binding cannot demarshal (the head v1 event-13
+        // abort of the earlier session).
         peer->output_manager = static_cast<zwlr_output_manager_v1*>(
             wl_registry_bind(registry, name, &zwlr_output_manager_v1_interface,
-                             v < 4 ? v : 4));
+                             v < 2 ? v : 2));
     }
 }
 
@@ -761,6 +849,16 @@ public:
         wl_display_flush(state_.display);
     }
 
+    bool key(std::uint32_t keycode, bool pressed) {
+        zwp_virtual_keyboard_v1_key(state_.vkeyboard, now_ms(), keycode,
+                                    pressed ? WL_KEYBOARD_KEY_STATE_PRESSED
+                                            : WL_KEYBOARD_KEY_STATE_RELEASED);
+        wl_display_flush(state_.display);
+        return true;
+    }
+
+    // Presses the virtual button and records it (every path that leaves
+    // a pressed state behind must release it; the fixture tracks it).
     void pointer_button(bool pressed) {
         zwlr_virtual_pointer_v1_button(
             state_.vpointer, now_ms(), kButtonLeft,
@@ -768,13 +866,31 @@ public:
                     : WL_POINTER_BUTTON_STATE_RELEASED);
         zwlr_virtual_pointer_v1_frame(state_.vpointer);
         wl_display_flush(state_.display);
+        state_.button_down = pressed;
     }
 
-    void key(std::uint32_t keycode, bool pressed) {
+    // The whole drag interaction: press, arm, sweep and release (a
+    // cancellation path releases the press; the destructor's safety net
+    // covers abnormal exits).
+    void press_and_drag_to(double x, double y, double target_x,
+                           double target_y) {
+        pointer_button(true);
+        (void)start_drag(state_.drag_payload);
+        for (int step = 1; step <= 6; ++step) {
+            const double t = step / 6.0;
+            pointer_move_to(x + (target_x - x) * t,
+                            y + (target_y - y) * t);
+            pump(20);
+        }
+        pointer_button(false);
+    }
+
+    bool key(std::uint32_t keycode, bool pressed) {
         zwp_virtual_keyboard_v1_key(state_.vkeyboard, now_ms(), keycode,
                                     pressed ? WL_KEYBOARD_KEY_STATE_PRESSED
                                             : WL_KEYBOARD_KEY_STATE_RELEASED);
         wl_display_flush(state_.display);
+        return true;
     }
 
     bool ime_commit_text(const std::string& text) {
@@ -914,6 +1030,21 @@ private:
         if (state_.display == nullptr) {
             return;
         }
+        // A button the peer pressed but never released would hold an
+        // implicit compositor grab and suppress every later enter; the
+        // peer's fixture lifecycle never leaves one behind.
+        if (state_.vpointer != nullptr && state_.button_down) {
+            zwlr_virtual_pointer_v1_button(
+                state_.vpointer, now_ms(), kButtonLeft,
+                WL_POINTER_BUTTON_STATE_RELEASED);
+            zwlr_virtual_pointer_v1_frame(state_.vpointer);
+            wl_display_flush(state_.display);
+            state_.button_down = false;
+        }
+        if (state_.incoming_offer != nullptr) {
+            wl_data_offer_destroy(state_.incoming_offer);
+            state_.incoming_offer = nullptr;
+        }
         if (state_.drag_source != nullptr) {
             wl_data_source_destroy(state_.drag_source);
         }
@@ -925,6 +1056,10 @@ private:
         }
         if (state_.vpointer != nullptr) {
             zwlr_virtual_pointer_v1_destroy(state_.vpointer);
+        }
+        if (state_.pointer != nullptr) {
+            wl_pointer_release(state_.pointer);
+            state_.pointer = nullptr;
         }
         if (state_.buffer != nullptr) {
             wl_buffer_destroy(state_.buffer);
@@ -1238,12 +1373,15 @@ int main() {
                 !popup->placement().is_empty()) {
                 seen->popup_placement = popup->placement();
                 // The gallery capture with the popup open: the
-                // compositor-integrated popup positioning evidence.
+                // compositor-integrated popup positioning evidence. grim
+                // writes to an explicit output path (a redirected stdout
+                // without a destination argument writes nothing while
+                // the process exits zero).
                 seen->popup_captured =
                     run_command(
-                        "sh -c 'grim -c > " + artifacts_dir() +
-                        "/native-popup-open.png' 2>" + artifacts_dir() +
-                        "/grim-popup.log'") == 0;
+                        "sh -c 'grim -c \"" + artifacts_dir() +
+                        "/native-popup-open.png\"' 2>" + artifacts_dir() +
+                        "/grim-popup.log") == 0;
                 ++state->stage;
             } else if (state->iterations > 2000) {
                 seen->errors.push_back(
@@ -1459,14 +1597,21 @@ int main() {
             break;
         }
         case 6: {
-            // The keyboard: real key presses through the compositor's
-            // keymap. The focused editable target consumes the typing
-            // key on the session's editing path (the buffer is the
-            // observable), so 'a' proves focus when it lands in the
-            // buffer; the walk retries with real Tab presses until it
-            // does. The held key then observes the compositor's repeat
-            // policy through further buffer growth, and the release
-            // records as a KeyUp on the focused field.
+            // The keyboard: a small explicit state machine - every phase
+            // number names exactly one transition, so the observation of
+            // each stage sees the right operation against a stable
+            // baseline:
+            //   0 press 'a'           1 observe the press land
+            //   2 (retry) Tab down     3 (retry) Tab up -> back to 0
+            //   4 hold 'a' for repeat  5 observe repeat growth
+            //   6 release 'a'          7 observe the KeyUp
+            // The focused editable target consumes the typing key on the
+            // session's editing path (the buffer is the observable), so
+            // 'a' proves focus when it lands in the buffer; the walk
+            // retries with real Tab presses until it does. The held key
+            // then observes the compositor's repeat policy through
+            // further buffer growth, and the release records as a KeyUp
+            // on the focused field.
             if (field == nullptr) {
                 seen->errors.push_back("the fixture field is gone");
                 ++state->stage;
@@ -1480,7 +1625,7 @@ int main() {
                 state->phase_started = std::chrono::steady_clock::now();
                 peer.key(kVkeyA, true);
                 peer.pump(0);
-                ++state->key_phase;
+                state->key_phase = 1; // observe the press next
                 break;
             }
             if (state->key_phase == 1) {
@@ -1495,7 +1640,8 @@ int main() {
                     state->repeats_at_hold_start =
                         field->buffer().text().size();
                     field->recorded_.clear();
-                    ++state->key_phase; // hold for the repeats
+                    // Hold the pressed key: the repeat stage follows.
+                    state->key_phase = 4;
                     break;
                 }
                 if (std::chrono::steady_clock::now() -
@@ -1513,20 +1659,26 @@ int main() {
                     ++state->stage;
                     break;
                 }
-                peer.key(15, true); // Tab down
+                peer.key(kVkeyTab, true); // Tab down
                 peer.pump(0);
-                ++state->key_phase;
+                state->key_phase = 2;
                 break;
             }
             if (state->key_phase == 2) {
-                peer.key(15, false); // Tab up: the focus moves
+                peer.key(kVkeyTab, false); // Tab up: the focus moves
                 peer.pump(0);
-                state->key_phase = 0; // retry the 'a' attempt
+                state->key_phase = 3;
                 break;
             }
             if (state->key_phase == 3) {
+                // The focus walk settled: retry the 'a' attempt.
+                state->key_phase = 0;
+                break;
+            }
+            if (state->key_phase == 4 || state->key_phase == 5) {
                 // Holding 'a': the compositor's repeat policy must
                 // insert repeated keys into the buffer.
+                state->key_phase = 5;
                 if (field->buffer().text().size() -
                         state->repeats_at_hold_start >= 2) {
                     seen->key_a_repeated = true;
@@ -1538,14 +1690,15 @@ int main() {
                     peer.key(kVkeyA, false); // release
                     state->phase_started =
                         std::chrono::steady_clock::now();
-                    ++state->key_phase;
+                    state->key_phase = 6; // observe the release next
                 }
                 break;
             }
-            if (state->key_phase == 4) {
+            if (state->key_phase == 6) {
                 if (count_kind(field->recorded_,
                                InputEvent::Kind::KeyUp) >= 1) {
                     seen->key_a_released = true;
+                    state->key_phase = 7;
                     ++state->stage; // the IME stage follows
                     state->phase_started =
                         std::chrono::steady_clock::now();
@@ -1554,6 +1707,7 @@ int main() {
                            std::chrono::milliseconds(1500)) {
                     seen->errors.push_back("the 'a' release never "
                                            "arrived");
+                    state->key_phase = 7;
                     ++state->stage;
                 }
                 break;
@@ -1563,13 +1717,14 @@ int main() {
         case 7: {
             // The IME: the focused field enabled text-input; the
             // compositor's input method commits through the real
-            // adapter path into the buffer.
+            // adapter path into the buffer. The stage's own sub-state
+            // (8+: not yet committed, 9: committed, observing).
             if (field == nullptr) {
                 seen->errors.push_back("the fixture field is gone");
                 ++state->stage;
                 break;
             }
-            if (state->key_phase != 5) {
+            if (state->key_phase < 8) {
                 const bool committed = peer.ime_commit_text(
                     "IME-fluido");
                 if (!committed) {
@@ -1577,26 +1732,33 @@ int main() {
                         "the input-method peer could not commit (the "
                         "compositor never activated it: is the field's "
                         "text-input enabled?)");
+                    state->key_phase = 9;
                     ++state->stage;
                     break;
                 }
-                state->key_phase = 5;
+                state->key_phase = 8;
                 state->phase_started = std::chrono::steady_clock::now();
                 break;
             }
-            if (field->buffer().text().find("IME-fluido") !=
-                std::string::npos) {
-                seen->ime_committed = true;
-                ++state->stage;
-                state->drag_phase = 0;
-                state->phase_started = std::chrono::steady_clock::now();
-                break;
-            }
-            if (std::chrono::steady_clock::now() - state->phase_started >
-                std::chrono::milliseconds(2000)) {
-                seen->errors.push_back(
-                    "the IME commit never reached the field");
-                ++state->stage;
+            if (state->key_phase == 8) {
+                if (field->buffer().text().find("IME-fluido") !=
+                    std::string::npos) {
+                    seen->ime_committed = true;
+                    state->key_phase = 9;
+                    ++state->stage;
+                    state->drag_phase = 0;
+                    state->phase_started =
+                        std::chrono::steady_clock::now();
+                    break;
+                }
+                if (std::chrono::steady_clock::now() -
+                        state->phase_started >
+                    std::chrono::milliseconds(2000)) {
+                    seen->errors.push_back(
+                        "the IME commit never reached the field");
+                    state->key_phase = 9;
+                    ++state->stage;
+                }
             }
             break;
         }
@@ -1726,8 +1888,8 @@ int main() {
                     // The fractional-scale gallery capture: the
                     // compositor-presented window at scale 1.5.
                     (void)run_command(
-                        "sh -c 'grim -c > " + artifacts_dir() +
-                        "/native-scale-150.png' 2>" + artifacts_dir() +
+                        "sh -c 'grim -c \"" + artifacts_dir() +
+                        "/native-scale-150.png\"' 2>" + artifacts_dir() +
                         "/grim-scale150.log");
                     ++state->scale_phase;
                     state->phase_started =
@@ -1763,8 +1925,8 @@ int main() {
                     // The integer-scale gallery capture: the window at
                     // scale 2 (the resize/scale re-resolution).
                     (void)run_command(
-                        "sh -c 'grim -c > " + artifacts_dir() +
-                        "/native-scale-200.png' 2>" + artifacts_dir() +
+                        "sh -c 'grim -c \"" + artifacts_dir() +
+                        "/native-scale-200.png\"' 2>" + artifacts_dir() +
                         "/grim-scale200.log");
                     ++state->stage; // the idle stage follows
                     state->phase_started =
@@ -1861,8 +2023,8 @@ int main() {
                     break; // let the hide settle and present
                 }
                 (void)run_command(
-                    "sh -c 'grim -c > " + dir +
-                    "/translucency-hidden.png' 2>" + dir + "/grim-a.log");
+                    "sh -c 'grim -c \"" + dir +
+                    "/translucency-hidden.png\"' 2>" + dir + "/grim-a.log");
                 state->transparency_phase = 2;
                 state->phase_started = std::chrono::steady_clock::now();
                 break;
@@ -1888,8 +2050,8 @@ int main() {
                     break; // the configure cycle re-presents the window
                 }
                 (void)run_command(
-                    "sh -c 'grim -c > " + dir +
-                    "/translucency-shown.png' 2>" + dir + "/grim-b.log");
+                    "sh -c 'grim -c \"" + dir +
+                    "/translucency-shown.png\"' 2>" + dir + "/grim-b.log");
                 state->transparency_phase = 4;
                 break;
             }
@@ -1899,8 +2061,8 @@ int main() {
                 // presenting (the teardown below kills the compositor
                 // socket, so the harness cannot capture afterwards).
                 (void)run_command(
-                    "sh -c 'grim -c > " + dir +
-                    "/wayland-native-output.png' 2>" + dir +
+                    "sh -c 'grim -c \"" + dir +
+                    "/wayland-native-output.png\"' 2>" + dir +
                     "/grim-output.log");
                 // The external clipboard exchange follows.
                 ++state->stage;

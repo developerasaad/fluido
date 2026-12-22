@@ -174,14 +174,22 @@ suite_wayland_native() {
     local DEMO_PID=$!
     # A bounded settle for the configure/present cycle of both windows.
     sleep 3
+    # grim writes to the explicit output path (a redirected stdout with
+    # no destination argument leaves an empty file while exiting zero).
     XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY="$COMPOSITOR_SOCKET" \
-        sh -c "grim -c > '$GALLERY_NATIVE/native-demo.png'" \
+        sh -c "grim -c '$GALLERY_NATIVE/native-demo.png'" \
         2> "$LOG/grim-demo.log" || {
             echo "test.sh: the demonstration capture failed" >&2
             kill "$DEMO_PID" 2>/dev/null || true
             wait "$DEMO_PID" 2>/dev/null || true
             return 1
         }
+    [[ -s "$GALLERY_NATIVE/native-demo.png" ]] || {
+        echo "test.sh: the demonstration capture is empty" >&2
+        kill "$DEMO_PID" 2>/dev/null || true
+        wait "$DEMO_PID" 2>/dev/null || true
+        return 1
+    }
     wait "$DEMO_PID" || DEMO_RC=$?
     if ((DEMO_RC == 124)); then
         echo "test.sh: the demonstration application hit the smoke-run bound" >&2
