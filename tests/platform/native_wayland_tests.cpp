@@ -716,6 +716,12 @@ void peer_registry_global(void* data, wl_registry* registry,
         peer->output_manager = static_cast<zwlr_output_manager_v1*>(
             wl_registry_bind(registry, name, &zwlr_output_manager_v1_interface,
                              v < 2 ? v : 2));
+        // The manager listener arms at the bind: the head events of the
+        // initial enumeration round arrive immediately after this
+        // callback returns and are never resent (a listener armed
+        // after the first wait misses the only round that names them).
+        zwlr_output_manager_v1_add_listener(peer->output_manager,
+                                           &kPeerManagerListener, peer);
     }
 }
 
@@ -1125,16 +1131,12 @@ int main() {
     }
 
     // --- Two independent windows (the second one translucent). ---------
-    WindowOptions window1_options;
-    window1_options.title = "native-a";
-    window1_options.size = Size{400.0F, 300.0F};
-    window1_options.on_close_request = []() { return true; };
-    auto window1_id = app->create_window(window1_options);
-    CHECK(window1_id.has_value());
-    Window* window1 =
-        window1_id.has_value() ? app->find_window(*window1_id) : nullptr;
-    CHECK(window1 != nullptr);
-
+    // The translucent window is created FIRST and the recording window
+    // LAST: the compositor stacks the later-mapped toplevel on top, so
+    // the recording window receives the pointer sweep and the initial
+    // keyboard focus while the translucent one stays beneath it (its
+    // own alpha path still composites over the desktop - the captures
+    // and the transparency stage see the same evidence either way).
     WindowOptions window2_options;
     window2_options.title = "native-b";
     window2_options.size = Size{240.0F, 180.0F};
@@ -1144,6 +1146,16 @@ int main() {
     Window* window2 =
         window2_id.has_value() ? app->find_window(*window2_id) : nullptr;
     CHECK(window2 != nullptr);
+
+    WindowOptions window1_options;
+    window1_options.title = "native-a";
+    window1_options.size = Size{400.0F, 300.0F};
+    window1_options.on_close_request = []() { return true; };
+    auto window1_id = app->create_window(window1_options);
+    CHECK(window1_id.has_value());
+    Window* window1 =
+        window1_id.has_value() ? app->find_window(*window1_id) : nullptr;
+    CHECK(window1 != nullptr);
 
     // Distinct runtime surfaces behind the two windows (one runtime, one
     // display connection, independent surface identity and state).
@@ -1188,6 +1200,9 @@ int main() {
         bool have_selection_reader = false;
         // The pointer sweep.
         bool peer_mapped = false;
+        // The covering window is hidden for the sweep and re-presented
+        // by the transparency stage.
+        bool window2_hidden_for_sweep = false;
         std::uint32_t sweep_step = 0;
         std::size_t sweep_enters_seen = 0;
         double window1_origin_x = -1.0;
@@ -1282,8 +1297,8 @@ int main() {
         switch (state->stage) {
         case 0: {
             // Both windows configured by the compositor.
-            Window* first = app->find_window(WindowId{1, 1});
-            Window* second = app->find_window(WindowId{2, 1});
+            Window* first = app->find_window(WindowId{2, 1});
+            Window* second = app->find_window(WindowId{1, 1});
             if (first == nullptr || second == nullptr ||
                 !first->confirmed_size().is_valid() ||
                 first->confirmed_size().is_empty() ||
@@ -1312,7 +1327,7 @@ int main() {
         case 1: {
             // A bounded settle window: frames present, the activation
             // settles, and the scene generation advances.
-            Window* first = app->find_window(WindowId{1, 1});
+            Window* first = app->find_window(WindowId{2, 1});
             if (first != nullptr && first->is_activated()) {
                 seen->window1_activated = true;
             }
@@ -1331,7 +1346,7 @@ int main() {
             // top-left area, non-grabbing (no arming press exists yet;
             // the grab serial is never fabricated).
             PopupOptions popup_options;
-            popup_options.parent.window = WindowId{1, 1};
+            popup_options.parent.window = WindowId{2, 1};
             popup_options.anchor.rectangle =
                 Rect{Point{40.0F, 40.0F}, Size{120.0F, 30.0F}};
             popup_options.anchor.requested_width = 160;
@@ -1452,6 +1467,22 @@ int main() {
             // The peer's own window maps here - after the application
             // mapped its windows - so the compositor stacks it on top
             // and the sweep can find it.
+            // The compositor stacks both application windows at the
+            // same origin (the harness output tiles a window to the
+            // usable area): the later-mapped translucent window would
+            // cover the recording window and swallow every enter. The
+            // sweep hides it first - the later transparency stage
+            // re-presents it, so every check of that stage still sees
+            // the real alpha path.
+            if (!state->window2_hidden_for_sweep) {
+                Window* covering = app->find_window(WindowId{1, 1});
+                if (covering != nullptr) {
+                    (void)covering->hide();
+                }
+                state->window2_hidden_for_sweep = true;
+                state->phase_started = std::chrono::steady_clock::now();
+                break; // one settle tick for the unmap
+            }
             if (!state->peer_mapped) {
                 if (!peer.map_own_surface()) {
                     seen->errors.push_back(
@@ -1759,7 +1790,7 @@ int main() {
             // (a real serial), arms the drag, sweeps it over the
             // application's window and releases; the payload lands in
             // the focused field through the host's drop delivery.
-            Window* first = app->find_window(WindowId{1, 1});
+            Window* first = app->find_window(WindowId{2, 1});
             const double target_x =
                 state->window1_origin_x +
                 (first != nullptr && first->confirmed_size().is_valid()
@@ -1855,7 +1886,7 @@ int main() {
             // mode) and 2 through wlr-output-management; the window's
             // surfaces must re-resolve their scale epoch and keep
             // presenting.
-            Window* first = app->find_window(WindowId{1, 1});
+            Window* first = app->find_window(WindowId{2, 1});
             Surface* surface =
                 first != nullptr ? first->surface() : nullptr;
             if (state->scale_phase == 0) {
@@ -1939,7 +1970,7 @@ int main() {
             // The frame schedule: after the last change the scene
             // generation must stop advancing (no idle redraw) and
             // stay stopped (a stable idle across the bounded window).
-            Window* first = app->find_window(WindowId{1, 1});
+            Window* first = app->find_window(WindowId{2, 1});
             Surface* surface =
                 first != nullptr ? first->surface() : nullptr;
             if (surface == nullptr) {
@@ -1993,7 +2024,7 @@ int main() {
             // verifies the blended region between the two captures.
             const std::string dir = artifacts_dir();
             if (state->transparency_phase == 0) {
-                Window* second = app->find_window(WindowId{2, 1});
+                Window* second = app->find_window(WindowId{1, 1});
                 if (second != nullptr) {
                     const Result<void> hidden = second->hide();
                     if (hidden.has_value()) {
@@ -2022,7 +2053,7 @@ int main() {
                 break;
             }
             if (state->transparency_phase == 2) {
-                Window* second = app->find_window(WindowId{2, 1});
+                Window* second = app->find_window(WindowId{1, 1});
                 if (second != nullptr) {
                     const Result<void> shown = second->show();
                     if (!shown.has_value()) {

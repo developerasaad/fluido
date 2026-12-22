@@ -236,9 +236,12 @@ Result<std::unique_ptr<Application>> Application::create(
     //    surface and hands the update to the registered session sink.
     for (const linux_host::SeatGlobal& global : impl->display.seats()) {
         auto host = std::make_unique<SeatHost>();
+        // The toolkit seat numbers run from one (InputSeatId reserves
+        // zero as never issued): the count of already-attached seats is
+        // the index of the NEXT seat, plus one.
         Result<void> bound = host->seat.attach(
             &impl->display, global.seat,
-            static_cast<std::uint32_t>(impl->seats.size()),
+            static_cast<std::uint32_t>(impl->seats.size()) + 1,
             &impl->seat_events);
         if (!bound.has_value()) {
             continue; // the seat is unusable this session; honest skip

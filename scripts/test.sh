@@ -89,6 +89,14 @@ start_labwc() {
   <core>
     <decoration>client</decoration>
   </core>
+  <!-- Cascade placement keeps each new toplevel at its requested size
+       and offsets the later windows below the earlier ones; the
+       default "auto" policy tiles a window to fill the headless
+       output, which would stack the fixture windows on top of each
+       other and hide the first window's input region from the sweep. -->
+  <placement>
+    <policy>cascade</policy>
+  </placement>
 </labwc_config>
 XML
     XDG_RUNTIME_DIR="$RUNTIME" \

@@ -61,13 +61,14 @@ class WaylandEventLoop;
 struct NativeWindow {
     WindowId id{};
     SurfaceId runtime_surface{};
-    // Destruction order (members die in declaration order): the GPU
-    // presentation session first (its resources reference the native
-    // surface), then the role objects (the protocol's children before
-    // the parent), then the wl_surface itself.
-    std::optional<linux_host::WindowPresentation> presentation;
-    linux_host::XdgWindow role;
+    // Declaration order fixes the destruction order (members die in
+    // REVERSE declaration order): the wl_surface is declared FIRST so
+    // it dies LAST - after the presentation session whose GPU
+    // resources reference it and after the role objects (the
+    // protocol's children before the parent surface).
     linux_host::NativeSurface surface;
+    linux_host::XdgWindow role;
+    std::optional<linux_host::WindowPresentation> presentation;
     bool explicit_appearance = false; // the options carried a non-system one
     AppearancePreferences appearance{};
     std::function<bool()> on_close_request;
@@ -82,12 +83,11 @@ struct NativeWindow {
 struct NativePopup {
     PopupId id{};
     SurfaceId runtime_surface{};
-    // Destruction order (members die in declaration order): the GPU
-    // presentation session first, then the xdg role (children before the
-    // parent), then the wl_surface.
-    std::optional<linux_host::WindowPresentation> presentation;
-    linux_host::XdgPopup role;
+    // Same reverse-order rule: surface declared first dies last, after
+    // the role (children before the parent) and the presentation.
     linux_host::NativeSurface surface;
+    linux_host::XdgPopup role;
+    std::optional<linux_host::WindowPresentation> presentation;
     PopupParent parent{};
     // The placement extents the pump last applied (the unchanged
     // placement never re-applies; the presentation target stays).
@@ -102,11 +102,10 @@ struct NativePopup {
 struct NativePanel {
     PanelId id{};
     SurfaceId runtime_surface{};
-    // Destruction order: the GPU presentation session, the layer role,
-    // then the wl_surface.
-    std::optional<linux_host::WindowPresentation> presentation;
-    linux_host::LayerSurface role;
+    // Same reverse-order rule: surface dies last.
     linux_host::NativeSurface surface;
+    linux_host::LayerSurface role;
+    std::optional<linux_host::WindowPresentation> presentation;
     // The scale epoch the presentation last applied.
     std::uint32_t last_scale_epoch = 0;
     std::unique_ptr<PanelSurface> handle;
