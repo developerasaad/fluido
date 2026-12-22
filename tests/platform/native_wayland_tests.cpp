@@ -404,8 +404,8 @@ void peer_selection(void* data, wl_data_device*, wl_data_offer* offer) {
 }
 
 constexpr wl_data_device_listener kPeerDataDeviceListener{
-    &peer_data_offer, &peer_data_enter, &peer_data_motion,
-    &peer_data_drop, &peer_data_leave, &peer_selection};
+    &peer_data_offer, &peer_data_enter, &peer_data_leave,
+    &peer_data_motion, &peer_data_drop, &peer_selection};
 
 // The drag source of the peer: it serves the payload and records the
 // compositor's lifecycle verdicts.
@@ -883,14 +883,6 @@ public:
             pump(20);
         }
         pointer_button(false);
-    }
-
-    bool key(std::uint32_t keycode, bool pressed) {
-        zwp_virtual_keyboard_v1_key(state_.vkeyboard, now_ms(), keycode,
-                                    pressed ? WL_KEYBOARD_KEY_STATE_PRESSED
-                                            : WL_KEYBOARD_KEY_STATE_RELEASED);
-        wl_display_flush(state_.display);
-        return true;
     }
 
     bool ime_commit_text(const std::string& text) {
