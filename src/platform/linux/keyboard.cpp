@@ -205,30 +205,30 @@ InputModifiers KeyboardState::modifiers() const {
 KeyboardState::Resolved KeyboardState::repeat_payload(
     std::uint32_t evdev_code) const {
     // A repeat is the same key at the same state as the press that
-    // armed it: the payload resolves through the identical translation
-    // semantics (one implementation, the press path's resolver) with
-    // the compose table untouched - a repeat never re-feeds a
-    // completing sequence, its committed text is the raw resolution at
-    // the current state.
-    Resolved resolved = resolve_key(evdev_code, false);
+    // armed it: the raw resolution at the current modifier state (the
+    // compose table is never re-fed - its feed mutates the sequence
+    // state, so this path resolves without it, unlike the press
+    // resolver).
+    Resolved resolved;
     if (state_ == nullptr || keymap_ == nullptr) {
         return resolved;
     }
     const xkb_keycode_t keycode = evdev_code + 8;
     const xkb_keysym_t keysym = xkb_state_key_get_one_sym(state_, keycode);
+    resolved.physical = map_keysym(keysym);
+    resolved.modifiers = modifiers();
     if (keysym == XKB_KEY_NoSymbol) {
         return resolved;
     }
-    // The raw single-code-point text of the held key (the printable
-    // gate of the editing session reads the logical key).
     char buffer[8];
     const int length =
         xkb_state_key_get_utf8(state_, keycode, buffer, sizeof(buffer));
     if (length > 0 && length <= 4) {
         resolved.committed_text.assign(buffer,
-                                        static_cast<std::size_t>(length));
+                                       static_cast<std::size_t>(length));
         resolved.logical_key = decode_first_code_point(
-            buffer, static_cast<std::size_t>(length));
+            reinterpret_cast<const unsigned char*>(buffer),
+            static_cast<std::size_t>(length));
     }
     return resolved;
 }
