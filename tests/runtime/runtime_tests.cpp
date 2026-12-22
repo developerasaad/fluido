@@ -15,6 +15,7 @@
 #include "fontconfig_source.hpp"
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <thread>
 
@@ -280,6 +281,66 @@ int main() {
             runtime->post([](Runtime&) {});
         CHECK(!rejected.has_value());
         CHECK_EQ(rejected.error().code(), ErrorCode::InvalidState);
+    }
+
+    // --- Posted-work dispatch fairness: a self-reposting task cannot
+    // hold the owner inside run_posts (the batch-of-the-boundary
+    // contract). Work the batch itself posts runs in a later turn,
+    // between which the host loop regains control. --------------------
+    {
+        auto fair = Runtime::create();
+        CHECK(fair.has_value());
+        std::unique_ptr<Runtime> fair_runtime =
+            std::move(fair.value());
+
+        int turn = 0;
+        int host_turns_between = 0;
+        // A self-reposting task: each dispatch turn runs one batch, the
+        // task re-posts itself, and run_posts must return to the caller
+        // after the batch (the host observes the queue between turns).
+        std::function<void(Runtime&)> self_posting;
+        self_posting = [&fair_runtime, &turn, &self_posting](Runtime&) {
+            ++turn;
+            (void)fair_runtime->post(self_posting);
+        };
+        CHECK(fair_runtime->post(self_posting).has_value());
+        fair_runtime->run_posts(); // turn 1: one task, posts itself
+        CHECK_EQ(turn, 1);
+        // The host ran here: no further task executed without another
+        // dispatch call.
+        host_turns_between = turn;
+        fair_runtime->run_posts(); // turn 2: the reposted batch
+        CHECK_EQ(turn, 2);
+        CHECK_EQ(host_turns_between, 1);
+        // Two posts before one turn: the whole boundary batch runs.
+        (void)fair_runtime->post([](Runtime&) { /* nothing */ });
+        int batched = 0;
+        (void)fair_runtime->post([&batched](Runtime&) { ++batched; });
+        (void)fair_runtime->post([&batched](Runtime&) { ++batched; });
+        fair_runtime->run_posts();
+        CHECK_EQ(batched, 2);
+        fair_runtime->close(false);
+    }
+
+    // --- The exhaustive shutdown drain: re-posting work still drains
+    // fully on close(true) (the documented contract). ----------------
+    {
+        auto draining = Runtime::create();
+        CHECK(draining.has_value());
+        std::unique_ptr<Runtime> drain_runtime =
+            std::move(draining.value());
+
+        int drained = 0;
+        std::function<void(Runtime&)> counting;
+        counting = [&drain_runtime, &drained, &counting](Runtime&) {
+            ++drained;
+            if (drained < 5) {
+                (void)drain_runtime->post(counting);
+            }
+        };
+        CHECK(drain_runtime->post(counting).has_value());
+        drain_runtime->close(true);
+        CHECK_EQ(drained, 5);
     }
 
     // --- Animation: monotonic retarget through Surface::animate ---------------------------

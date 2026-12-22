@@ -157,7 +157,14 @@ Result<void> Runtime::post(std::function<void(Runtime&)> task) {
 }
 
 void Runtime::run_posts() {
-    for (;;) {
+    // One dispatch turn takes the batch queued at its boundary only; the
+    // work this batch posts itself runs in a subsequent turn (the host
+    // loop returns to its dispatch, the surface pumps and the compositor
+    // between the two). An unbounded self-draining loop here would starve
+    // the host for as long as one self-reposting task keeps feeding the
+    // queue (the demo-watcher starvation of the interrupted session).
+    std::size_t budget = impl_->posts.size();
+    while (budget > 0) {
         std::function<void(Runtime&)> task;
         {
             std::lock_guard<std::mutex> guard(impl_->posts_mutex);
@@ -167,13 +174,19 @@ void Runtime::run_posts() {
             task = std::move(impl_->posts.front());
             impl_->posts.pop_front();
         }
+        --budget;
         task(*this);
     }
 }
 
 void Runtime::close(bool drain) {
     if (drain) {
-        run_posts();
+        // The shutdown drain is exhaustive by contract: it keeps taking
+        // batches until the queue is empty (close() runs once from the
+        // owner thread; the posted work cannot starve anything after it).
+        while (!impl_->posts.empty()) {
+            run_posts();
+        }
     }
     std::lock_guard<std::mutex> guard(impl_->posts_mutex);
     impl_->closed = true;

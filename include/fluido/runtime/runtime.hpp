@@ -74,10 +74,12 @@ public:
     // of the options fires on each successful post; closing rejects and
     // cancels later posts.
     FLUIDO_API Result<void> post(std::function<void(Runtime&)> task);
-    // Drains the queued posts on the owner thread (the host's boundary).
+    // Runs the batch queued at this dispatch boundary on the owner
+    // thread; work posted by that batch defers to a subsequent call (no
+    // self-reposting task starves the host loop between dispatches).
     FLUIDO_API void run_posts();
     // Rejects and cancels all later posts; the queue itself drains first
-    // when requested.
+    // when requested (the drain is exhaustive even under re-posting).
     FLUIDO_API void close(bool drain);
 
     // The options this runtime was created with (default appearance and
