@@ -37,6 +37,53 @@ Phase 6 - IN_PROGRESS (2026-12-21): pushed checkpoints 7c52035, ca4fa63, fba0cba
 Phase 7 - NOT STARTED: Required controls and native design validation.
 Phase 8 - NOT STARTED: End-to-end production validation, performance and package.
 
+Session 5 of Phase 6 (2026-12-22; continuation after a fourth
+interruption - sandbox survived, next == origin/next at ab5d5c8, the
+four prior correction commits verified before any new work):
+
+1. The fixture compile defects of ab5d5c8 (CI run 50996264027 failed
+   at its build step) were corrected by 0ad7005: the peer
+   data-device listener table's slot order (the protocol order is
+   data_offer, enter, leave, motion, drop, selection) and a duplicated
+   key() method of the peer client.
+2. The seat-identity defect (35ecaef): the application attached its
+   first seat with the pre-push seat count as the toolkit index, so
+   the seat received InputSeatId zero - the reserved never-issued
+   identity - and the input router's validity gate silently dropped
+   every event of that seat (pointer, keyboard, IME). Seats number
+   from one now. The same commit restored the correct native member
+   destruction order (the wl_surface is declared FIRST so it dies
+   LAST; 78b978f had inverted the rule and the compositor reported
+   'surface was destroyed before its role object'), enabled the
+   output-manager listener at bind time (the head events of the
+   initial round arrive exactly once), and gave the harness a
+   cascade placement policy (the default auto policy tiles both
+   fixture windows onto each other).
+3. The offer-lifecycle defect (f509eaa): the clipboard channel
+   destroyed a freshly announced wl_data_offer inside the data_offer
+   callback - before the enter or selection that claims it arrives -
+   so the drag enter carried a null offer and the drop receive could
+   never run. The newest offer is now the protected candidate until a
+   newer data_offer supersedes it. The same commit corrected the
+   fixture's drag stage (the peer remaps its own surface before
+   arming, refuses the arm without the real press serial, keeps the
+   sweep state in the stage object, carries the output configuration's
+   mode beside its scale, releases only over a compositor-confirmed
+   accepting surface) and the frames-presented observation (an
+   idle-but-painted surface's already-presented first frames count).
+4. Local state at the session's close: the native suite runs end to
+   end under the rootless harness - two windows, popup with confirmed
+   placement and capture, layer-shell panel, pointer sweep, keyboard
+   typing and repeat, IME commit through the input method, output
+   scales 1.5 and 2 applied and resolved, idle frame discipline,
+   translucent re-presentation, the external clipboard exchange and
+   the disconnection teardown; the remaining local failures are the
+   drag drop's delivery to the editing field and the source's
+   dnd_finished (the release now waits on the accepted-target
+   confirmation; the drop receive path is the next owner to
+   diagnose). Development validation run 51003083308 was dispatched
+   on f509eaa and is queued.
+
 CURRENT CHECKPOINT
 
 Session 4 of Phase 6 (2026-12-21; recovered from the third interruption -
