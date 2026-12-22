@@ -20,6 +20,15 @@ namespace {
 
 constexpr std::size_t kPumpChunk = 64 * 1024;
 
+// The MIME types a drop target of this toolkit receives (the first one
+// the entered offer announces wins; the receive and the delivery use
+// the same preference order).
+const std::vector<std::string>& drop_mime_types() {
+    static const std::vector<std::string> types = {
+        "text/plain;charset=utf-8", "text/plain"};
+    return types;
+}
+
 // Creates the receive pipe of one incoming transfer: the compositor's
 // client writes into `write_end`, the pump reads `read_end`.
 struct ReceivePipe {
@@ -242,7 +251,27 @@ void ClipboardCallbacks::enter(void* data, wl_data_device*,
                                wl_fixed_t x, wl_fixed_t y,
                                wl_data_offer* offer) {
     auto* self = static_cast<ClipboardChannel*>(data);
-    wl_data_offer_accept(offer, serial, nullptr);
+    if (offer != nullptr) {
+        // Accept the transfer MIME type of the entered drag (the target
+        // can receive the drop); a null-MIME accept would reject the
+        // intended drag outright. The offer's announced types arrive
+        // with the enter round; the first supported type serves.
+        const wl_data_offer* const entered = offer;
+        const auto tracked = std::find_if(
+            self->live_offers_.begin(), self->live_offers_.end(),
+            [entered](const TrackedOffer& candidate) {
+                return candidate.offer == entered;
+            });
+        if (tracked != self->live_offers_.end()) {
+            for (const std::string& mime : drop_mime_types()) {
+                if (std::find(tracked->mimes.begin(), tracked->mimes.end(),
+                              mime) != tracked->mimes.end()) {
+                    wl_data_offer_accept(offer, serial, mime.c_str());
+                    break;
+                }
+            }
+        }
+    }
     if (self->drag_ != nullptr) {
         self->drag_->on_enter(surface, offer, wl_fixed_to_double(x),
                               wl_fixed_to_double(y));
@@ -616,6 +645,16 @@ void ClipboardChannel::serve_payload(int fd, const std::string& payload) {
 
 void ClipboardChannel::finish_read(Result<Payload> payload) {
     if (read_offer_ != nullptr) {
+        // The same exactly-once discipline: the destroyed offer leaves
+        // the registry in the same iteration, so no stale address stays
+        // listed for a later comparison.
+        const wl_data_offer* const finished = read_offer_;
+        live_offers_.erase(
+            std::remove_if(live_offers_.begin(), live_offers_.end(),
+                           [finished](const TrackedOffer& tracked) {
+                               return tracked.offer == finished;
+                           }),
+            live_offers_.end());
         wl_data_offer_destroy(read_offer_);
         read_offer_ = nullptr;
         retire_superseded_offers();
@@ -629,8 +668,23 @@ void ClipboardChannel::finish_read(Result<Payload> payload) {
 
 void ClipboardChannel::finish_target_receive(Result<Payload> payload) {
     if (target_offer_ != nullptr) {
+        // Exactly-once destruction with same-iteration removal from the
+        // registry: a destroyed offer never stays listed (its address
+        // would be compared against later offers and the list would grow
+        // without bound). The drag's own target pointer clears through
+        // the leave/cancel that follows the drop.
+        const wl_data_offer* const finished = target_offer_;
+        live_offers_.erase(
+            std::remove_if(live_offers_.begin(), live_offers_.end(),
+                           [finished](const TrackedOffer& tracked) {
+                               return tracked.offer == finished;
+                           }),
+            live_offers_.end());
         wl_data_offer_destroy(target_offer_);
         target_offer_ = nullptr;
+        if (drag_ != nullptr && drag_->target_offer_ == finished) {
+            drag_->target_offer_ = nullptr;
+        }
         retire_superseded_offers();
     }
     if (target_completion_) {

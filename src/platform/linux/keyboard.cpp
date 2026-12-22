@@ -59,6 +59,36 @@ PhysicalKey map_keysym(std::uint32_t keysym) noexcept {
     }
 }
 
+// Decodes the first UTF-8 code point of a bounded buffer (the shared
+// translation of a key's text into the logical key value; multi-code-
+// point payloads are not a single key label).
+std::uint32_t decode_first_code_point(const unsigned char* raw,
+                                       std::size_t length) {
+    if (length == 0 || raw == nullptr) {
+        return 0;
+    }
+    std::uint32_t code = 0;
+    std::size_t extra = 0;
+    if (raw[0] < 0x80) {
+        code = raw[0];
+    } else if ((raw[0] & 0xE0) == 0xC0 && length >= 2) {
+        code = (raw[0] & 0x1F);
+        extra = 1;
+    } else if ((raw[0] & 0xF0) == 0xE0 && length >= 3) {
+        code = (raw[0] & 0x0F);
+        extra = 2;
+    } else if ((raw[0] & 0xF8) == 0xF0 && length >= 4) {
+        code = (raw[0] & 0x07);
+        extra = 3;
+    } else {
+        return 0;
+    }
+    for (std::size_t i = 1; i <= extra; ++i) {
+        code = (code << 6) | (raw[i] & 0x3F);
+    }
+    return code > 0 ? code : 0;
+}
+
 } // namespace
 
 PhysicalKey physical_key_of_keysym(std::uint32_t keysym) noexcept {
@@ -174,27 +204,31 @@ InputModifiers KeyboardState::modifiers() const {
 }
 KeyboardState::Resolved KeyboardState::repeat_payload(
     std::uint32_t evdev_code) const {
-    // A repeat re-resolves the held key at the current modifier state;
-    // it never re-feeds the compose table (the completed sequence's
-    // committed text is the raw code point at repeat time) and mutates
-    // nothing.
-    Resolved resolved;
+    // A repeat is the same key at the same state as the press that
+    // armed it: the payload resolves through the identical translation
+    // semantics (one implementation, the press path's resolver) with
+    // the compose table untouched - a repeat never re-feeds a
+    // completing sequence, its committed text is the raw resolution at
+    // the current state.
+    Resolved resolved = resolve_key(evdev_code, false);
     if (state_ == nullptr || keymap_ == nullptr) {
         return resolved;
     }
     const xkb_keycode_t keycode = evdev_code + 8;
     const xkb_keysym_t keysym = xkb_state_key_get_one_sym(state_, keycode);
-    resolved.physical = map_keysym(keysym);
-    resolved.modifiers = modifiers();
     if (keysym == XKB_KEY_NoSymbol) {
         return resolved;
     }
+    // The raw single-code-point text of the held key (the printable
+    // gate of the editing session reads the logical key).
     char buffer[8];
     const int length =
         xkb_state_key_get_utf8(state_, keycode, buffer, sizeof(buffer));
-    if (length > 0) {
+    if (length > 0 && length <= 4) {
         resolved.committed_text.assign(buffer,
                                         static_cast<std::size_t>(length));
+        resolved.logical_key = decode_first_code_point(
+            buffer, static_cast<std::size_t>(length));
     }
     return resolved;
 }
@@ -258,24 +292,8 @@ KeyboardState::Resolved KeyboardState::resolve_key(std::uint32_t evdev_code,
         // Decode the first UTF-8 code point of the text as the logical
         // key; multi-character payloads are not a single key label.
         const auto* raw = reinterpret_cast<const unsigned char*>(buffer);
-        std::uint32_t code = 0;
-        int extra = 0;
-        if (raw[0] < 0x80) {
-            code = raw[0];
-        } else if ((raw[0] & 0xE0) == 0xC0 && length >= 2) {
-            code = (raw[0] & 0x1F);
-            extra = 1;
-        } else if ((raw[0] & 0xF0) == 0xE0 && length >= 3) {
-            code = (raw[0] & 0x0F);
-            extra = 2;
-        } else if ((raw[0] & 0xF8) == 0xF0 && length >= 4) {
-            code = (raw[0] & 0x07);
-            extra = 3;
-        }
-        for (int i = 1; i <= extra; ++i) {
-            code = (code << 6) | (raw[i] & 0x3F);
-        }
-        resolved.logical_key = code > 0 ? code : 0;
+        resolved.logical_key =
+            decode_first_code_point(raw, static_cast<std::size_t>(length));
         resolved.committed_text.assign(buffer,
                                         static_cast<std::size_t>(length));
     }

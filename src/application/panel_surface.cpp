@@ -56,6 +56,10 @@ Result<PanelId> Application::Impl::create_panel(
     // The surface listeners arm at the final storage (the unique_ptr-held
     // NativePanel).
     panel->surface.attach();
+    // The fractional-scale preference applies to the panel's buffer the
+    // same way as the windows (the layer-shell logical extent maps
+    // through the viewport).
+    panel->surface.enable_fractional_scale(display);
 
     linux_host::LayerSurface::Placement placement;
     switch (options.layer) {

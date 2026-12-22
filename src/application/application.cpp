@@ -470,19 +470,23 @@ void Application::Impl::pump_seats() {
 void Application::Impl::pump_native_surfaces() {
     // The three registries share one pass shape: apply pending
     // configures (acknowledge, resolve the metrics epoch, reconfigure
-    // the presentation target), render the frame-ready windows with
+    // the presentation target), render the frame-ready surfaces with
     // outstanding work under the compositor's callback pacing, and
-    // retire the closed ones in protocol order.
+    // retire the closed ones in protocol order. The first frame of a
+    // newly configured surface renders without arming a callback first:
+    // a compositor delivers the frame callback only after a commit, so
+    // an armed-but-never-committed surface would wait forever (the
+    // render path arms after submitting, which paces the next frame).
     for (auto it = windows.begin(); it != windows.end(); ++it) {
         NativeWindow& window = **it;
         if (window.role.configure_pending()) {
             window.role.acknowledge_configure();
+            // The confirmed logical size is already client-resolved: a
+            // zero "client chooses" dimension kept the last concrete
+            // value or the window's own fallback at the role owner.
             const auto& confirmed = window.role.confirmed();
             Size logical(static_cast<float>(confirmed.width),
                          static_cast<float>(confirmed.height));
-            if (confirmed.width == 0 || confirmed.height == 0) {
-                logical = Size{800.0F, 600.0F}; // compositor's choice
-            }
             if (window.presentation.has_value()) {
                 std::uint32_t epoch = 0;
                 (void)window.presentation->apply_configure(logical,
@@ -490,7 +494,6 @@ void Application::Impl::pump_native_surfaces() {
                 window.last_scale_epoch =
                     window.surface.scale_state().epoch;
             }
-            window.surface.arm_frame_callback();
         } else if (window.presentation.has_value() &&
                    window.surface.scale_state().epoch !=
                        window.last_scale_epoch) {
@@ -505,12 +508,8 @@ void Application::Impl::pump_native_surfaces() {
             const auto& confirmed = window.role.confirmed();
             Size logical(static_cast<float>(confirmed.width),
                          static_cast<float>(confirmed.height));
-            if (confirmed.width == 0 || confirmed.height == 0) {
-                logical = Size{800.0F, 600.0F};
-            }
             std::uint32_t epoch = 0;
             (void)window.presentation->apply_configure(logical, epoch);
-            window.surface.arm_frame_callback();
         }
         if (window.presentation.has_value() &&
             (!window.surface.frame_callback_pending() ||
@@ -535,14 +534,22 @@ void Application::Impl::pump_native_surfaces() {
             continue;
         }
         // The popup's role acknowledges its own xdg_surface configure;
-        // the pump applies the compositor-confirmed placement.
+        // the pump applies the compositor-confirmed placement once per
+        // placement change (the presentation target does not recreate
+        // for unchanged extents).
         const auto& placement = popup.role.placement();
-        if (placement.valid && popup.presentation.has_value()) {
+        const bool placement_changed =
+            placement.valid &&
+            (placement.width != popup.applied_width ||
+             placement.height != popup.applied_height);
+        if (placement_changed && popup.presentation.has_value()) {
             std::uint32_t epoch = 0;
             (void)popup.presentation->apply_configure(
                 Size{static_cast<float>(placement.width),
                      static_cast<float>(placement.height)},
                 epoch);
+            popup.applied_width = placement.width;
+            popup.applied_height = placement.height;
         }
         if (popup.presentation.has_value() &&
             (!popup.surface.frame_callback_pending() ||

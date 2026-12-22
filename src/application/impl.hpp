@@ -61,9 +61,13 @@ class WaylandEventLoop;
 struct NativeWindow {
     WindowId id{};
     SurfaceId runtime_surface{};
-    linux_host::NativeSurface surface;
-    linux_host::XdgWindow role;
+    // Destruction order (members die in declaration order): the GPU
+    // presentation session first (its resources reference the native
+    // surface), then the role objects (the protocol's children before
+    // the parent), then the wl_surface itself.
     std::optional<linux_host::WindowPresentation> presentation;
+    linux_host::XdgWindow role;
+    linux_host::NativeSurface surface;
     bool explicit_appearance = false; // the options carried a non-system one
     AppearancePreferences appearance{};
     std::function<bool()> on_close_request;
@@ -78,10 +82,17 @@ struct NativeWindow {
 struct NativePopup {
     PopupId id{};
     SurfaceId runtime_surface{};
-    linux_host::NativeSurface surface;
-    linux_host::XdgPopup role;
+    // Destruction order (members die in declaration order): the GPU
+    // presentation session first, then the xdg role (children before the
+    // parent), then the wl_surface.
     std::optional<linux_host::WindowPresentation> presentation;
+    linux_host::XdgPopup role;
+    linux_host::NativeSurface surface;
     PopupParent parent{};
+    // The placement extents the pump last applied (the unchanged
+    // placement never re-applies; the presentation target stays).
+    std::int32_t applied_width = -1;
+    std::int32_t applied_height = -1;
     // The scale epoch the presentation last applied.
     std::uint32_t last_scale_epoch = 0;
     std::unique_ptr<Popup> handle;
@@ -91,9 +102,11 @@ struct NativePopup {
 struct NativePanel {
     PanelId id{};
     SurfaceId runtime_surface{};
-    linux_host::NativeSurface surface;
-    linux_host::LayerSurface role;
+    // Destruction order: the GPU presentation session, the layer role,
+    // then the wl_surface.
     std::optional<linux_host::WindowPresentation> presentation;
+    linux_host::LayerSurface role;
+    linux_host::NativeSurface surface;
     // The scale epoch the presentation last applied.
     std::uint32_t last_scale_epoch = 0;
     std::unique_ptr<PanelSurface> handle;

@@ -10,8 +10,11 @@ namespace fluido::linux_host {
 
 namespace {
 
-// The composition of one configure: zero extents mean "the compositor
-// chooses"; the confirmed state keeps the last nonzero value then.
+// The client-established extent of a "the client chooses" dimension
+// (xdg_toplevel's zero width/height): the window resolves its own
+// concrete size, the same fallback for both axes.
+constexpr std::int32_t kFallbackExtent = 800;
+
 void wm_base_ping(void*, xdg_wm_base* base, std::uint32_t serial) {
     // The documented ping/pong keepalive: answering is mandatory.
     xdg_wm_base_pong(base, serial);
@@ -222,14 +225,20 @@ void XdgWindow::acknowledge_configure() {
     if (!configure_pending_ || role_ == nullptr) {
         return;
     }
-    // Zero sizes mean "compositor's choice": the confirmed extents keep
-    // the last concrete value; the window falls back to its default when
-    // no value was ever confirmed.
+    // Zero extents mean "the client chooses that dimension": the
+    // confirmed state keeps the last concrete value, or the fallback the
+    // window itself established when no value was ever confirmed. The
+    // resolved logical size is what the pump publishes and presents; a
+    // lingering zero dimension would acknowledge invalid state.
     if (pending_width_ > 0) {
         confirmed_.width = pending_width_;
+    } else if (confirmed_.width <= 0) {
+        confirmed_.width = kFallbackExtent;
     }
     if (pending_height_ > 0) {
         confirmed_.height = pending_height_;
+    } else if (confirmed_.height <= 0) {
+        confirmed_.height = kFallbackExtent;
     }
     confirmed_.maximized = pending_maximized_;
     confirmed_.fullscreen = pending_fullscreen_;

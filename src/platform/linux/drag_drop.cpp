@@ -147,10 +147,13 @@ void DragDrop::on_drop() {
     if (target_offer_ == nullptr || target_surface_ == nullptr) {
         return;
     }
+    // Receive at the drop (not at enter: the transfer happens when the
+    // user released the payload onto the target; receiving at enter
+    // would commit hovering data). The entered offer was accepted for
+    // one of these types at the enter; the receive completes the
+    // delivery below.
     receive_target_payload(
         {"text/plain;charset=utf-8", "text/plain"});
-    // A drop consumes the entered offer: the compositor ends the drag
-    // after the transfer (the target state clears at the coming leave).
 }
 
 void DragDrop::drop_finished_transfers() {

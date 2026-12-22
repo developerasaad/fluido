@@ -76,6 +76,10 @@ Result<PopupId> Application::Impl::create_popup(
     // The surface listeners arm at the final storage (the unique_ptr-held
     // NativePopup).
     popup->surface.attach();
+    // The fractional-scale preference of the compositor applies to
+    // popups the same way (the anchor coordinates stay parent-local
+    // logical units; the viewport maps the buffer).
+    popup->surface.enable_fractional_scale(display);
 
     linux_host::XdgPopup::Anchor anchor;
     anchor.rectangle = options.anchor.rectangle;

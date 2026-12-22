@@ -57,6 +57,10 @@ Result<WindowId> Application::Impl::create_window(
     // The surface listeners arm at the final storage (the unique_ptr-held
     // NativeWindow), never at a construction temporary.
     window->surface.attach();
+    // Fractional-scale preference of the compositor (the viewport maps
+    // the buffer when the scale is not an integer); a compositor without
+    // the manager keeps the integer preferred_buffer_scale path.
+    window->surface.enable_fractional_scale(display);
 
     // The role assigns the xdg lifecycle; the initial commit without a
     // buffer draws the compositor's first configure.
